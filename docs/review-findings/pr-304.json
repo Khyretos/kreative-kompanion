@@ -8,6 +8,15 @@
     "title": "Missing Error Handling",
     "verdict": "bug"
   },
+  "20c7fd0b7208": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/attach_read_tests.rs",
+    "reason": "Same as d8811a7fb3ed: a test that panics before its last line leaves its kk-read-<uuid> directory under the system temp dir, which the operating system clears. Every test in this repo cleans up with remove_dir_all(&d).ok() at the end, and a guard type would add code to test files only. The finding itself says the directories only accumulate over time.",
+    "title": "Missing Error Handling",
+    "verdict": "false_positive"
+  },
   "21ce75d12825": {
     "by": "kompanion",
     "checked": true,
