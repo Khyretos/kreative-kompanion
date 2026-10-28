@@ -78,6 +78,7 @@ test("Settings shows each card type's icon in front of its colour", async ({ pag
   await page.click("button.found-server");
   await page.click('[data-action="settings"]');
   const rows = page.locator(".card-kinds li");
+  await expect(rows.first()).toBeVisible();
   const n = await rows.count();
   expect(n).toBeGreaterThan(3);
   await expect(page.locator(".card-kinds li .kind-ico svg")).toHaveCount(n);
