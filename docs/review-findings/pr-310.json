@@ -1,0 +1,20 @@
+{
+  "7cf7de60a8be": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/attach_digest.rs",
+    "reason": "The empty-string push the report describes cannot happen: the push at line 50 sits behind `!text.is_empty()`, so it only runs when a part already holds text. The first line read always goes into `text` (line 55 and on), whatever its length. A very long single line cannot overrun a part either, because attach_read::scan splits any line over WRAP characters into several lines before split_parts sees it. The loop reads each line once and ends at the end of the file or at MAX_PARTS, so there is no infinite loop and no skipped line.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  },
+  "fce29e6844fd": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/attach_digest.rs",
+    "reason": "The two `map_err(...)?` calls are not a repeat. tokio::task::spawn_blocking returns Result<Result<_, io::Error>, JoinError>: the first call turns the JoinError (the blocking task panicked or was cancelled) into the tool's error text, the second turns the io::Error from opening or reading the file. They act on two different error types, each is used once, and both end in a plain `error: ...` string for the model, so no context is lost or duplicated.",
+    "title": "Missing Error Handling",
+    "verdict": "false_positive"
+  }
+}
