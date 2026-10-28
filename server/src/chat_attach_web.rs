@@ -5,7 +5,7 @@
 use axum::{Extension, Json, body::Body, extract::{Path, Query, State}, http::StatusCode};
 use base64::Engine;
 use serde::Deserialize;
-use crate::{AppState, attach_docs::{self, human}, attach_read::{self, Plan}, auth::User, chat_attach::{Attached, SNIFF, kind_for, looks_like_text, sees_pictures}, chat_files, error::{ApiError, ApiResult}, knowledge};
+use crate::{AppState, attach_docs::{self, human}, attach_read::{self, Plan}, auth::User, chat_attach::{Attached, SNIFF, kind_for, looks_like_text}, chat_files, error::{ApiError, ApiResult}, knowledge};
 
 pub const MAX_FILES: usize = 8;
 /// A picture bigger than this is not sent to the model (providers refuse it); the model is told it exists.
@@ -146,10 +146,10 @@ pub fn valid(dir: &std::path::Path, chat_id: &str, files: &[Attached]) -> bool {
 
 /// What the model reads for the files of one message: each document's start (what fits the shared `plan`; the rest is
 /// read with the attachment tools when the model has them), a line per file that has no text, a line per picture it
-/// cannot see, and the pictures themselves as data URLs when it can.
-pub async fn for_model(dir: &std::path::Path, chat_id: &str, files: &[Attached], model: &str, with_pictures: bool, plan: &mut Plan) -> (String, Vec<String>) {
+/// cannot see, and the pictures themselves as data URLs when it can (`model_sees`: decided by model_vision, not by a name).
+pub async fn for_model(dir: &std::path::Path, chat_id: &str, files: &[Attached], model_sees: bool, with_pictures: bool, plan: &mut Plan) -> (String, Vec<String>) {
     let (mut note, mut images) = (String::new(), Vec::new());
-    let sees = with_pictures && sees_pictures(model);
+    let sees = with_pictures && model_sees;
     let mut docs_left = files.iter().filter(|f| f.kind != "image").count();
     for f in files {
         let d = attach_read::doc_of(dir, chat_id, f);

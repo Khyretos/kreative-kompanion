@@ -521,13 +521,19 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
     // CHAT-09: one budget for the files of the whole prompt, sized to the model's window (an unknown one counts as small).
     crate::context_windows::ensure(&s, &role.provider_id, &role.model_id).await;
     let mut plan = crate::attach_read::Plan::new(crate::context_windows::window_for(&s, &role.provider_id, &role.model_id), tools);
+    // VISION-01: whether this model sees pictures is asked of the model once (a local one), not guessed from its name.
+    let has_pictures = history.iter().any(|(a, t)| a == "user" && t.contains("\"kind\":\"image\""));
+    if has_pictures {
+        crate::model_vision::ensure(&s, &role.provider_id, &role.model_id).await;
+    }
+    let sees = crate::model_vision::resolve(&s, &role.provider_id, &role.model_id).await.sees;
     let mut turns: Vec<ChatMessage> = Vec::new();
     for (author, text) in history.into_iter().rev() {
         let (text, files) = crate::chat_attach::split(&text);
         let text = text.split("\n\n:::sources\n").next().unwrap_or("").to_string();
         let user = author == "user";
         let (note, images) = if user && !files.is_empty() {
-            let r = crate::chat_attach_web::for_model(&files_dir, &chat_id, &files, &role.model_id, pictures_left, &mut plan).await;
+            let r = crate::chat_attach_web::for_model(&files_dir, &chat_id, &files, sees, pictures_left, &mut plan).await;
             if !r.1.is_empty() { pictures_left = false }
             r
         } else {
@@ -856,6 +862,7 @@ pub async fn providers(State(s): State<AppState>) -> Json<Vec<Value>> {
         let http = s.http.clone();
         let s = s.clone();
         async move {
+            let seeing = crate::model_vision::rows_of(&s.db, &p.id).await;
             let (models, error) = match llm::list_models(&http, p).await {
                 Ok(m) => match llm::check_chat_auth(&http, p).await {
                     Ok(()) => (m, None),
@@ -873,7 +880,13 @@ pub async fn providers(State(s): State<AppState>) -> Json<Vec<Value>> {
                 "local": p.local,
                 "hasKey": p.api_key().is_some(),
                 "error": error,
-                "models": models.iter().map(|m| crate::context_windows::model_fields(&s, p, &m.id)).collect::<Vec<_>>(),
+                "models": models.iter().map(|m| {
+                    let mut fields = crate::context_windows::model_fields(&s, p, &m.id);
+                    if let (Some(obj), Some(more)) = (fields.as_object_mut(), crate::model_vision::fields(&seeing.get(&m.id).cloned().unwrap_or_default(), &m.id).as_object()) {
+                        obj.extend(more.clone());
+                    }
+                    fields
+                }).collect::<Vec<_>>(),
             })
         }
     });

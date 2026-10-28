@@ -7,6 +7,7 @@ mod capabilities;
 mod capmatrix;
 mod config;
 mod facts;
+mod model_vision;
 mod reactions;
 mod context;
 mod context_detect;
@@ -352,6 +353,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/admin/providers/{id}", axum::routing::put(providers_admin::update).delete(providers_admin::delete))
         .route("/admin/context-size", axum::routing::put(context_windows::put_size))
         .route("/admin/context-size/detect", post(context_windows::detect))
+        .route("/admin/pictures", axum::routing::put(model_vision::put))
+        .route("/admin/pictures/test", post(model_vision::test))
         .route(
             "/admin/logo",
             axum::routing::put(admin::put_logo)

@@ -312,15 +312,19 @@ if ((globalThis as { __kkDemoBoard?: boolean }).__kkDemoBoard) {
 const providers: ModelProvider[] = [
   {
     id: "ovms", name: "OVMS on kireserver", kind: "openai-compatible", baseUrl: "https://ai.example.lan/v3", local: true,
-    models: [{ id: "qwen3.5-9b", contextTokens: 32768, contextSource: "detected", contextDetected: 32768, contextFrom: "the server's model list", tokensPerSecond: 38, toolCalls: true, jsonSchema: true }],
+    models: [
+      { id: "qwen3.5-9b", contextTokens: 32768, contextSource: "detected", contextDetected: 32768, contextFrom: "the server's model list", tokensPerSecond: 38, toolCalls: true, jsonSchema: true, picturesSees: true, picturesSource: "guess" },
+      // An alias: the name says "coder", the model behind it (a Qwen3.5 with a vision encoder) sees pictures.
+      { id: "Coder", contextTokens: 60000, contextSource: "provider", toolCalls: true, jsonSchema: true, picturesSees: false, picturesSource: "guess" },
+    ],
   },
   {
     id: "deepseek", name: "DeepSeek", kind: "openai-compatible", baseUrl: "https://api.deepseek.com", local: false,
-    models: [{ id: "deepseek-chat", contextTokens: 131072, contextSource: "known", toolCalls: true, jsonSchema: true }],
+    models: [{ id: "deepseek-chat", contextTokens: 131072, contextSource: "known", toolCalls: true, jsonSchema: true, picturesSees: false, picturesSource: "guess" }],
   },
   {
     id: "anthropic", name: "Claude (Anthropic API)", kind: "anthropic", baseUrl: "https://api.anthropic.com", local: false,
-    models: [{ id: "claude-sonnet-5-5", contextTokens: 200000, contextSource: "known", toolCalls: true, jsonSchema: true }],
+    models: [{ id: "claude-sonnet-5-5", contextTokens: 200000, contextSource: "known", toolCalls: true, jsonSchema: true, picturesSees: true, picturesSource: "guess" }],
   },
 ];
 
@@ -491,6 +495,22 @@ export class MockApi implements KompanionApi {
   async detectContextSize(providerId: string, modelId: string) {
     const info = demoContext(providerId, modelId, (m) => { m.contextLearned = null; });
     return { ...info, found: info.contextDetected != null };
+  }
+  // VISION-01 in the demo: the same three sources as the server.
+  private pictures(providerId: string, modelId: string, change: (m: import("./types").ModelInfo) => void): import("./types").PicturesInfo {
+    const m = providers.find((p) => p.id === providerId)?.models.find((x) => x.id === modelId);
+    if (!m) throw new Error("No such model");
+    change(m);
+    const guess = /vl|vision|llava|gemma3|claude|gpt-4o|qwen3\.5/i.test(m.id) && !/coder/i.test(m.id);
+    const [sees, source] = m.picturesManual != null ? [m.picturesManual, "manual"] : m.picturesSource === "detected" ? [m.picturesSees ?? false, "detected"] : [guess, "guess"];
+    m.picturesSees = sees as boolean;
+    m.picturesSource = source as "manual" | "detected" | "guess";
+    return { id: m.id, picturesSees: m.picturesSees, picturesSource: m.picturesSource, picturesManual: m.picturesManual ?? null, picturesNote: m.picturesNote ?? null };
+  }
+  async setPictures(providerId: string, modelId: string, sees: boolean | null) { return this.pictures(providerId, modelId, (m) => { m.picturesManual = sees; }); }
+  async testPictures(providerId: string, modelId: string) {
+    const info = this.pictures(providerId, modelId, (m) => { m.picturesSource = "detected"; m.picturesSees = true; m.picturesNote = 'red: "Red"; green: "Green"'; });
+    return { ...info, found: true };
   }
   async setExplainPrefs(p: import("./types").ExplainPrefs) { demoExplain = { ...p }; }
   // PROV-UI: providers added in Settings (checked like the server) and new projects.
