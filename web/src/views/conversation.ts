@@ -27,6 +27,8 @@ let cardStyle: CardStyle | undefined;
 export function setCardStyle(c: CardStyle | undefined): void {
   cardStyle = c;
 }
+/** The colours in use, for other cards (the facts) to match. */
+export const currentCardStyle = (): CardStyle | undefined => cardStyle;
 
 const STEP_LABEL: Record<string, Key> = {
   pending: "stPending",

@@ -33,7 +33,7 @@ import { autoRunChip, composer, effortChip, effortChipKey, overseerChip, oversee
 import { openArtifact } from "./views/artifactpane";
 import { KeyedList } from "./core/keyed";
 import { paneTabs, renderTasks, setAssetThumbs } from "./views/tasks";
-import { renderFacts } from "./views/facts";
+import { openFacts, renderFacts } from "./views/facts";
 import { filterDeps, setDep } from "./views/deppicker";
 import { composeDescription } from "./views/taskdesc";
 import { renderMachines, REFRESH_STEPS, setGpuView, markUpdating, unmarkUpdating } from "./views/machines";
@@ -1619,6 +1619,19 @@ function wire(shell: HTMLElement): void {
     "open-facts": () => {
       store.set({ rightTab: "facts", pane: "right", openTaskId: undefined });
       $(".shell").dispatchEvent(new CustomEvent("kk-expand", { detail: "right" }));
+    },
+    // FACT-CARD: a card opens and closes (its first line, or the whole value formatted); what was opened is kept across re-draws.
+    "fact-toggle": (el) => {
+      const id = el.dataset.id ?? "";
+      const d = el.closest("li.fact-card")?.querySelector("details");
+      const open = !(d ? d.open : openFacts.has(id));
+      if (open) openFacts.add(id); else openFacts.delete(id);
+      if (d) d.open = open;
+      el.closest("li.fact-card")?.classList.toggle("is-open", open);
+    },
+    "fact-copy": (el) => {
+      const f = [...(store.get().facts?.project ?? []), ...(store.get().facts?.chat ?? [])].find((x) => x.id === el.dataset.id);
+      if (f) copyNote(f.value);
     },
     "fact-edit": (el) => store.set({ editingFactId: el.dataset.id }),
     "fact-cancel": () => store.set({ editingFactId: undefined }),

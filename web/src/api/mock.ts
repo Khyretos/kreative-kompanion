@@ -103,6 +103,13 @@ const facts: Fact[] = [
   fact("f5", { projectId: "p-kk" }, "Shader cache", "/home/kees/.cache/kk-engine/shaders", "path", "assistant", 60 * 24 * 3, true),
   fact("f6", { chatId: "c-kk" }, "Benchmark slot", "Tonight 01:00, when the A770 is free", "text", "assistant", 40),
   fact("f7", { chatId: "c-kk" }, "Test runner", "ctest --output-on-failure", "other", "user", 90),
+  // FACT-CARD: one of each shape, in the Blender chat.
+  fact("b1", { chatId: "c-blender" }, "Render settings", "## Cycles\n- samples: **128**\n- denoise: on\n\nSee [the docs](https://docs.blender.org/manual) for `OptiX`.", "text", "user", 30),
+  fact("b2", { chatId: "c-blender" }, "Export script", "```python\nimport bpy\nbpy.ops.export_scene.gltf(filepath=\"/tmp/scene.glb\")\n```", "other", "assistant", 35),
+  fact("b3", { chatId: "c-blender" }, "Redeploy", "docker compose up -d --no-deps kompanion\ndocker logs -f kompanion", "other", "user", 40),
+  fact("b4", { chatId: "c-blender" }, "Scene config", "{\"fps\": 24, \"res\": [1920, 1080]}", "other", "assistant", 45),
+  fact("b5", { chatId: "c-blender" }, "Compose", "services:\n  web:\n    image: nginx\n    ports:\n      - 80:80", "other", "user", 50),
+  fact("b6", { chatId: "c-blender" }, "Reminder", "Ask Kees about the licence.\nThen render at night.", "text", "assistant", 55),
 ];
 const sortFacts = (list: Fact[]) => [...list].sort((a, b) => Number(!!b.flaggedAt) - Number(!!a.flaggedAt) || a.key.toLowerCase().localeCompare(b.key.toLowerCase()));
 // CTX-01: the context meter's demo numbers: one chat close to full with a summary, one with room.

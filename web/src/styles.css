@@ -1391,25 +1391,55 @@ button[aria-busy="true"]::after {
 .fact-actions { display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; }
 .fact-actions select { flex: 1 1 6rem; min-width: 0; padding: 0.4rem 0.6rem; font: inherit; }
 .facts-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
-.fact { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+/* FACT-CARD: a fact is a card like a command: a header (icon on the kind's colour, name, edit and delete), a dark body (the
+   first line while closed, the whole value as what it is when opened) and a footer (kind, who and when, format, copy). */
+.fact { display: block; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
 .fact.flagged { border-left: 3px solid var(--attn); }
-.fact.editing { display: block; }
-.fact-main { display: grid; gap: 0.15rem; min-width: 0; flex: 1; }
-.fact-key { font-weight: 600; color: var(--fg-strong); }
-.fact-value { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--fg); }
+.fact.editing { padding: 0.5rem 0.6rem; }
+form.fact-edit textarea { font-family: var(--mono); font-size: 0.85rem; resize: vertical; }
+.fact-details > summary { display: block; list-style: none; padding: 0.35rem 0.55rem; cursor: pointer; }
+.fact-details > summary::-webkit-details-marker { display: none; }
+.fact-details > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.fact-head { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.fact-ico { display: inline-grid; place-items: center; flex: none; width: 1.55rem; height: 1.55rem; border-radius: 6px; background: var(--kind, var(--surface-2)); color: var(--kind-fg, var(--muted)); }
+.fact-ico .icon { width: 0.9rem; height: 0.9rem; }
+.fact-key { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg-strong); }
+.fact.is-open .fact-key { white-space: normal; overflow-wrap: anywhere; }
+.fact-tags { display: inline-flex; align-items: center; gap: 0.2rem; flex: none; }
+.fact-alert { display: inline-grid; place-items: center; color: var(--attn); }
+.fact-alert .icon { width: 1rem; height: 1rem; }
+.fact-buttons { display: flex; gap: 0.1rem; flex: none; }
+.fact-peek, .fact-full { display: block; margin: 0 0.5rem; padding: 0.35rem 0.6rem; border-radius: 6px; background: var(--code-bg); color: var(--code-fg); font-size: 0.8rem; line-height: 1.5; }
+.fact-peek { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; cursor: pointer; }
+.fact-peek .fact-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fact-value.mono { font-family: var(--mono); font-size: 0.85em; }
-a.fact-value { color: var(--link); }
-.fact-meta { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; font-size: 0.75rem; color: var(--muted); }
+a.fact-value, a.fact-full { color: var(--link); }
+.fact-more { flex: none; font-size: 0.72rem; opacity: 0.7; }
+.fact-details[open] + .fact-peek { display: none; }
+.fact-full { max-height: 20rem; overflow: auto; overflow-wrap: anywhere; }
+pre.fact-full { margin: 0 0.5rem; white-space: pre-wrap; }
+.fact-code { font-family: var(--mono); font-size: 0.8rem; }
+.fact-plain { white-space: pre-wrap; }
+.fact-md > :first-child { margin-top: 0; }
+.fact-md > :last-child { margin-bottom: 0; }
+.fact-md h1, .fact-md h2, .fact-md h3, .fact-md h4 { margin: 0.6rem 0 0.25rem; font-size: 0.95rem; color: var(--code-fg); }
+.fact-md p, .fact-md ul, .fact-md ol, .fact-md blockquote { margin: 0.3rem 0; }
+.fact-md a { color: var(--link); }
+.fact-md code { font-family: var(--mono); font-size: 0.85em; }
+.fact-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3rem 0.5rem; padding: 0.3rem 0.55rem 0.4rem; font-size: 0.75rem; color: var(--muted); }
+.fact-meta { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
 .fact-meta .chip { font-size: 0.7rem; padding: 0 0.4rem; min-height: 1.2rem; }
-.fact-flag { color: var(--fg); background: var(--accent-soft); border: 1px solid var(--attn); gap: 0.2rem; }
-.fact-flag svg { width: 0.85rem; height: 0.85rem; }
-.fact-buttons { display: flex; gap: 0.15rem; flex: none; }
+.fact-foot-tools { display: inline-flex; align-items: center; gap: 0.2rem; }
+.fact-shape { font-family: var(--mono); font-size: 0.72rem; }
+.fact-copy { width: 1.7rem; height: 1.7rem; }
+.fact-flag { display: inline-flex; align-items: center; gap: 0.2rem; padding: 0 0.4rem; border: 1px solid var(--attn); border-radius: 999px; background: var(--accent-soft); color: var(--fg); font-size: 0.7rem; line-height: 1.2rem; }
+.fact-flag .icon { width: 0.85rem; height: 0.85rem; }
 .facts-empty { margin: 0; color: var(--muted); font-size: 0.85rem; }
 @media (max-width: 760px) {
   /* Five tabs: on a phone the row scrolls sideways instead of wrapping under the close button. */
   .right .pane-head > .tabs { flex: 1 1 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .right .pane-head > .tabs [role="tab"] { flex: none; }
-  .fact-buttons .icon-btn, .fact-actions .btn, .fact-actions select, .fact-add input, .fact-edit input, .facts-search, .facts-btn { min-height: 44px; min-width: 44px; }
+  .fact-buttons .icon-btn, .fact-copy, .fact-actions .btn, .fact-actions select, .fact-add input, .fact-edit input, .facts-search, .facts-btn { min-height: 44px; min-width: 44px; }
 }
 
 /* NOTIFY: notification channels, quiet hours, push in this browser, mail set by the server. */

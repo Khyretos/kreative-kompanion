@@ -6,6 +6,7 @@ import { Marked } from "marked";
 import DOMPurify from "dompurify";
 import { enhanceCodeBlocks } from "./codeblocks";
 import { enhanceMedia, FILE_HREF } from "./media";
+import { SafeHtml } from "./html";
 
 const md = new Marked({ gfm: true, breaks: true, async: false });
 // PASTE-LOG (Kees 10-27): chat text follows Discord here. Indented lines are not code (a pasted
@@ -65,6 +66,13 @@ export function keepIndent(src: string): string {
     const m = /^( +)(?![-*+] |\d+[.)] )(\S.*)$/.exec(line);
     return m ? "\u00a0".repeat(m[1].length) + m[2] : line;
   }).join("\n");
+}
+
+/** The same safe result as markup for a template (the fragment was sanitised above; it is only written out as text). */
+export function markdownHtml(src: string): SafeHtml {
+  const holder = document.createElement("div");
+  holder.append(renderMarkdown(src));
+  return new SafeHtml(holder.innerHTML);
 }
 
 /** Untrusted markdown in, safe DOM fragment out. */
