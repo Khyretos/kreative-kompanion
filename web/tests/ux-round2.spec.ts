@@ -149,6 +149,29 @@ test.describe("zoom", () => {
     expect(await size(page)).toBe("18.4px");
   });
 
+  test("the size note can be turned off in Settings > Appearance", async ({ page }) => {
+    await openDemo(page);
+    await page.keyboard.press("Control+=");
+    await expect(page.locator(".toast:not(.leaving)", { hasText: "Text size 115%" })).toBeVisible();
+    await page.locator('[data-action="settings"]').first().click();
+    const box = page.locator("#zoom-note");
+    await expect(box).toBeChecked();
+    await box.uncheck();
+    await page.locator(".toast").evaluateAll((els) => els.forEach((e) => e.remove()));
+    await page.click('[data-action="zoom-in"]');
+    expect(await size(page)).toBe("20.8px");
+    await page.waitForTimeout(300);
+    await expect(page.locator(".toast", { hasText: "Text size" })).toHaveCount(0);
+    // Remembered, and back on when ticked.
+    await page.reload();
+    await page.click("button.found-server");
+    await page.locator('[data-action="settings"]').first().click();
+    await expect(page.locator("#zoom-note")).not.toBeChecked();
+    await page.locator("#zoom-note").check();
+    await page.click('[data-action="zoom-out"]');
+    await expect(page.locator(".toast:not(.leaving)", { hasText: "Text size 115%" })).toBeVisible();
+  });
+
   test("Settings > Appearance has the same size buttons", async ({ page }) => {
     await openDemo(page);
     await page.locator('[data-action="settings"]').first().click();

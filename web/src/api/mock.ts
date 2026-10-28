@@ -1176,6 +1176,7 @@ export class MockApi implements KompanionApi {
       { at: new Date(now - 300_000).toISOString(), kind: "step", state: "refused", text: "Read /etc/shadow", machineId: "soucouyant", machine: "soucouyant",
         chatId: "c1", chat: "Hyprland gaps", id: "a2", tool: { tool: "read_file", path: "/etc/shadow" }, result: "not granted: read on /etc/shadow", grant: null },
       { at: new Date(now - 600_000).toISOString(), kind: "grant", text: "system", target: "system", detail: "always allow, 24 h", machineId: "soucouyant", machine: "soucouyant" },
+      { at: new Date(now - 700_000).toISOString(), kind: "refused", text: "/media/development/Software/kk-engine", detail: "shell", machineId: "soucouyant", machine: "soucouyant" },
     ];
   }
   async startTask(taskId: string, machineId: string, _folder?: string, _check?: string, _tests?: boolean, effort?: import("./types").Effort) {

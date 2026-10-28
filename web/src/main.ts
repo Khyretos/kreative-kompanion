@@ -3,7 +3,7 @@ import { HttpApi } from "./api/http";
 import { $, html, html as h, morph, mount, onAction, restoreBusy, busyWhile, swUrl } from "./core/html";
 import { attachLiveMarkdown } from "./core/livemd";
 import { attachUndo } from "./core/undo";
-import { initZoom, setZoom, zoomBy } from "./core/zoom";
+import { initZoom, setZoom, setZoomNote, zoomBy } from "./core/zoom";
 import { buildExport, exportName } from "./core/chatexport";
 import { toggleLocal, withList } from "./core/reactions";
 import { closeMenu, openMenu, PICKER, QUICK, type MenuItem } from "./views/msgmenu";
@@ -1976,6 +1976,7 @@ function wire(shell: HTMLElement): void {
     const fid = (ev.target as HTMLElement).id;
     if (fid === "code-theme") { setCodeTheme((ev.target as HTMLSelectElement).value); return; }
     if (fid === "code-ligatures") { setLigatures((ev.target as HTMLInputElement).checked); return; }
+    if (fid === "zoom-note") { setZoomNote((ev.target as HTMLInputElement).checked); return; }
     if (fid === "desk-notify") {
       const box = ev.target as HTMLInputElement;
       const r = await deskNotify.enable(box.checked);

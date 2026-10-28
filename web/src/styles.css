@@ -1736,3 +1736,14 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 .act-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3rem 0.5rem; padding: 0.3rem 0.55rem 0.4rem; font-size: 0.75rem; color: var(--muted); }
 .act-foot .chip { font-size: 0.7rem; padding: 0 0.4rem; min-height: 1.2rem; }
 .act-foot time { font-size: inherit; }
+
+/* ACTIVITY-CARD: a grant, removed grant or refusal is a card like a step, but a note: it does not fold, and its text wraps. */
+.act-note-head { padding: 0.35rem 0.55rem; font-size: 0.85rem; }
+.act-note .act-text { white-space: normal; overflow-wrap: anywhere; }
+.act-note.refused { border-left: 3px solid var(--danger, #c0392b); }
+.act-note.grant { border-left: 3px solid var(--good, #2e8b57); }
+.act-note.refused .act-ico { color: var(--bad, #c0392b); }
+.act-note.grant .act-ico { color: var(--good, #2e8b57); }
+.act-peek.act-static { cursor: default; }
+.chip.grant { background: #d9f2e3; color: #14532d; }
+.chip.revoke { background: var(--surface); color: var(--muted); }
