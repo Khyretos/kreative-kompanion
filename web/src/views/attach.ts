@@ -1,5 +1,6 @@
 // CHAT-08: files attached to a chat message. The composer keeps the chosen files in memory
 // until Send (a new chat has no id to upload to yet); a sent message shows its files as chips.
+import { fileGlyph } from "./nerd";
 import { html, SafeHtml } from "../core/html";
 import { Attached, AttachedKind, downloadName, kindOf, sizeLabel } from "../core/attachments";
 import { icon } from "./icons";
@@ -29,14 +30,15 @@ export function release(list: Pending[]): void {
   for (const p of list) if (p.thumb) URL.revokeObjectURL(p.thumb);
 }
 
-function glyph(kind: string, thumb?: string): SafeHtml {
-  return thumb ? html`<img class="attach-thumb" src="${thumb}" alt="">` : icon(kind === "image" ? "image" : "file");
+function glyph(kind: string, thumb?: string, name = ""): SafeHtml {
+  if (thumb) return html`<img class="attach-thumb" src="${thumb}" alt="">`;
+  return kind === "image" ? icon("image") : html`<span class="attach-ico nf-ico" data-nf="${fileGlyph(name)}"></span>`;
 }
 
 /** The chips above the composer's text field, each with a remove button. */
 export function renderPending(list: Pending[]): SafeHtml {
   return html`${list.map((p, i) => html`
-    <span class="chip attach-chip" title="${p.file.name}">${glyph(p.kind, p.thumb)}<span class="attach-name">${p.file.name}</span>
+    <span class="chip attach-chip" title="${p.file.name}">${glyph(p.kind, p.thumb, p.file.name)}<span class="attach-name">${p.file.name}</span>
       <span class="attach-size">${sizeLabel(p.file.size)}</span>
       <button type="button" class="attach-x" data-action="attach-remove" data-idx="${i}" aria-label="Remove ${p.file.name}">${icon("close")}</button></span>`)}`;
 }
@@ -51,5 +53,5 @@ export function renderSent(chatId: string, files: Attached[]): SafeHtml {
     <button type="button" class="attach-img" data-action="img-open" data-src="${url(f)}" data-name="${f.name}" title="${f.name}" aria-label="Open ${f.name}">
       <img src="${url(f)}" alt="${f.name}" loading="lazy"><span class="attach-zoom" aria-hidden="true">${icon("search")}</span></button>` : html`
     <a class="chip attach-chip" href="${url(f)}?name=${encodeURIComponent(saveAs(f))}" target="_blank" rel="noopener" download="${saveAs(f)}"
-      title="${f.name}">${icon("file")}<span class="attach-name">${f.name}</span></a>`)}</div>`;
+      title="${f.name}"><span class="attach-ico nf-ico" data-nf="${fileGlyph(f.name)}"></span><span class="attach-name">${f.name}</span></a>`)}</div>`;
 }

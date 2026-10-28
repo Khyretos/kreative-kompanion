@@ -20,13 +20,17 @@ const options = {
   logLevel: "info",
   // Only the shareable preview runs on demo data.
   define: { __DEMO__: JSON.stringify(single) },
-  loader: { ".svg": "dataurl" }, // logos as data: URLs (CSP allows img data:)
+  loader: { ".svg": "dataurl", ".woff2": single ? "dataurl" : "file" }, // logos as data: URLs (CSP allows img data:); fonts are files (font-src falls back to 'self'), inlined only in the one-file preview
+  assetNames: "fonts/[name]-[hash]",
 };
 
 await mkdir("dist", { recursive: true });
 await copyFile("index.html", "dist/index.html");
 // Apps 2: the web app manifest, its icons and the service worker, next to index.html.
 for (const f of await readdir("pwa")) await copyFile(`pwa/${f}`, `dist/${f}`);
+// The fonts' licences travel with the font files (SIL OFL and MIT ask for that).
+await mkdir("dist/fonts", { recursive: true });
+for (const f of await readdir("src/fonts")) if (f.endsWith(".txt")) await copyFile(`src/fonts/${f}`, `dist/fonts/${f}`);
 
 if (serve) {
   const ctx = await esbuild.context(options);

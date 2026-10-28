@@ -17,6 +17,7 @@ import DOMPurify from "dompurify";
 import { html, SafeHtml } from "./html";
 import { isLong, lineCount, viewOf } from "./artifact";
 import { t } from "./i18n";
+import { fileGlyph } from "../views/nerd";
 
 hljs.registerLanguage("rust", rust);
 hljs.registerLanguage("typescript", typescript);
@@ -113,7 +114,8 @@ export function enhanceCodeBlocks(frag: DocumentFragment): void {
       head.className = "codeblock-head";
 
       const langSpan = document.createElement("span");
-      langSpan.className = "codeblock-lang";
+      langSpan.className = "codeblock-lang nf-ico";
+      langSpan.dataset.nf = fileGlyph(extFor(lang) === "Dockerfile" ? "Dockerfile" : `code.${extFor(lang)}`); // the language's file glyph, drawn by CSS
       langSpan.textContent = written; // as the model wrote it ("html", "ts"), not the highlighter's alias
 
       const wrapBtn = document.createElement("button");
@@ -201,6 +203,23 @@ export function setCodeTheme(name: string): void {
   const theme = name in CODE_THEMES ? name : "kompas";
   try { localStorage.setItem(CODE_THEME_KEY, theme); } catch { /* private mode: applies for this page only */ }
   applyCodeTheme(theme);
+}
+
+/** FONTS: Fira Code's joined symbols (-> != =>) in code, on unless switched off in Settings. */
+const LIGATURES_KEY = "kompanion-ligatures";
+
+export function getLigatures(): boolean {
+  try { return localStorage.getItem(LIGATURES_KEY) !== "off"; } catch { return true; }
+}
+
+export function setLigatures(on: boolean): void {
+  try { localStorage.setItem(LIGATURES_KEY, on ? "on" : "off"); } catch { /* private mode: applies for this page only */ }
+  applyLigatures(on);
+}
+
+export function applyLigatures(on = getLigatures()): void {
+  if (on) delete document.documentElement.dataset.ligatures;
+  else document.documentElement.dataset.ligatures = "off";
 }
 
 export function applyCodeTheme(name = getCodeTheme()): void {

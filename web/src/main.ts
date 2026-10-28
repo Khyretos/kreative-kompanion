@@ -14,7 +14,7 @@ import { mountToast, toastError, toastOk } from "./core/toast";
 import { renderMarkdown } from "./core/markdown";
 import * as deskNotify from "./core/desknotify";
 import * as webPush from "./core/webpush";
-import { saveText, onCodeAction, setCodeTheme, applyCodeTheme } from "./core/codeblocks";
+import { saveText, onCodeAction, setCodeTheme, applyCodeTheme, applyLigatures, setLigatures } from "./core/codeblocks";
 import { onMediaAction } from "./core/media";
 import { paneProject, store, loadPcChoice, savePcChoice, type AppState } from "./state";
 import { showConnect } from "./views/connect";
@@ -182,6 +182,7 @@ async function start(server: Server): Promise<void> {
   setExplainOn(!!status.explain?.on);
   applyTheme(status.theme ?? "system");
   applyCodeTheme();
+  applyLigatures();
   api.voiceInfo().then((voice) => store.set({ voice }), () => store.set({ voice: { enabled: false, voices: [] } }));
   wire(shellRoot);
   void loadAgents();
@@ -1834,6 +1835,7 @@ function wire(shell: HTMLElement): void {
     }
     const fid = (ev.target as HTMLElement).id;
     if (fid === "code-theme") { setCodeTheme((ev.target as HTMLSelectElement).value); return; }
+    if (fid === "code-ligatures") { setLigatures((ev.target as HTMLInputElement).checked); return; }
     if (fid === "desk-notify") {
       const box = ev.target as HTMLInputElement;
       const r = await deskNotify.enable(box.checked);

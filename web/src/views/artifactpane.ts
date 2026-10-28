@@ -8,6 +8,7 @@ import { renderMarkdown } from "../core/markdown";
 import { fileName, lineCount, previewDoc, viewOf, type Artifact } from "../core/artifact";
 import { t } from "../core/i18n";
 import { icon } from "./icons";
+import { fileGlyph } from "./nerd";
 
 let current: { pane: HTMLElement; a: Artifact; tab: "preview" | "code"; opener: HTMLElement | null; stop: () => void } | undefined;
 
@@ -59,7 +60,7 @@ function render(): void {
   const lines = lineCount(a.text);
   mount(pane, html`
     <header class="art-head">
-      <h2 class="art-title" id="art-title" title="${a.title}">${a.title.split(/[\\/]/).pop() || a.title}</h2>
+      <h2 class="art-title nf-ico" data-nf="${fileGlyph(a.title)}" id="art-title" title="${a.title}">${a.title.split(/[\\/]/).pop() || a.title}</h2>
       <span class="art-meta">${a.lang} · ${t("artLines", { n: lines })}</span>
       ${previewable ? html`<span class="art-tabs" role="tablist" aria-label="${t("artView")}">
         <button type="button" role="tab" data-art="preview" aria-selected="${tab === "preview" ? "true" : "false"}">${t("artPreview")}</button>
