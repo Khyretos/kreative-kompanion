@@ -155,7 +155,7 @@ html[data-ligatures="off"] { --code-lig: none; }
    stays plain. Browsers without alt text in "content" read the glyph out as nothing useful, which is why the 2nd rule exists. */
 .nf-ico::before {
   content: attr(data-nf); content: attr(data-nf) / "";
-  font-family: "Symbols Nerd Font"; font-style: normal; font-weight: 400; font-variant-ligatures: none;
+  font-family: "Symbols Nerd Font", monospace; font-style: normal; font-weight: 400; font-variant-ligatures: none;
   display: inline-block; margin-right: 0.4em; line-height: 1; color: var(--nf-color, var(--accent));
 }
 .nf-ico[data-nf=""]::before { content: none; }

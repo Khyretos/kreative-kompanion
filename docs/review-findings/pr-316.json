@@ -1,0 +1,29 @@
+{
+  "01cf1a5ac929": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "web/src/core/livemd.ts",
+    "reason": "The mirror already caches. `sync` in livemd.ts keeps the last text it drew (`last`) and calls liveMarkdown only when the textarea's value changed, so resizes, scrolls and re-measures do not repaint it. A text over 8000 characters (BIG) is shown as plain text without running liveMarkdown at all. liveMarkdown itself is one pass over the lines with no nested loops, so the cost grows linearly with the text and only while it is short enough to style.",
+    "title": "Performance Concern",
+    "verdict": "false_positive"
+  },
+  "2536ea59ae7e": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "web/src/views/attach.ts",
+    "reason": "`fileGlyph` cannot return undefined or throw. It only does string operations (`split`, `pop() ?? \"\"`, `toLowerCase`, `lastIndexOf`, `slice`) and ends in `?? NF.file`, so a name with an unknown or no extension, an empty name or a path all give the plain-file glyph. `glyph` in attach.ts therefore always gets a string. Covered by web/tests-node/nerd.test.mts (an unknown extension, no extension and an empty name give the plain-file glyph; Dockerfile and .gitignore are matched by whole name).",
+    "title": "Missing Error Handling",
+    "verdict": "false_positive"
+  },
+  "d93ceba92270": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "web/src/views/faicons.ts",
+    "reason": "Returning nothing for an unknown name is the documented behaviour, and it is not reachable from the app: every call site passes a literal from the generated list (checked by the step-card and toast tests, which fail if an `svg.fa` is missing), and tools/gen-fa-icons.py stops with an error when a name is not in the Font Awesome package, so a wrong name never ships. A fallback glyph would only hide a typo.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  }
+}
