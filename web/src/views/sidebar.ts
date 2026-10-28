@@ -69,10 +69,10 @@ export function renderSidebar(s: AppState): SafeHtml {
     <button class="btn new-chat" data-action="new-chat">${icon("plus")} New chat</button>
     <nav class="nav" aria-label="Projects and chats">
       ${pinned.length ? html`
-        <h2 class="label">Pinned</h2>
+        <h2 class="label">${icon("pin")}Pinned</h2>
         <ul class="loose">${pinned.map((c) => chatRow(c))}</ul>` : ""}
       <div class="nav-head">
-        <h2 class="label">Projects</h2>
+        <h2 class="label">${icon("folder")}Projects</h2>
         <button class="icon-btn new-project-btn" id="new-project-btn" type="button" data-action="new-project" aria-expanded="${s.newProjectOpen ? "true" : "false"}" aria-label="${t("projNew")}" title="${t("projNew")}">${icon("plus")}</button>
       </div>
       ${s.newProjectOpen ? html`<form class="new-project" id="new-project-form" aria-label="${t("projNew")}">
@@ -139,7 +139,7 @@ export function renderSidebar(s: AppState): SafeHtml {
         })}
       </ul>
       ${archived.length ? html`<button class="nav-item archived-toggle" data-action="archived-toggle" aria-pressed="${s.showArchived ? "true" : "false"}">${icon("archive")} Show archived (${archived.length})</button>` : ""}
-      <h2 class="label">Chats</h2>
+      <h2 class="label">${icon("chat")}Chats</h2>
       <ul class="loose">${loose.map((c) => chatRow(c, true))}</ul>
     </nav>
     <div class="account">
