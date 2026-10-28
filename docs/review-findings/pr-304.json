@@ -26,6 +26,15 @@
     "title": "Potential XSS Vector",
     "verdict": "false_positive"
   },
+  "575e94a75694": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/chat_attach_web.rs",
+    "reason": "The limit the finding asks for exists: kind_of_upload sends a PDF or web page over MAX_EXTRACT (256 MB) to kind file, and keep() handles kind file (rename to <uuid>.bin plus a text view) before it reaches text_of, so text_of only ever reads a PDF or web page of at most 256 MB. This was fixed in 6dc3ebc for finding d91c6a68fe34; the test an_upload_is_kept_by_its_extension_and_content covers 256 MB + 1 as a file. The >2GB example in the finding therefore never reaches the read.",
+    "title": "Potential Memory Exhaustion",
+    "verdict": "false_positive"
+  },
   "8c5481c15c19": {
     "by": "kompanion",
     "checked": true,
@@ -51,6 +60,15 @@
     "path": "server/src/attach_read.rs",
     "reason": "std::fs::File closes when it is dropped, including on the error path, so there is no leak. Source::open returns the BufReader or the io error and holds nothing else.",
     "title": "Potential Resource Leak",
+    "verdict": "false_positive"
+  },
+  "ae172cc9f2b1": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/attach_read.rs",
+    "reason": "Every call of re() passes a string literal (r\\\"...\\\") that is compiled once inside a LazyLock, and the tests exercise each of them, so a bad pattern fails the first test run, not a user request. An expect on a pattern that is fixed at compile time is the standard way to write this in Rust (it is what regex's own docs do); returning an error would add a path that can never run. The finding also cites attach_read.rs 22-24, which is a constant, not the re helper.",
+    "title": "Missing Error Handling in Regex",
     "verdict": "false_positive"
   },
   "b60a9f178b47": {
