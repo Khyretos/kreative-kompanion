@@ -281,9 +281,6 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
     .bind(&u.id)
     .execute(&s.db)
     .await?;
-    s.bus.send(&u.id, Event::Changed { what: "tasks", machine_id: None });
-    s.bus.send(&u.id, Event::Changed { what: "chats", machine_id: None });
-
     let run_id = util::new_id();
     sqlx::query(
         "INSERT INTO runs (id, task_id, user_id, chat_id, machine_id, folder, check_cmd, started_at, effort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -299,6 +296,9 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
     .bind(effort.as_str())
     .execute(&s.db)
     .await?;
+    // Only now: the Agents list counts a task by its run, so a client that refetches on these events finds it.
+    s.bus.send(&u.id, Event::Changed { what: "tasks", machine_id: None });
+    s.bus.send(&u.id, Event::Changed { what: "chats", machine_id: None });
     let mut protected = b.protected.clone();
     if let Some(cmd) = &check {
         protected.extend(protect::check_files(cmd));

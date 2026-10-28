@@ -88,6 +88,55 @@ pub async fn toggle(State(s): State<AppState>, Extension(u): Extension<User>, Pa
     Ok(Json(of_chat(&s, &chat_id, &u.id).await?))
 }
 
+// ---- What the model sees ----
+
+/// Where a message's reactions start in the text that goes to the model.
+pub const NOTE_START: &str = "\n\n[Reactions: ";
+
+/// Added to the system prompt of a chat that has reactions, so the model reads the notes as feedback and not as text.
+pub const EXPLAIN: &str = "\n\nPeople in this chat can react to a message with an emoji. A message then ends with a note like \
+[Reactions: 👍 from kees; 🎉 from kees, ana], who gave which. Read it as quick feedback on that message: 👍 ❤️ 🎉 🚀 💯 mean approval \
+(🚀 also \"go ahead\"), 👎 ❌ mean it missed, 👀 means seen or looking into it, 🤔 means doubt; read any other emoji by its usual \
+meaning. Let it guide what you do next (keep doing what landed, change what did not), but do not repeat the note, never write one \
+yourself and do not comment on a reaction unless it is useful to.";
+
+/// The reactions of each message of a chat as the note the model gets, by the message's rowid (the key `context` uses).
+/// Only messages with a reaction have an entry.
+pub async fn notes(db: &sqlx::SqlitePool, chat_id: &str) -> sqlx::Result<std::collections::HashMap<i64, String>> {
+    let rows: Vec<(i64, String, String)> = sqlx::query_as(
+        "SELECT m.rowid, r.emoji, u.name FROM message_reactions r
+         JOIN messages m ON m.id = r.message_id JOIN users u ON u.id = r.user_id
+         WHERE m.chat_id = ? ORDER BY m.rowid, r.at, r.emoji, u.name",
+    )
+    .bind(chat_id)
+    .fetch_all(db)
+    .await?;
+    let mut by_message: std::collections::BTreeMap<i64, Vec<(String, Vec<String>)>> = Default::default();
+    for (rowid, emoji, name) in rows {
+        let list = by_message.entry(rowid).or_default();
+        // A name is shown as it is, but never in a way that could end or fake the note.
+        let name: String = name.chars().filter(|c| !c.is_control() && !matches!(c, '[' | ']' | ';')).collect();
+        match list.iter_mut().find(|(e, _)| *e == emoji) {
+            Some((_, names)) => names.push(name),
+            None => list.push((emoji, vec![name])),
+        }
+    }
+    Ok(by_message.into_iter().map(|(rowid, list)| (rowid, note(&list))).collect())
+}
+
+/// `[Reactions: 👍 from kees; 🎉 from kees, ana]`, after a blank line.
+pub fn note(by_emoji: &[(String, Vec<String>)]) -> String {
+    let parts: Vec<String> = by_emoji.iter().map(|(e, names)| format!("{e} from {}", names.join(", "))).collect();
+    format!("{NOTE_START}{}]", parts.join("; "))
+}
+
+/// The message text with the note in it: after the words, before the markers the app keeps at the end (`:::sources`,
+/// `:::files`), which are cut off again before the text reaches the model.
+pub fn with_note(text: &str, note: &str) -> String {
+    let at = [text.find("\n\n:::sources\n"), text.rfind("\n\n:::files\n")].into_iter().flatten().min().unwrap_or(text.len());
+    format!("{}{note}{}", &text[..at], &text[at..])
+}
+
 #[cfg(test)]
 #[path = "reactions_tests.rs"]
 mod tests;
