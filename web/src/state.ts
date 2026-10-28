@@ -73,6 +73,9 @@ export interface AppState {
   knowledgeUploads: Record<string, import("./views/knowledge").KUpload[]>; // files going up, by collection id
   gpuTimeline?: import("./views/gputimeline").TlGpu[]; // M6-04, loaded with Capabilities
   gpuRange: 1 | 24;
+  navCollapsed: Set<string>; // NAV-FOLD: sidebar sections the user closed ("pinned", "projects", "chats"), remembered on this device
+  reactions: import("./api/types").Reactions; // MSG-REACT: the open chat's emoji reactions, by message id
+  editingTitle?: boolean; // the open chat's title is being edited in the header
   expandedProjects: Set<string>; // projects open in the sidebar
   allTasksShown: Set<string>; // projects whose sidebar task list shows every task ("N more" pressed)
   voice?: { enabled: boolean; voices: { id: string; label: string }[] }; // what the server offers (W4)
@@ -144,6 +147,8 @@ export const store = new Store<AppState>({
   section: "chat",
   studioForm: { type: "", size: "", count: 1, busy: false },
   gpuRange: 1,
+  navCollapsed: (() => { try { return new Set<string>(JSON.parse(localStorage.getItem("kk-nav-collapsed") ?? "[]")); } catch { return new Set<string>(); } })(),
+  reactions: {},
   expandedProjects: new Set(),
   allTasksShown: new Set(),
   taskFilter: "",

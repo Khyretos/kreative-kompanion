@@ -203,6 +203,16 @@ export interface Message {
   taskIds?: string[]; // tasks this message created
 }
 
+/** MSG-REACT: one emoji on a message: how many gave it, and whether the signed-in user did. */
+export interface Reaction {
+  emoji: string;
+  count: number;
+  mine: boolean;
+}
+
+/** Reactions by message id (a message without any has no entry). */
+export type Reactions = Record<string, Reaction[]>;
+
 export type TaskState =
   | "queued"
   | "waiting_resources"

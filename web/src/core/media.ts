@@ -36,8 +36,20 @@ export function enhanceMedia(frag: DocumentFragment): void {
     bar.append(label, button("Copy", "media-copy", { src }), button("Download", "media-download", { src, name }));
     // A picture that does not load (the model made up the link) is not shown with buttons.
     img.addEventListener("error", () => fig.remove());
+    // MSG-MENU: the same picture menu as on a sent picture (react, open, copy, save).
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "icon-btn pic-more";
+    more.dataset.action = "pic-menu";
+    more.dataset.src = src;
+    more.dataset.name = name;
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", "false");
+    more.setAttribute("aria-label", "Picture options");
+    more.title = "Picture options";
+    more.textContent = "⋯";
     img.replaceWith(fig);
-    fig.append(img, bar);
+    fig.append(img, bar, more);
   }
   for (const a of Array.from(frag.querySelectorAll("a"))) {
     const href = a.getAttribute("href") ?? "";

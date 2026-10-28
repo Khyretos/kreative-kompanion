@@ -172,6 +172,12 @@ export interface KompanionApi {
   /** MSG-ACT: answers the user's message again (regenerate), or with new text (edit and resend);
    *  what followed it is removed. Returns the chat's messages as they are now. */
   resend(chatId: string, messageId: string, text?: string, machineId?: string): Promise<Message[]>;
+  /** MSG-REACT: the emoji reactions on a chat's messages. */
+  reactions(chatId: string): Promise<import("./types").Reactions>;
+  /** MSG-REACT: gives a reaction, or takes it back when it was already given. Returns the chat's reactions as they are now. */
+  react(chatId: string, messageId: string, emoji: string): Promise<import("./types").Reactions>;
+  /** EXPORT: the chat's steps and model calls (the run report), for the export file. */
+  chatReport(chatId: string): Promise<unknown>;
   /** CHAT-08: uploads one file to a chat; the server keeps the picture, or the text of the document. */
   attach(chatId: string, file: File): Promise<import("../core/attachments").Attached>;
   listActions(chatId: string): Promise<PcAction[]>;
@@ -256,7 +262,7 @@ export type ServerEvent =
   | { type: "context"; usage: ChatContext } // CTX-01
   | { type: "task"; task: Task }
   | { type: "machines"; machines: MachineStats[] }
-  | { type: "changed"; what: "tasks" | "projects" | "chats" | "machines" | "access" | "settings" | "actions" | "lessons" | "project-assets" | "gpus" | "studio" | "facts" | "messages" | "trace" | "agents"; machineId?: string }
+  | { type: "changed"; what: "tasks" | "projects" | "chats" | "machines" | "access" | "settings" | "actions" | "lessons" | "project-assets" | "gpus" | "studio" | "facts" | "messages" | "trace" | "agents" | "reactions"; machineId?: string }
   | { type: "assets"; scan?: unknown; previews?: unknown } // Assets section news (api/assets.ts)
   | { type: "notify"; title: string; state: string; url: string } // for the phone app; the web app shows approvals (NOTIFY)
   | { type: "resync" };

@@ -18,12 +18,14 @@ async fn state() -> AppState {
 /// The same, with the fake server's routes given.
 async fn state_with(app: Router) -> AppState {
     let url = serve(app).await;
+    let root = url.trim_end_matches("/v1").to_string(); // the Anthropic client adds v1/ itself
     let opts = sqlx::sqlite::SqliteConnectOptions::new().in_memory(true).foreign_keys(true);
     let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect_with(opts).await.unwrap();
     sqlx::migrate!().run(&db).await.unwrap();
     sqlx::query("INSERT INTO users (id, name, password_hash, created_at, is_admin) VALUES ('a','admin','x','2026',1), ('u','user','x','2026',0)").execute(&db).await.unwrap();
     let cfg = format!("[[provider]]\nid = \"fake\"\nname = \"Fake\"\nkind = \"openai-compatible\"\nbase_url = \"{url}\"\nlocal = true\n\
-                       [[provider]]\nid = \"cloud\"\nname = \"Cloud\"\nkind = \"openai-compatible\"\nbase_url = \"http://127.0.0.1:9/v1\"\n");
+                       [[provider]]\nid = \"cloud\"\nname = \"Cloud\"\nkind = \"openai-compatible\"\nbase_url = \"http://127.0.0.1:9/v1\"\n\
+                       [[provider]]\nid = \"claude\"\nname = \"Claude\"\nkind = \"anthropic\"\nbase_url = \"{root}\"\n");
     AppState::for_tests(toml::from_str(&cfg).unwrap(), db)
 }
 
@@ -91,6 +93,20 @@ async fn a_model_nobody_asked_about_is_asked_once_and_a_known_cloud_model_never(
     // An unknown provider is left alone.
     ensure(&s, "nope", "m").await;
     assert_eq!(entry_of(&s, "nope", "m"), None);
+}
+
+#[tokio::test]
+async fn an_anthropic_model_is_asked_even_when_its_name_is_known() {
+    // The Models API says 1M for this one; the name table would have said 200k for any "claude".
+    let s = state_with(Router::new().route("/v1/models/{id}", axum::routing::get(|| async { Json(json!({ "max_input_tokens": 1_000_000 })) }))).await;
+    assert_eq!(window_for(&s, "claude", "claude-sonnet-5-5"), Some(200_000), "before it is asked, the name's guess");
+    ensure(&s, "claude", "claude-sonnet-5-5").await;
+    let e = entry_of(&s, "claude", "claude-sonnet-5-5").unwrap();
+    assert_eq!((e.detected, e.detected_from.as_deref()), (Some(1_000_000), Some("the Anthropic API")));
+    assert_eq!(window_for(&s, "claude", "claude-sonnet-5-5"), Some(1_000_000), "what the API says beats the guess");
+    // Settings lists a model the same way: asked once, then remembered.
+    probe_if_new(&s, &s.provider("claude").unwrap(), "claude-opus-5-5").await;
+    assert_eq!(window_for(&s, "claude", "claude-opus-5-5"), Some(1_000_000));
 }
 
 #[tokio::test]

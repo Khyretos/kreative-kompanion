@@ -8,7 +8,7 @@ use std::{collections::HashMap, time::Duration};
 use axum::{Extension, Json, extract::State};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use crate::{AppState, auth::User, config::ProviderConfig, context::known_window, context_detect, error::{ApiError, ApiResult}};
+use crate::{AppState, auth::User, config::{ProviderConfig, ProviderKind}, context::known_window, context_detect, error::{ApiError, ApiResult}};
 
 /// How long a detection stays fresh before the next answer checks again in the background (a server is reconfigured now and then).
 const STALE_SECS: i64 = 6 * 3600;
@@ -118,14 +118,20 @@ async fn probe(s: &AppState, provider_id: &str, model: &str, forget_learned: boo
     e
 }
 
+/// A cloud model whose size is only a guess from its name. An Anthropic model is never in this group: Anthropic's own
+/// Models API states its real input size (a name cannot tell a 200k from a 1M variant), so it is asked like a local one.
+fn guessed_by_name(p: &ProviderConfig, model: &str) -> bool {
+    !p.local && p.kind != ProviderKind::Anthropic && known_window(model).is_some()
+}
+
 /// Called before an answer: a model nobody has asked about is asked now (a few seconds at most, once); one asked long ago is
-/// checked again in the background. A cloud model whose size is known by name is not asked at all.
+/// checked again in the background. A cloud model whose size is known by name is not asked at all, except an Anthropic one.
 pub async fn ensure(s: &AppState, provider_id: &str, model: &str) {
     let Some(p) = s.provider(provider_id) else { return };
     match entry_of(s, provider_id, model) {
-        None if !p.local && known_window(model).is_some() => {}
+        None if guessed_by_name(&p, model) => {}
         None => { tokio::time::timeout(FIRST_WAIT, probe(s, provider_id, model, false)).await.ok(); }
-        Some(e) if e.detected_at.is_none_or(|t| now() - t > STALE_SECS) && (p.local || known_window(model).is_none()) => {
+        Some(e) if e.detected_at.is_none_or(|t| now() - t > STALE_SECS) && !guessed_by_name(&p, model) => {
             let (s, provider_id, model) = (s.clone(), provider_id.to_string(), model.to_string());
             tokio::spawn(async move { probe(&s, &provider_id, &model, false).await; });
         }
@@ -140,7 +146,7 @@ pub async fn detect_now(s: &AppState, provider_id: &str, model: &str) -> Entry {
 
 /// A model nobody has asked about: asked when Settings lists it (so the list shows the size), without waiting long.
 pub async fn probe_if_new(s: &AppState, p: &ProviderConfig, model: &str) {
-    if entry_of(s, &p.id, model).is_some() || (!p.local && known_window(model).is_some()) { return }
+    if entry_of(s, &p.id, model).is_some() || guessed_by_name(p, model) { return }
     tokio::time::timeout(FIRST_WAIT, probe(s, &p.id, model, false)).await.ok();
 }
 

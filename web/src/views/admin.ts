@@ -4,6 +4,7 @@ import { t } from "../core/i18n";
 import { html, type SafeHtml } from "../core/html";
 import type { SmtpFromEnv, AdminSettings } from "../api/types";
 import { CODE_THEMES, getCodeTheme, getLigatures } from "../core/codeblocks";
+import { zoomLevel } from "../core/zoom";
 
 export function renderAdmin(a: AdminSettings, smtpPasswordSet: boolean, theme: "system" | "light" | "dark", isAdmin: boolean, smtpFromEnv?: SmtpFromEnv | null): SafeHtml {
   return html`
@@ -31,6 +32,14 @@ export function renderAdmin(a: AdminSettings, smtpPasswordSet: boolean, theme: "
       </label>
       <label class="ligatures-pick"><input type="checkbox" id="code-ligatures" ${getLigatures() ? "checked" : ""}>
         Joined symbols in code (Fira Code ligatures: -&gt; =&gt; != &gt;=)</label>
+      <div class="zoom-pick" role="group" aria-label="Text size">
+        <span>Text size</span>
+        <button class="btn small" type="button" data-action="zoom-out" aria-label="Smaller" title="Smaller (Ctrl and minus)">−</button>
+        <output id="zoom-value" aria-live="polite">${Math.round(zoomLevel() * 100)}%</output>
+        <button class="btn small" type="button" data-action="zoom-in" aria-label="Bigger" title="Bigger (Ctrl and plus)">+</button>
+        <button class="btn small" type="button" data-action="zoom-reset" title="Back to 100% (Ctrl and 0)">Reset</button>
+        <small class="muted">Ctrl and scroll, or Ctrl and plus / minus, does the same anywhere in the app.</small>
+      </div>
       ${isAdmin ? html`
         <form id="admin-form" class="admin-form">
           <h3 class="label">General</h3>

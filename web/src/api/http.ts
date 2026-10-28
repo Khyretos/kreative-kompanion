@@ -200,6 +200,11 @@ export class HttpApi implements KompanionApi {
   taskRuns(taskId: string) { return this.request<{ id: string; startedAt: string; endedAt: string | null; status: string; step: string | null; effort?: string | null; effortPicked?: boolean }[]>("GET", `/tasks/${encodeURIComponent(taskId)}/runs`); }
   taskCosts(taskId: string) { return this.request<import("./types").CostLine | null>("GET", `/tasks/${encodeURIComponent(taskId)}/costs`); }
   weeklyCosts() { return this.request<import("./types").WeeklyCosts>("GET", "/costs/weekly"); }
+  reactions(chatId: string) { return this.request<import("./types").Reactions>("GET", `/chats/${encodeURIComponent(chatId)}/reactions`); }
+  react(chatId: string, messageId: string, emoji: string) {
+    return this.request<import("./types").Reactions>("POST", `/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/reactions`, { emoji });
+  }
+  chatReport(chatId: string) { return this.request<unknown>("GET", `/chats/${encodeURIComponent(chatId)}/report`); }
   stopTask(id: string) { return this.request<void>("POST", `/tasks/${encodeURIComponent(id)}/stop`); }
   stopChat(id: string) { return this.request<void>("POST", `/chats/${encodeURIComponent(id)}/stop`); }
   checkFolder(machineId: string, path: string) {

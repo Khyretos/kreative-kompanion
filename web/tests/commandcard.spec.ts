@@ -28,10 +28,13 @@ test("one header row (type and time together, risk and state on the right) and t
   await expect(head.locator(".kind-tag")).toHaveText("Run command");
   await expect(head.locator(".step-time")).toHaveText("0:02");
   await expect(head.locator(".risk-tag")).toHaveText("read only");
-  await expect(head.locator(".chip.done")).toHaveText("done");
+  // The state is an icon on the right (a tick here); its tooltip says it in words.
+  await expect(head.locator(".step-status.done")).toHaveAttribute("title", "done");
+  await expect(head.locator(".step-status.done")).toHaveAttribute("aria-label", "done");
+  await expect(head.locator(".step-status.done")).toHaveText("");
   await expect(head.locator(".step-explain-link")).toHaveText("Explain");
   // All of it on one line.
-  const tops = await head.locator(".kind-tag, .step-time, .risk-tag, .chip.done, .step-explain-link").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  const tops = await head.locator(".kind-tag, .step-time, .risk-tag, .step-status.done, .step-explain-link").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(6);
   // Closed, the command still shows: bash colours, the folder as a short prompt, no plain summary line.
   await expect(grep).not.toHaveAttribute("open", "");

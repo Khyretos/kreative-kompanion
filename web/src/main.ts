@@ -2,6 +2,11 @@ import { showSignIn } from "./views/signin";
 import { HttpApi } from "./api/http";
 import { $, html, html as h, morph, mount, onAction, restoreBusy, busyWhile, swUrl } from "./core/html";
 import { attachLiveMarkdown } from "./core/livemd";
+import { attachUndo } from "./core/undo";
+import { initZoom, setZoom, zoomBy } from "./core/zoom";
+import { buildExport, exportName } from "./core/chatexport";
+import { toggleLocal, withList } from "./core/reactions";
+import { closeMenu, openMenu, PICKER, QUICK, type MenuItem } from "./views/msgmenu";
 import { initResize } from "./core/resize";
 import { MockApi } from "./api/mock";
 import type { KompanionApi, ServerEvent } from "./api/client";
@@ -139,6 +144,7 @@ async function fresh(): Promise<HTMLElement> {
   return el;
 }
 
+initZoom(); // ZOOM-01: the saved size is on before the first screen is drawn
 boot();
 
 async function start(server: Server): Promise<void> {
@@ -301,7 +307,10 @@ async function openChat(chatId?: string): Promise<void> {
   const messages = chatId ? await api.listMessages(chatId) : [];
   // The computer picked for this chat comes back; a new chat starts from the last pick.
   swapDraft?.(chatId ?? "");
-  store.set({ activeChatId: chatId, messages, openTaskId: undefined, pane: "main", section: "chat", paneProjectId: undefined, pcMachineId: chatPc(chatId), chatContext: undefined, contextOpen: false });
+  closeMenu();
+  store.set({ activeChatId: chatId, messages, reactions: {}, editingTitle: false, openTaskId: undefined, pane: "main", section: "chat", paneProjectId: undefined, pcMachineId: chatPc(chatId), chatContext: undefined, contextOpen: false });
+  // MSG-REACT: the emoji on this chat's messages arrive a moment after the messages.
+  if (chatId) void api.reactions(chatId).then((reactions) => { if (store.get().activeChatId === chatId) store.set({ reactions }); }).catch(() => undefined);
   if (chatId) void api.chatContext(chatId).then((c) => { if (store.get().activeChatId === chatId) store.set({ chatContext: c }); }).catch(() => undefined);
   const prompt = document.getElementById("prompt") as HTMLTextAreaElement | null;
   if (prompt && window.matchMedia("(pointer: fine)").matches) prompt.focus();
@@ -376,7 +385,7 @@ function render(s: AppState, prev: AppState): void {
 
   if (changed(s, prev, ["chats", "projects", "tasks", "activeChatId", "activeProjectId", "expandedProjects",
     "chatMenuId", "movingChatId", "renamingChatId", "server", "userName", "logoVersion", "section", "allTasksShown", "openTaskId",
-    "projectMenuId", "showArchived", "newProjectOpen", "newProjectError"])) {
+    "projectMenuId", "showArchived", "newProjectOpen", "newProjectError", "navCollapsed"])) {
     remount($("#left"), renderSidebar(s));
     const menu = document.querySelector<HTMLElement>(".chat-row.menu-open .menu, .project.menu-open .menu");
     if (menu) placeMenu(menu);
@@ -387,11 +396,17 @@ function render(s: AppState, prev: AppState): void {
     input?.select();
   }
   // CTX-01: the context meter lives in the header too.
-  if (changed(s, prev, ["chats", "projects", "activeChatId", "activeProjectId", "messages", "roles", "tasks", "chatContext", "contextOpen", "compacting", "contextSummaryOpen", "tasksOverviewOpen"])) {
+  // (A title being edited keeps its field: a message or a context update must not redraw it under the cursor.)
+  if (changed(s, prev, ["chats", "projects", "activeChatId", "activeProjectId", "messages", "roles", "tasks", "chatContext", "contextOpen", "compacting", "contextSummaryOpen", "tasksOverviewOpen", "editingTitle"]) && !(s.editingTitle && prev.editingTitle && s.activeChatId === prev.activeChatId)) {
     // The chip keeps focus when the header is drawn again (it has an id; mount does not keep it).
     const chipFocused = document.activeElement?.id === "ov-chip";
     mount($("#conv-head"), renderHeader(s));
     if (chipFocused) document.getElementById("ov-chip")?.focus();
+  }
+  if (s.editingTitle && !prev.editingTitle) {
+    const input = document.querySelector<HTMLInputElement>("#conv-head form.title-edit input");
+    input?.focus();
+    input?.select();
   }
   // TASK-OVERVIEW: the desktop app's tray follows the running tasks (count, badge, menu).
   const tauriCore = (window as { __TAURI__?: { core?: { invoke(cmd: string, args: unknown): Promise<unknown> } } }).__TAURI__?.core;
@@ -504,7 +519,7 @@ function render(s: AppState, prev: AppState): void {
     for (const el of document.querySelectorAll<HTMLElement>("[data-md-preview]")) el.replaceChildren(renderMarkdown(s.overviewPreview ?? ""));
   }
 
-  if (changed(s, prev, ["messages", "activeChatId", "activeProjectId", "projects", "tasks", "pcActions"])) {
+  if (changed(s, prev, ["messages", "activeChatId", "activeProjectId", "projects", "tasks", "pcActions", "reactions"])) {
     const box = $("#messages");
     const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     if (s.activeChatId !== prev.activeChatId) messageList?.clear();
@@ -996,6 +1011,11 @@ function refetch(what: string): void {
         const writing = store.get().messages.filter((m) => m.streaming && !list.some((x) => x.id === m.id));
         if (store.get().activeChatId === chatId) store.set({ messages: [...list, ...writing] });
       }
+      else if (what === "reactions" && s.activeChatId) {
+        const chatId = s.activeChatId;
+        const reactions = await api.reactions(chatId);
+        if (store.get().activeChatId === chatId && JSON.stringify(reactions) !== JSON.stringify(store.get().reactions)) store.set({ reactions });
+      }
       else if (what === "machines") store.set({ machines: await api.listMachines() });
       else if (what === "lessons" && s.activeChatId) store.set({ lessons: await api.listLessons(s.activeChatId) });
       else if (what === "facts" && s.factsKey) await loadFacts(s.factsKey, true);
@@ -1323,6 +1343,75 @@ function wire(shell: HTMLElement): void {
       const asked = list.slice(0, i).reverse().find((x) => x.author === "user");
       if (asked) resendMessage(asked.id);
     },
+    // MSG-REACT: give a reaction, or take yours back. The list changes at once; the server's answer then replaces it.
+    "msg-react": (el) => {
+      const chatId = store.get().activeChatId, id = el.dataset.id ?? "", emoji = el.dataset.emoji ?? "";
+      if (!chatId || !id || !emoji) return;
+      const before = store.get().reactions;
+      store.set({ reactions: withList(before, id, toggleLocal(before[id] ?? [], emoji)) });
+      return api.react(chatId, id, emoji).then((reactions) => { if (store.get().activeChatId === chatId) store.set({ reactions }); }, (e) => { store.set({ reactions: before }); showError(e); });
+    },
+    // MSG-MENU: the smiley opens the picker, "…" the menu with the quick reactions and the other actions.
+    "msg-react-pick": (el) => {
+      const id = el.dataset.id ?? "";
+      openMenu(shell, el, { label: t("msgReact"), emoji: { messageId: id, list: PICKER, mine: myReactions(id) } });
+    },
+    "msg-more": (el) => {
+      const s = store.get();
+      const m = s.messages.find((x) => x.id === el.dataset.id);
+      if (!m) return;
+      const readOnly = !!document.getElementById("msg-list")?.classList.contains("read-only");
+      const last = s.messages.at(-1)?.id === m.id && m.author !== "user";
+      const data = { id: m.id };
+      const items: MenuItem[] = [
+        { label: t("msgCopy"), icon: "copy", action: "msg-copy-plain", data },
+        { label: t("msgCopyMd"), icon: "braces", action: "msg-copy-md", data },
+        { label: t("msgQuote"), icon: "reply", action: "msg-quote", data },
+        { label: t("msgLink"), icon: "link", action: "msg-link", data },
+        ...(m.author === "user" && !readOnly ? [{ label: t("msgEdit"), icon: "edit", action: "msg-edit", data }] : []),
+        ...(last && !readOnly ? [{ label: t("msgRegen"), icon: "redo", action: "msg-regen", data }] : []),
+      ];
+      openMenu(shell, el, { label: t("msgMore"), emoji: { messageId: m.id, list: QUICK, mine: myReactions(m.id) }, items });
+    },
+    "msg-copy-plain": (el) => {
+      const m = store.get().messages.find((x) => x.id === el.dataset.id);
+      if (!m) return;
+      const shown = document.querySelector<HTMLElement>(`#msg-${CSS.escape(m.id)} .body`)?.innerText.trim();
+      copyNote(shown || messageText(m));
+    },
+    "msg-copy-md": (el) => {
+      const m = store.get().messages.find((x) => x.id === el.dataset.id);
+      if (m) copyNote(messageText(m));
+    },
+    "msg-link": (el) => {
+      const chatId = store.get().activeChatId;
+      if (chatId) copyNote(`${location.origin}${location.pathname}#chat=${chatId}&msg=${el.dataset.id ?? ""}`);
+    },
+    "msg-quote": (el) => {
+      const m = store.get().messages.find((x) => x.id === el.dataset.id);
+      const box = document.getElementById("prompt") as HTMLTextAreaElement | null;
+      if (!m || !box) return;
+      const words = messageText(m);
+      const quoted = (words.length > 1500 ? `${words.slice(0, 1500)}…` : words).split("\n").map((l) => `> ${l}`).join("\n");
+      box.value = `${quoted}\n\n${box.value}`;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    },
+    // MSG-MENU: a picture's menu (react to its message, open it large, copy it, save it).
+    "pic-menu": (el) => {
+      const mid = el.closest<HTMLElement>(".msg")?.id.replace(/^msg-/, "") ?? "";
+      const src = el.dataset.src ?? "", name = el.dataset.name ?? "picture";
+      openMenu(shell, el, {
+        label: t("picMore"),
+        emoji: mid ? { messageId: mid, list: QUICK, mine: myReactions(mid) } : undefined,
+        items: [
+          { label: t("picOpen"), icon: "expand", action: "img-open", data: { src, name } },
+          { label: t("picCopy"), icon: "copy", action: "media-copy", data: { src } },
+          { label: t("picSave"), icon: "download", action: "media-download", data: { src, name } },
+        ],
+      });
+    },
     // TASK-OVERVIEW: open or close the panel; a running task's live trace; back to the list.
     "tasks-overview-toggle": () => {
       const open = !store.get().tasksOverviewOpen;
@@ -1392,8 +1481,26 @@ function wire(shell: HTMLElement): void {
       return api.deleteProvider(id).then(refreshProviders, showError);
     },
     // PROV-UI: the sidebar's New project form.
+    "export-chat": () => exportChat(),
+    "title-edit": () => store.set({ editingTitle: true }),
+    // ZOOM-01: Settings > Appearance, Text size.
+    "zoom-in": () => zoomBy(1),
+    "zoom-out": () => zoomBy(-1),
+    "zoom-reset": () => setZoom(1),
+    // NAV-FOLD: a sidebar section folds and unfolds; the choice is kept on this device.
+    "nav-fold": (el) => {
+      const id = el.dataset.section ?? "";
+      const folded = new Set(store.get().navCollapsed);
+      if (folded.has(id)) folded.delete(id); else folded.add(id);
+      try { localStorage.setItem("kk-nav-collapsed", JSON.stringify([...folded])); } catch { /* private window: this tab only */ }
+      store.set({ navCollapsed: folded });
+    },
     "new-project": () => {
-      store.set({ newProjectOpen: !store.get().newProjectOpen, newProjectError: undefined });
+      // A form in a folded Projects section would open unseen: unfold it first.
+      const folded = new Set(store.get().navCollapsed);
+      const wasFolded = folded.delete("projects");
+      if (wasFolded) try { localStorage.setItem("kk-nav-collapsed", JSON.stringify([...folded])); } catch { /* this tab only */ }
+      store.set({ newProjectOpen: wasFolded || !store.get().newProjectOpen, newProjectError: undefined, ...(wasFolded ? { navCollapsed: folded } : {}) });
       focusSoon("#new-project-name");
     },
     "new-project-cancel": () => {
@@ -1750,6 +1857,7 @@ function wire(shell: HTMLElement): void {
       el.setAttribute("disabled", "");
       return (el.dataset.kind === "task" ? api.stopTask(id) : api.stopChat(id)).then(() => loadAgents(), (e) => { el.removeAttribute("disabled"); showError(e); });
     },
+    "agents-refresh": () => loadAgents(),
     "agent-stop-all": () => {
       const running = store.get().agents.filter((a) => a.state !== "stopping");
       return Promise.all(running.map((a) => (a.kind === "task" ? api.stopTask(a.id) : api.stopChat(a.id)).catch(showError))).then(() => loadAgents());
@@ -2097,6 +2205,11 @@ function wire(shell: HTMLElement): void {
       requestAnimationFrame(() => document.querySelector<HTMLElement>(".ctx-chip")?.focus());
       return;
     }
+    if (s.editingTitle) {
+      store.set({ editingTitle: false });
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(".title-edit-btn")?.focus());
+      return;
+    }
     if (s.renamingChatId || s.chatMenuId) store.set({ renamingChatId: undefined, chatMenuId: undefined });
     else if (s.section === "settings" && leaveSettingsOk()) store.set({ section: "chat", pane: "main" });
   });
@@ -2134,6 +2247,15 @@ function wire(shell: HTMLElement): void {
     store.set({ renamingChatId: undefined });
     const c = store.get().chats.find((x) => x.id === id);
     if (c && title && title !== c.title) changeChat(id, { title });
+  };
+  // The header's title field: Enter or leaving it saves, Escape (below) puts it back.
+  const saveTitle = (form: HTMLFormElement) => {
+    const id = form.dataset.id ?? "";
+    const title = (form.elements.namedItem("title") as HTMLInputElement).value.trim();
+    store.set({ editingTitle: false });
+    const c = store.get().chats.find((x) => x.id === id);
+    if (c && title && title !== c.title) changeChat(id, { title });
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(".title-edit-btn")?.focus());
   };
   // PROV-UI: the provider form (Settings) and the New project form (sidebar).
   shell.addEventListener("submit", (ev) => {
@@ -2379,10 +2501,18 @@ function wire(shell: HTMLElement): void {
     if (admin) { ev.preventDefault(); void busyWhile(admin, saveAdmin(admin)); return; }
     const form = (ev.target as HTMLElement).closest("form.rename") as HTMLFormElement | null;
     if (form) { ev.preventDefault(); saveRename(form); }
+    const titleForm = (ev.target as HTMLElement).closest("form.title-edit") as HTMLFormElement | null;
+    if (titleForm) { ev.preventDefault(); saveTitle(titleForm); }
   });
   shell.addEventListener("focusout", (ev) => {
     const form = (ev.target as HTMLElement).closest("form.rename") as HTMLFormElement | null;
     if (form && store.get().renamingChatId) saveRename(form);
+    const titleForm = (ev.target as HTMLElement).closest("form.title-edit") as HTMLFormElement | null;
+    if (titleForm && store.get().editingTitle) saveTitle(titleForm);
+  });
+  // The title in the header: double-click it to rename the chat.
+  shell.addEventListener("dblclick", (ev) => {
+    if ((ev.target as HTMLElement).closest("#conv-head .title-row h1") && store.get().activeChatId) store.set({ editingTitle: true });
   });
   // Drag a task card onto another to put it there (project view only).
   let dragId = "";
@@ -2505,6 +2635,7 @@ function wire(shell: HTMLElement): void {
     if (!text && pending.length === 0) return;
     const files = pending;
     prompt.value = "";
+    undo.reset();
     pending = [];
     drawPending();
     autosize();
@@ -2540,6 +2671,7 @@ function wire(shell: HTMLElement): void {
       // Give the files and the text back: nothing was sent.
       pending = files;
       prompt.value = text;
+      undo.reset();
       drawPending();
       autosize();
       showError(e);
@@ -2562,6 +2694,8 @@ function wire(shell: HTMLElement): void {
     syncMirror();
   };
   const syncMirror = attachLiveMarkdown(prompt);
+  // UNDO-01: Ctrl+Z / Ctrl+Y work in the message box whatever else wrote to it (draft, dictation, slash command).
+  const undo = attachUndo(prompt, () => prompt.dispatchEvent(new Event("input", { bubbles: true })));
   form.addEventListener("submit", (ev) => { ev.preventDefault(); submit(); });
   prompt.addEventListener("input", autosize);
   // DRAFT-PER-CHAT: every chat keeps its own unsent text and files; changing chat swaps them.
@@ -2587,6 +2721,7 @@ function wire(shell: HTMLElement): void {
     pending = d?.files ?? [];
     drawPending();
     prompt.dispatchEvent(new Event("input", { bubbles: true }));
+    undo.reset(); // a chat's draft starts a fresh undo list
   };
   // The swap runs at once where the open chat changes (swapDraft), so text typed right after a switch lands in the
   // right chat; the store listener below only catches a change that came some other way.
@@ -2923,6 +3058,44 @@ async function archiveProject(id: string, on: boolean): Promise<void> {
   }
 }
 
+/** The emoji you gave a message. */
+const myReactions = (messageId: string): string[] => (store.get().reactions[messageId] ?? []).filter((r) => r.mine).map((r) => r.emoji);
+
+/** Puts text on the clipboard and says so. */
+function copyNote(text: string): void {
+  void navigator.clipboard.writeText(text).then(() => toastOk(t("msgCopied"), 1500), showError);
+}
+
+// EXPORT-01: saves the open chat (its messages, reactions and the run report) as a JSON file. A webview may not follow a
+// download, so the toast that confirms it also offers the same JSON on the clipboard.
+async function exportChat(): Promise<void> {
+  const s = store.get();
+  const chat = s.chats.find((c) => c.id === s.activeChatId);
+  if (!chat) return;
+  const report = await api.chatReport(chat.id).catch(() => null);
+  const now = new Date();
+  const json = JSON.stringify(buildExport({
+    chat: { id: chat.id, title: chat.title, project: s.projects.find((p) => p.id === chat.projectId)?.name },
+    messages: s.messages, reactions: s.reactions, report, now,
+  }), null, 2);
+  const name = exportName(chat.title, now);
+  saveText(json, name, "application/json");
+  const toast = document.createElement("div");
+  toast.className = "toast ok export-toast";
+  toast.setAttribute("role", "status");
+  const text = document.createElement("span");
+  text.textContent = `${t("exported")}: ${name}`;
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "btn small";
+  copy.textContent = "Copy JSON";
+  copy.title = "Nothing in your downloads? Put the same JSON on the clipboard.";
+  copy.addEventListener("click", () => void navigator.clipboard.writeText(json).then(() => { copy.textContent = "Copied"; }, showError));
+  toast.append(text, copy);
+  mountToast(toast);
+  setTimeout(() => toast.remove(), 9000);
+}
+
 async function changeChat(id: string, change: { title?: string; pinned?: boolean; archived?: boolean; projectId?: string; effort?: Effort }): Promise<void> {
   const before = store.get().chats;
   store.set({
@@ -2955,7 +3128,8 @@ async function removeChat(id: string): Promise<void> {
 async function loadAgents(): Promise<void> {
   try {
     const agents = await api.listAgents();
-    if (JSON.stringify(agents) !== JSON.stringify(store.get().agents)) store.set({ agents });
+    // A card that is "stopping" is drawn again on every check, so it can offer "Check again" once it has waited a while.
+    if (JSON.stringify(agents) !== JSON.stringify(store.get().agents) || agents.some((a) => a.state === "stopping")) store.set({ agents });
   } catch { /* the next change or the timer tries again */ }
 }
 window.setInterval(() => { if (document.visibilityState === "visible" && store.get().server) void loadAgents(); }, 5000);

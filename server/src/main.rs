@@ -7,6 +7,7 @@ mod capabilities;
 mod capmatrix;
 mod config;
 mod facts;
+mod reactions;
 mod context;
 mod context_detect;
 mod context_windows;
@@ -370,6 +371,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/chats/{id}", patch(api::update_chat).delete(api::delete_chat))
         .route("/chats/{id}/messages", get(api::messages).post(api::send))
         .route("/chats/{id}/messages/{mid}/resend", post(api::resend))
+        .route("/chats/{id}/reactions", get(reactions::list))
+        .route("/chats/{id}/messages/{mid}/reactions", post(reactions::toggle))
         .route("/facts", get(facts::get).post(facts::create))
         .route("/facts/{id}", patch(facts::update).delete(facts::delete))
         .route("/chats/{id}/context", get(context::get))
