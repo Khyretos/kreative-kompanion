@@ -5,7 +5,8 @@ Usage: gen-fa-icons.py <dir with the npm package @fortawesome/fontawesome-free (
 Get the package with: npm pack @fortawesome/fontawesome-free@7.3.1 && tar xzf *.tgz
 Add a name to NAMES, run it again, commit the result. Icons: CC BY 4.0 (attribution kept in the file header).
 """
-import re, sys
+import re
+import sys
 
 NAMES = [
     "file-lines", "pen-to-square", "terminal", "globe", "gear", "code-branch", "share-nodes", "folder-open",
@@ -17,7 +18,8 @@ NAMES = [
 src, out = sys.argv[1], sys.argv[2]
 rows = []
 for n in NAMES:
-    svg = open(f"{src}/svgs/solid/{n}.svg", encoding="utf-8").read()
+    with open(f"{src}/svgs/solid/{n}.svg", encoding="utf-8") as f:
+        svg = f.read()
     vb = re.search(r'viewBox="([^"]+)"', svg).group(1)
     d = re.search(r'<path[^>]* d="([^"]+)"', svg).group(1)
     key = f'"{n}"' if "-" in n else n
@@ -43,5 +45,6 @@ export function fa(name: FaName | string, label?: string): SafeHtml {
   return new SafeHtml(`<svg class="icon fa" viewBox="${hit[0]}" ${a11y} fill="currentColor"><path d="${hit[1]}"/></svg>`);
 }
 '''
-open(out, "w", encoding="utf-8").write(head + "\n".join(rows) + "\n" + tail)
+with open(out, "w", encoding="utf-8") as f:
+    f.write(head + "\n".join(rows) + "\n" + tail)
 print(len(rows), "icons")
