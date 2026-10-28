@@ -43,5 +43,23 @@
     "reason": "The finding asks for `del vae` followed by `gc.collect()` in the finally block, and that is what the code does (kk_trellis.py lines 91-92): `del vae` and `gc.collect()` run in the finally, so the 1.8 GB CPU copy is freed immediately, also when the decode fails. The comment next to them says so.",
     "title": "Potential Resource Leak",
     "verdict": "false_positive"
+  },
+  "da4400c0d2c5": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "studio/comfy-nodes/kk_trellis.py",
+    "reason": "The finding says `del vae` comes after the try-finally; it is inside the finally block (kk_trellis.py, `finally: mm.get_torch_device = old; del vae; gc.collect()`), so the device is restored and the 1.8 GB CPU copy is freed also when the decode raises, including an exception on `old = mm.get_torch_device`, which is before the try but cannot raise. gc.collect() runs once per 3D job (a decode that takes minutes), not in a loop; it costs milliseconds and is what frees the model before the next job. Same as d5784da44cfe.",
+    "title": "Resource Leak Risk",
+    "verdict": "false_positive"
+  },
+  "e767e928a2ee": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/studio/workflow.rs",
+    "reason": "No defect is described: the finding says itself that the test is consistent with studio/workflows/image-to-3d/graph.json. The assertion that no node has class_type VaeDecodeTextureTrellis is intended: the stock node decodes the texture on the GPU, which gives the half-noise colours this PR fixes, so any node of that class left in the graph would bring the bug back. The graph has the CPU node once, at 93.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
   }
 }
