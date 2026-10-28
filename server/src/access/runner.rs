@@ -118,17 +118,6 @@ pub struct ResultsBody {
     pub grants: Option<Vec<Value>>,
 }
 
-fn cut(s: &str, max: usize) -> &str {
-    if s.len() <= max {
-        return s;
-    }
-    let mut end = max;
-    while !s.is_char_boundary(end) {
-        end -= 1;
-    }
-    &s[..end]
-}
-
 /// A runner reports the outcome of a job (and its current grants).
 pub async fn results(
     State(s): State<AppState>,
@@ -147,14 +136,16 @@ pub async fn results(
         && state == "sent"
     {
         let new_state = if b.refused { "refused" } else if b.ok { "done" } else { "failed" };
+        let tool: Value = serde_json::from_str(&tool).unwrap_or(Value::Null);
+        // IMAGE-01: a picture is base64 text of up to about 4 MiB; the agent takes it out again before anything shows it.
+        let keep = if tool["tool"].as_str() == Some("read_image") { 6 * 1024 * 1024 } else { 64 * 1024 };
         sqlx::query("UPDATE machine_jobs SET state = ?, result = ?, done_at = ? WHERE id = ?")
             .bind(new_state)
-            .bind(cut(&b.output, 64 * 1024))
+            .bind(crate::util::cut_marked(&b.output, keep))
             .bind(util::now())
             .bind(&b.job_id)
             .execute(&s.db)
             .await?;
-        let tool: Value = serde_json::from_str(&tool).unwrap_or(Value::Null);
         let target = tool["path"].as_str().or(tool["cwd"].as_str()).or(tool["target"].as_str());
         // Grant changes are logged where they are decided ("granted"/"revoked" with
         // the reason); the runner applying them is not a separate "used" entry.
@@ -179,17 +170,6 @@ pub async fn results(
     // The Access tab of every open tab reloads this machine's grants and history.
     s.bus.send(&user_id, Event::Changed { what: "access", machine_id: Some(machine_id.clone()) });
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::cut;
-
-    #[test]
-    fn cuts_on_char_boundaries() {
-        assert_eq!(cut("abc", 10), "abc");
-        assert_eq!(cut("aé", 2), "a");
-    }
 }
 
 #[cfg(test)]

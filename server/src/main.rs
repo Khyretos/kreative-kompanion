@@ -61,6 +61,7 @@ mod oidc;
 mod project_ctx;
 mod projects;
 mod runs;
+mod sandbox;
 mod search;
 mod secrets;
 mod skills;
@@ -303,6 +304,7 @@ async fn main() -> anyhow::Result<()> {
         return studio::audio::cli(&state, &args[2..]).await;
     }
     pcagent::fail_orphaned_steps(&state).await;
+    taskrun::restart::resume_after_restart(&state).await;
     hoststats::HostStats::spawn_live(state.clone());
     notify::spawn_daily(state.db.clone());
     trace::spawn_retention(state.db.clone());
@@ -418,7 +420,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/lessons/{id}", post(lessons::decide))
         .route("/actions/{id}/decide", post(pcagent::decide))
         .route("/machines/{id}", axum::routing::delete(hoststats::delete))
-        .route("/machines/{id}/results", post(access::results).layer(axum::extract::DefaultBodyLimit::max(128 * 1024)))
+        .route("/machines/{id}/results", post(access::results).layer(axum::extract::DefaultBodyLimit::max(6 * 1024 * 1024 + 128 * 1024)))
         .route("/machines/{id}/grants", get(access::list_grants).post(access::add_grant))
         .route("/machines/{id}/grants/revoke", post(access::revoke_grant))
         .route("/machines/{id}/grants/renew", post(access::renew_grant))
@@ -475,6 +477,8 @@ async fn main() -> anyhow::Result<()> {
         // The original files for the in-app viewers (signed in only, Range, private cache).
         .route("/asset-file/{id}/near", get(assets::file_near))
         .route("/asset-file/{id}/{name}", get(assets::file))
+        // ARTIFACTS: the HTML preview frame, with its own sandboxing policy (sandbox.rs).
+        .route("/sandbox.html", get(sandbox::page))
         .fallback_service(web)
         // A route may set a stricter policy of its own (the uploaded logo).
         .layer(SetResponseHeaderLayer::if_not_present(
