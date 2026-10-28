@@ -18,7 +18,7 @@ import { tasksOverviewChip } from "./taskoverview";
 import { t, type Key } from "../core/i18n";
 import { stateLabel } from "./tasks";
 import { fromTool, renderOutput } from "../core/output";
-import { BUSY, kindOf, statusIcon, styleOf, textOn, type CardKind, type CardStyle } from "../core/cardtypes";
+import { BUSY, kindOf, statusIcon, styleOf, type CardKind, type CardStyle } from "../core/cardtypes";
 import { commandLang, commandText, RISK_LABEL, riskOf, spawnedRef, spawnOf } from "../core/commandcard";
 import { highlightHtml } from "../core/codeblocks";
 
@@ -45,7 +45,7 @@ const STEP_LABEL: Record<string, Key> = {
 
 
 /** The left icon of a step card: what kind of step it is. It does not change with the step's state (that is the status on the right). */
-const KIND_ICON: Record<CardKind, string> = { read: "file-lines", edit: "pen-to-square", run: "terminal", network: "globe", system: "gear", git: "code-branch" };
+export const KIND_ICON: Record<CardKind, string> = { read: "file-lines", edit: "pen-to-square", run: "terminal", network: "globe", system: "gear", git: "code-branch" };
 function kindIcon(kind: CardKind, spawn: boolean): string {
   return spawn ? "share-nodes" : KIND_ICON[kind];
 }
@@ -129,7 +129,7 @@ function renderStep(a: PcAction, machines: Record<string, string>): SafeHtml {
     <details class="step step-card ${a.state}" data-step="${a.id}" data-state="${a.state}" ${busy || openSteps.has(a.id) || explaining ? "open" : ""}>
       <summary data-action="step-toggle" data-id="${a.id}" title="${a.summary}">
         <span class="step-head">
-          <span class="step-ico" style="--kind:${kind.color};--kind-fg:${textOn(kind.color)}">${fa(kindIcon(kindOf(a.tool), !!spawn))}</span><span class="kind-tag" style="--kind:${kind.color}">${spawn ? t(spawn.kind === "task" ? "spawnTask" : "spawnChat") : kind.label}</span>
+          <span class="step-ico" style="--kind:${kind.color}">${fa(kindIcon(kindOf(a.tool), !!spawn))}</span><span class="kind-tag" style="--kind:${kind.color}">${spawn ? t(spawn.kind === "task" ? "spawnTask" : "spawnChat") : kind.label}</span>
           ${a.state === "running" ? html`<span class="step-time elapsed" data-since="${since}">${elapsedText(since)}</span>` : took ? html`<span class="step-time" title="${t("cmdTook", { time: took })}">${took}</span>` : ""}
           <span class="step-tags">
             ${file ? html`<button class="step-explain-link step-open-link" type="button" data-action="artifact-step" data-id="${a.id}" title="${t("artFileOpen")}">${t("artOpen")}</button>` : ""}

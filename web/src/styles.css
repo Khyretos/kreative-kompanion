@@ -945,8 +945,9 @@ a.attach-chip:hover { border-color: var(--accent); }
 .toast.error .toast-ico { color: var(--bad); }
 /* Step cards: the left icon is the kind of step (its own glyph on its own colour, whatever the state); the right
    icon is the state (spinner, tick, cross), with the words in its tooltip. */
-.step-ico { display: inline-grid; place-items: center; flex: none; width: 1.55rem; height: 1.55rem; border-radius: 6px; background: var(--kind, var(--surface-2)); color: var(--kind-fg, var(--muted)); }
-.step-ico .icon { width: 0.9rem; height: 0.9rem; }
+/* The kind icon is a plain glyph in the card colour (no square behind it). */
+.step-ico { display: inline-grid; place-items: center; flex: none; color: var(--kind, var(--muted)); }
+.step-ico .icon { width: 1.1rem; height: 1.1rem; }
 .step-status { display: inline-grid; place-items: center; flex: none; color: var(--muted); cursor: help; }
 .step-status .icon { width: 1.1rem; height: 1.1rem; }
 .step-status.done { color: var(--good); }
@@ -1710,3 +1711,28 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 .zoom-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.5rem 0; }
 .zoom-pick output { min-width: 3.2rem; text-align: center; font-variant-numeric: tabular-nums; }
 .zoom-pick small { flex-basis: 100%; }
+
+/* ACTIVITY-CARD: a step is a card like a fact: header (plain icon in the kind's colour, what it did, its state), dark body
+   (first output line while closed, the whole output when opened) and footer (kind, computer, when). */
+.act-step { display: block; border: 1px solid var(--line); border-radius: var(--radius, 8px); background: var(--surface-2); margin: 0.3rem 0; overflow: hidden; }
+.act-step:hover, .act-step:focus-within { border-color: var(--accent); }
+.act-step.failed, .act-step.refused { border-left: 3px solid var(--danger, #c0392b); }
+.act-step.denied { opacity: 0.75; }
+.act-step > details.act-card { border: 0; border-radius: 0; background: none; margin: 0; }
+.act-step > details.act-card > summary { flex-wrap: nowrap; padding: 0.35rem 0.55rem; }
+.act-head { display: flex; align-items: center; gap: 0.45rem; min-width: 0; width: 100%; }
+.act-ico { display: inline-grid; place-items: center; flex: none; color: var(--kind, var(--muted)); }
+.act-ico .icon, .act-ico svg { width: 1.1rem; height: 1.1rem; }
+.act-step .act-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg-strong); }
+.act-step.is-open .act-text { white-space: normal; overflow-wrap: anywhere; }
+.act-step .chip { flex: none; font-size: 0.72rem; padding: 0 0.45rem; }
+.act-step > details.act-card > .output, .act-step > details.act-card > .act-none { margin: 0 0.5rem 0.5rem; }
+.act-peek { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; margin: 0 0.5rem; padding: 0.35rem 0.6rem; border-radius: 6px; background: var(--code-bg); color: var(--code-fg); font-family: var(--mono); font-size: 0.8rem; line-height: 1.5; cursor: pointer; }
+.act-peek-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-more { flex: none; font-size: 0.72rem; opacity: 0.7; }
+.act-none { color: var(--muted); font-size: 0.8rem; }
+.act-peek .act-none { color: inherit; opacity: 0.7; }
+.act-step > details.act-card[open] + .act-peek { display: none; }
+.act-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3rem 0.5rem; padding: 0.3rem 0.55rem 0.4rem; font-size: 0.75rem; color: var(--muted); }
+.act-foot .chip { font-size: 0.7rem; padding: 0 0.4rem; min-height: 1.2rem; }
+.act-foot time { font-size: inherit; }

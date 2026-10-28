@@ -21,7 +21,7 @@ test("Activity shows the weekly totals", async ({ page }) => {
   await expect(card.locator(".act-week-stats dt")).toHaveText(["Coder", "Claude", "Tasks", "Coder's share"]);
   await expect(card.locator(".act-week-stats dd")).toHaveText(["53,100 tokens", "301,600 tokens", "5", "15 %"]);
   const look = await card.evaluate((el) => {
-    const c = getComputedStyle(el), a = getComputedStyle(document.querySelector(".act-card")!);
+    const c = getComputedStyle(el), a = getComputedStyle(document.querySelector(".act-step")!);
     return { border: c.borderTopStyle, bg: c.backgroundColor === a.backgroundColor, radius: c.borderTopLeftRadius === a.borderTopLeftRadius };
   });
   expect(look).toEqual({ border: "solid", bg: true, radius: true });

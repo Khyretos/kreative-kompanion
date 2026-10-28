@@ -1,6 +1,9 @@
 import { html, type SafeHtml } from "../core/html";
 import { icon } from "./icons";
-import { fromTool, renderOutput } from "../core/output";
+import { fromTool, renderOutput, splitExit } from "../core/output";
+import { kindOf, styleOf } from "../core/cardtypes";
+import { fa } from "./faicons";
+import { currentCardStyle, KIND_ICON } from "./conversation";
 
 export interface ActivityItem {
   at: string;
@@ -37,20 +40,22 @@ const STATE: Record<string, string> = {
   running: "running",
 };
 
-function kindIcon(it: ActivityItem): string {
-  const toolName = String(it.tool?.tool ?? "");
-  if (toolName === "shell") return "terminal";
-  if (["read_file", "write_file", "edit_file", "list_dir"].includes(toolName)) return "edit";
-  if (toolName === "package") return "box";
-  if (toolName === "service") return "gear";
-  if (toolName === "reload") return "spark";
-  if (toolName === "system_info") return "pc";
-  if (it.kind === "grant" || it.kind === "revoke") return "pin";
-  return "chat";
+/** Steps the user opened stay open across re-draws (a card is closed until it is clicked). */
+export const openActs = new Set<string>();
+
+export function stepKey(it: ActivityItem): string {
+  return it.id ?? `${it.at}|${it.text}`;
+}
+
+/** The first line of a step's output (without the exit line) and how many lines follow it. */
+export function peekOf(result: string | null | undefined): { line: string; more: number } {
+  if (!result) return { line: "", more: 0 };
+  const lines = splitExit(result).body.split("\n").map((l) => l.trim()).filter(Boolean);
+  return { line: lines[0] ?? "", more: Math.max(0, lines.length - 1) };
 }
 
 export function ago(iso: string, now = Date.now()): string {
-  const diff = Date.parse(iso) - now;
+  const diff = now - Date.parse(iso);
   const mins = Math.floor(diff / 60000);
   if (mins < 1) return "just now";
   if (mins < 60) return `${mins} min ago`;
@@ -77,17 +82,33 @@ export function card(it: ActivityItem): SafeHtml {
   const timeTitle = new Date(it.at).toLocaleString();
 
   if (it.kind === "step") {
-    return html`<details class="act-card ${stateClass}">
-      <summary>
-        ${icon(kindIcon(it))}
-        <span class="act-text">${it.text}</span>
-        <span class="chip ${stateClass}">${stateText}</span>
-        <span class="muted small">${it.machine}</span>
-        <time datetime="${it.at}" title="${timeTitle}">${ago(it.at)}</time>
-      </summary>
-      ${it.grant ? html`<p class="act-grant muted small">${icon("pin")} ${it.grant}</p>` : ""}
-      ${it.result ? renderOutput(fromTool(it.tool, it.result, it.machine)) : ""}
-    </details>`;
+    // ACTIVITY-CARD: the same layout as a fact: a header (the kind's plain icon, what it did, its state), a dark body (the
+    // first line of the output while closed, all of it when opened) and a footer (kind, computer, when).
+    const key = stepKey(it);
+    const kind = kindOf(it.tool);
+    const look = styleOf(kind, currentCardStyle());
+    const open = openActs.has(key);
+    const peek = peekOf(it.result);
+    return html`<div class="act-step ${stateClass}${open ? " is-open" : ""}" data-id="${key}">
+      <details class="act-card" ${open ? "open" : ""}>
+        <summary data-action="act-toggle" data-id="${key}" title="${it.text}">
+          <span class="act-head">
+            <span class="act-ico" style="--kind:${look.color}">${fa(KIND_ICON[kind])}</span>
+            <span class="act-text">${it.text}</span>
+            <span class="chip ${stateClass}">${stateText}</span>
+          </span>
+        </summary>
+        ${it.grant ? html`<p class="act-grant muted small">${icon("pin")} ${it.grant}</p>` : ""}
+        ${it.result ? renderOutput(fromTool(it.tool, it.result, it.machine)) : html`<p class="act-none">No output.</p>`}
+      </details>
+      <div class="act-peek" data-action="act-toggle" data-id="${key}">${peek.line
+        ? html`<span class="act-peek-line">${peek.line}</span>${peek.more ? html`<span class="act-more">+${peek.more} ${peek.more === 1 ? "line" : "lines"}</span>` : ""}`
+        : html`<span class="act-peek-line act-none">No output.</span>`}</div>
+      <div class="act-foot">
+        <span class="chip act-kind">${look.label}</span>
+        <span class="act-foot-meta">${it.machine} · <time datetime="${it.at}" title="${timeTitle}">${ago(it.at)}</time></span>
+      </div>
+    </div>`;
   }
 
   const actionText =

@@ -43,7 +43,7 @@ import { renderLessons } from "./views/lessons";
 import { AssetsView } from "./views/assets";
 import { HttpAssets, type AssetsApi } from "./api/assets";
 import { MockAssets } from "./api/assets-mock";
-import { renderActivity } from "./views/activity";
+import { openActs, renderActivity } from "./views/activity";
 import { renderCapabilities, type GpuModeName } from "./views/capabilities";
 import { renderKnowledge } from "./views/knowledge";
 import { renderStudioMake, renderStudioLibrary } from "./views/studio";
@@ -1637,6 +1637,16 @@ function wire(shell: HTMLElement): void {
       if (open) openFacts.add(id); else openFacts.delete(id);
       if (d) d.open = open;
       el.closest("li.fact-card")?.classList.toggle("is-open", open);
+    },
+    // ACTIVITY-CARD: a step opens and closes like a fact; what was opened is kept across re-draws.
+    "act-toggle": (el) => {
+      const id = el.dataset.id ?? "";
+      const card = el.closest<HTMLElement>(".act-step");
+      const d = card?.querySelector("details");
+      const open = !(d ? d.open : openActs.has(id));
+      if (open) openActs.add(id); else openActs.delete(id);
+      if (d) d.open = open;
+      card?.classList.toggle("is-open", open);
     },
     "fact-copy": (el) => {
       const f = [...(store.get().facts?.project ?? []), ...(store.get().facts?.chat ?? [])].find((x) => x.id === el.dataset.id);
