@@ -328,8 +328,10 @@ test.describe("step cards", () => {
     const right = await failed.locator(".step-status path").getAttribute("d");
     expect(left).not.toBe(right);
     // Each kind has its own colour on its icon.
-    const colours = await cards.evaluateAll((els) => els.map((e) => getComputedStyle(e.querySelector(".step-ico")!).backgroundColor));
+    const colours = await cards.evaluateAll((els) => els.map((e) => getComputedStyle(e.querySelector(".step-ico")!).color));
     expect(new Set(colours).size).toBeGreaterThan(1);
+    // ... and no square behind it.
+    expect(await cards.first().locator(".step-ico").evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
     // Green tick for done, a spinner for the running one.
     const done = page.locator('#messages details.step-card[data-state="done"]').first();
     await expect(done.locator(".step-status.done")).toHaveAttribute("title", "done");

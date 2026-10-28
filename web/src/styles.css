@@ -945,8 +945,9 @@ a.attach-chip:hover { border-color: var(--accent); }
 .toast.error .toast-ico { color: var(--bad); }
 /* Step cards: the left icon is the kind of step (its own glyph on its own colour, whatever the state); the right
    icon is the state (spinner, tick, cross), with the words in its tooltip. */
-.step-ico { display: inline-grid; place-items: center; flex: none; width: 1.55rem; height: 1.55rem; border-radius: 6px; background: var(--kind, var(--surface-2)); color: var(--kind-fg, var(--muted)); }
-.step-ico .icon { width: 0.9rem; height: 0.9rem; }
+/* The kind icon is a plain glyph in the card colour (no square behind it). */
+.step-ico { display: inline-grid; place-items: center; flex: none; color: var(--kind, var(--muted)); }
+.step-ico .icon { width: 1.1rem; height: 1.1rem; }
 .step-status { display: inline-grid; place-items: center; flex: none; color: var(--muted); cursor: help; }
 .step-status .icon { width: 1.1rem; height: 1.1rem; }
 .step-status.done { color: var(--good); }
