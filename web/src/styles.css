@@ -326,9 +326,9 @@ input[type="url"]:focus, select:focus, textarea:focus { outline: none; border-co
 .member-remove { width: 1.5rem; height: 1.5rem; flex: none; }
 @media (max-width: 760px), (hover: none) { .member-remove { width: 2.75rem; height: 2.75rem; } }
 /* One row: name, role, Add (it wraps only when the pane is narrower than that). */
-form.member-add { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; flex: 1 1 13rem; min-width: 0; }
-form.member-add input { flex: 1 1 5rem; width: auto; min-width: 0; font: inherit; }
-form.member-add select { flex: 0 0 auto; width: auto; font: inherit; }
+form.member-add { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; flex: 1 1 100%; min-width: 0; }
+form.member-add input { flex: 1 1 8rem; width: auto; min-width: 0; font: inherit; }
+form.member-add select { flex: 0 0 auto; width: auto; padding: 0.4rem 0.6rem; font: inherit; }
 form.member-add .member-error:empty { display: none; }
 .member-error { flex: 1 1 100%; font-size: 0.85rem; }
 .ov-desc { margin: 0; color: var(--fg); }
@@ -1362,7 +1362,7 @@ button[aria-busy="true"]::after {
 .fact-add, .fact-edit { display: grid; gap: 0.35rem; }
 .fact-add input, .fact-edit input, .fact-edit textarea { width: 100%; min-width: 0; }
 .fact-actions { display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; }
-.fact-actions select { flex: 1 1 6rem; min-width: 0; }
+.fact-actions select { flex: 1 1 6rem; min-width: 0; padding: 0.4rem 0.6rem; font: inherit; }
 .facts-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
 .fact { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .fact.flagged { border-left: 3px solid var(--attn); }
@@ -1554,6 +1554,19 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 /* The cursor sits where the text is drawn: the field and its coloured copy shape every glyph the same way
    (kerning and ligatures across the copy's spans are what moved the cursor off by a character). */
 .prompt-box textarea, .lm-mirror { font-kerning: none; font-variant-ligatures: none; font-feature-settings: "liga" 0, "clig" 0, "calt" 0; text-rendering: optimizeSpeed; tab-size: 4; }
+
+/* PANE-FIX: the right pane's header never shrinks; Activity and Facts scroll like Tasks, Machines and Access do. */
+.right > .pane-head { flex: none; }
+.facts-pane, .activity-pane { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; }
+.activity-pane { padding-bottom: 0.75rem; }
+/* The Facts fields look like the Access ones. */
+.facts-search, .fact-add input, .fact-edit input, .fact-edit textarea, form.member-add input {
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.4rem 0.6rem; color: var(--fg); font: inherit;
+}
+.facts-search:focus, .fact-add input:focus, .fact-edit input:focus, .fact-edit textarea:focus, form.member-add input:focus { outline: none; border-color: var(--accent); }
+/* Tasks: the add-a-person row (form.member-add above) takes its own line, the field gets the room and the role picker stays small. */
+/* Chat: the computer picker and the approval cards line up with the message box (same width, centred). */
+.pc-pick, .pc-actions { width: min(46rem, 100%); margin-inline: auto; }
 
 /* AGENTS-01: the Agents tab: one card per agent working now. */
 .agents-pane { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0.75rem; display: grid; align-content: start; gap: 0.6rem; }
