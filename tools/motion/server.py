@@ -133,7 +133,7 @@ class Generator:
         self.lock = threading.Lock()
 
     def __call__(self, prompt, frames, seed):
-        np, torch, g = self.np, self.torch, self.g
+        torch = self.torch
         from utils.fixseed import fixseed
         from utils.motion_process import recover_from_ric
         from visualization.joints2bvh import Joint2BVHConvertor
@@ -195,8 +195,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        self.send_json(200, {"ok": True}) if self.path == "/health" else self.send_json(
-            404, {"error": "not found"}
+        (
+            self.send_json(200, {"ok": True})
+            if self.path == "/health"
+            else self.send_json(404, {"error": "not found"})
         )
 
     def do_POST(self):
