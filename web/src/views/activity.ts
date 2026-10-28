@@ -136,6 +136,7 @@ export function renderActivity(items: ActivityItem[], filter: ActivityFilter, we
   const groupedByDay = groupByDay(filtered);
 
   return html`
+    <div class="activity-pane">
     ${week}
     <div class="act-filters">
       <select id="activity-machine" class="small-select" aria-label="Computer">
@@ -177,6 +178,7 @@ export function renderActivity(items: ActivityItem[], filter: ActivityFilter, we
         </section>
       `;
     })}
+    </div>
   `;
 }
 
