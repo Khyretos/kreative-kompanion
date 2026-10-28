@@ -1,0 +1,20 @@
+{
+  "61341369e255": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "studio/comfy-nodes/kk_promo.py",
+    "reason": "The tagline is passed on: run() builds the spec with \"tagline\": tagline (kk_promo.py, the spec dict just above `b = pc.compose(spec)`), and compose() reads it with spec.get(\"tagline\", \"\") to size, draw and contrast-check the text and to write it into the SVG and the check file. An empty tagline is only the node's default.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  },
+  "7a0954c73b2c": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "tools/promo/compose.py",
+    "reason": "The mode is already normalised: _open_image returns path.convert(\"RGBA\") for a PIL image (and Image.open(path).convert(\"RGBA\") for a file), so what compose() gets is always RGBA, whatever mode the caller passed. The node's _pil also converts to RGBA before it builds the spec.",
+    "title": "Missing Error Handling",
+    "verdict": "false_positive"
+  }
+}

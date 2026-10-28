@@ -1,24 +1,23 @@
 // CHAT-08: files attached to a chat message. The composer keeps the chosen files in memory
 // until Send (a new chat has no id to upload to yet); a sent message shows its files as chips.
 import { html, SafeHtml } from "../core/html";
-import { Attached, kindOf, sizeLabel } from "../core/attachments";
+import { Attached, AttachedKind, downloadName, kindOf, sizeLabel } from "../core/attachments";
 import { icon } from "./icons";
 
 export const MAX_FILES = 8;
-const MAX_IMAGE = 8 * 1024 * 1024;
-const MAX_TEXT = 25 * 1024 * 1024;
 
-export interface Pending { file: File; kind: "image" | "text"; thumb?: string }
+export interface Pending { file: File; kind: AttachedKind; thumb?: string }
 
-/** The files that may be added (a message takes up to 8) and what was refused, with the reason. */
-export function accept(have: Pending[], files: File[]): { added: Pending[]; refused: string[] } {
+/** The files that may be added (a message takes up to 8) and what was refused, with the reason.
+ * `maxMb` is the user's largest attachment from Settings; 0 means no limit. */
+export function accept(have: Pending[], files: File[], maxMb = 0): { added: Pending[]; refused: string[] } {
+  const max = maxMb * 1024 * 1024;
   const added: Pending[] = [];
   const refused: string[] = [];
   for (const file of files) {
     const kind = kindOf(file.name);
-    if (!kind) refused.push(`${file.name}: pictures (PNG, JPG, WebP), PDFs, text and code files only`);
-    else if (file.size === 0) refused.push(`${file.name}: the file is empty`);
-    else if (file.size > (kind === "image" ? MAX_IMAGE : MAX_TEXT)) refused.push(`${file.name}: larger than ${sizeLabel(kind === "image" ? MAX_IMAGE : MAX_TEXT)}`);
+    if (file.size === 0) refused.push(`${file.name}: the file is empty`);
+    else if (max > 0 && file.size > max) refused.push(`${file.name}: larger than the ${sizeLabel(max)} set in Settings (Largest attachment)`);
     else if (have.length + added.length >= MAX_FILES) refused.push(`${file.name}: a message takes up to ${MAX_FILES} files`);
     else if (have.some((p) => p.file.name === file.name && p.file.size === file.size)) continue;
     else added.push({ file, kind, thumb: kind === "image" ? URL.createObjectURL(file) : undefined });
@@ -43,13 +42,14 @@ export function renderPending(list: Pending[]): SafeHtml {
 }
 
 /** What is under a sent message: pictures as previews that open large on a click (IMG-VIEW),
- * other files as chips that open or save the file. */
+ * other files as chips that save the file under the name it had (a PDF or web page as the text the model read). */
 export function renderSent(chatId: string, files: Attached[]): SafeHtml {
   if (!files.length) return html``;
   const url = (f: Attached) => `api/chats/${encodeURIComponent(chatId)}/files/${encodeURIComponent(f.file)}`;
+  const saveAs = downloadName;
   return html`<div class="attach-sent">${files.map((f) => f.kind === "image" ? html`
     <button type="button" class="attach-img" data-action="img-open" data-src="${url(f)}" data-name="${f.name}" title="${f.name}" aria-label="Open ${f.name}">
       <img src="${url(f)}" alt="${f.name}" loading="lazy"><span class="attach-zoom" aria-hidden="true">${icon("search")}</span></button>` : html`
-    <a class="chip attach-chip" href="${url(f)}" target="_blank" rel="noopener" download="${f.name.replace(/\.[^.]+$/, "") + ".txt"}"
+    <a class="chip attach-chip" href="${url(f)}?name=${encodeURIComponent(saveAs(f))}" target="_blank" rel="noopener" download="${saveAs(f)}"
       title="${f.name}">${icon("file")}<span class="attach-name">${f.name}</span></a>`)}</div>`;
 }

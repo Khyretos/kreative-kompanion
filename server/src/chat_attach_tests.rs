@@ -28,16 +28,30 @@ fn split_leaves_plain_and_broken_text_alone() {
 
 #[test]
 fn kinds_follow_the_extension() {
-    assert_eq!(kind_for("Cat.PNG"), Some("image"));
-    assert_eq!(kind_for("a.jpeg"), Some("image"));
-    assert_eq!(kind_for("a.webp"), Some("image"));
-    assert_eq!(kind_for("report.pdf"), Some("text"));
-    assert_eq!(kind_for("main.rs"), Some("text"));
-    assert_eq!(kind_for("notes.md"), Some("text"));
-    assert_eq!(kind_for("data.csv"), Some("text"));
-    assert_eq!(kind_for("a.gif"), None);
-    assert_eq!(kind_for("tool.exe"), None);
-    assert_eq!(kind_for("noextension"), None);
+    assert_eq!(kind_for("Cat.PNG"), "image");
+    assert_eq!(kind_for("a.jpeg"), "image");
+    assert_eq!(kind_for("a.webp"), "image");
+    assert_eq!(kind_for("report.pdf"), "text");
+    assert_eq!(kind_for("main.rs"), "text");
+    assert_eq!(kind_for("notes.md"), "text");
+    assert_eq!(kind_for("data.csv"), "text");
+    // Any other file can be attached too; it is only stored.
+    assert_eq!(kind_for("a.gif"), "file");
+    assert_eq!(kind_for("tool.exe"), "file");
+    assert_eq!(kind_for("backup.tar.gz"), "file");
+    assert_eq!(kind_for("noextension"), "file");
+}
+
+#[test]
+fn text_is_told_from_binary_by_content() {
+    assert!(looks_like_text("print('héllo')\n".as_bytes(), false));
+    assert!(looks_like_text(b"", false));
+    assert!(!looks_like_text(&[0x50, 0x4b, 0x03, 0x04, 0x00, 0x00], false));
+    assert!(!looks_like_text(&[0xff, 0xfe, 0x41], false), "not UTF-8");
+    let cut_in_half = &"héllo".as_bytes()[..2];
+    assert!(!looks_like_text(cut_in_half, false), "the whole file ends in half a character");
+    assert!(looks_like_text(cut_in_half, true), "only the start of a bigger file");
+    assert!(!looks_like_text(&[0xff, 0xfe, 0x41], true), "an invalid byte in the middle is still binary");
 }
 
 #[test]

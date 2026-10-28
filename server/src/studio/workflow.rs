@@ -813,6 +813,12 @@ licence = "CreativeML OpenRAIL-M"
                 }
             }
         }
+        // 3D-01 colour split (2026-10-25): the texture decode runs on the CPU and the shape VAE loads in fp32, through
+        // studio/comfy-nodes/kk_trellis.py, so ComfyUI needs no global --fp32-vae.
+        assert_eq!(g["93"]["class_type"], json!("KKVaeDecodeTextureCPU"));
+        assert_eq!(g["93"]["inputs"]["vae_name"], json!("trellis_2_texture_vae_bf16.safetensors"));
+        assert_eq!(g["117"]["class_type"], json!("KKVAELoaderFP32"));
+        assert!(g.as_object().unwrap().values().all(|n| n["class_type"] != json!("VaeDecodeTextureTrellis")));
         let lic = |f: &str| w.models.iter().find(|m| m.file == f).map(|m| m.licence.clone()).unwrap_or_default();
         for f in ["trellis_2_shape_vae_bf16.safetensors", "trellis_2_texture_vae_bf16.safetensors", "birefnet.safetensors"] {
             assert_eq!(lic(f), "MIT", "{f}");
@@ -970,6 +976,28 @@ licence = "CreativeML OpenRAIL-M"
                 }
             }
         }
+    }
+
+    /// STU-P3: the banner workflow feeds the KKPromoBanner node and its params reach it.
+    #[test]
+    fn promo_banner_lays_out_the_layers() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../studio/workflows");
+        let all = load_all(&dir);
+        let w = all.iter().find(|(n, _)| n == "promo-banner").expect("promo-banner missing").1.as_ref().unwrap();
+        let g = w.graph_for("soucouyant").unwrap();
+        assert_eq!(g["20"]["class_type"], json!("KKPromoBanner"));
+        assert_eq!(w.outputs, vec!["20".to_string()]);
+        assert_eq!(w.images.get("60").map(String::as_str), Some("logo.png"));
+        let mut p = Map::new();
+        p.insert("headline".into(), json!("Kompanion"));
+        p.insert("format".into(), json!("social"));
+        p.insert("side".into(), json!("left"));
+        let (f, _) = w.fill(&g, &p).unwrap();
+        assert_eq!(f["20"]["inputs"]["headline"], json!("Kompanion"));
+        assert_eq!(f["20"]["inputs"]["size"], json!("social"));
+        assert_eq!(f["20"]["inputs"]["side"], json!("left"));
+        assert!(f["4"]["inputs"]["text"].as_str().unwrap().contains("no humans"));
+        assert!(w.fill(&g, &json!({"format": "billboard"}).as_object().unwrap().clone()).is_err());
     }
 
     #[test]
