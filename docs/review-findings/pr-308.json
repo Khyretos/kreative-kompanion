@@ -1,0 +1,47 @@
+{
+  "023929d1969d": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "web/src/views/providerform.ts",
+    "reason": "There is no conflict: the input has min=1000 max=10000000 step=1000, exactly the range the server enforces (context_detect::MIN..=MAX, 1,000 to 10,000,000), and put_size rejects anything outside it with a message that names that range (test: an_admin_sets_clears_and_detects_a_size_and_nobody_else_can, which tries 10, 10,000,001 and -5). The page does not validate anything on its own; the server is the check. The finding names no value that is accepted wrongly or refused wrongly.",
+    "title": "Input Validation Logic Flaw",
+    "verdict": "false_positive"
+  },
+  "03b1efc70150": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "d5822840e08c8672aef1183bb03a1de17ebf3290",
+    "path": "server/src/context_windows.rs",
+    "reason": "Real, narrow: probe read the entry, waited on the network call, then saved the whole row, so a size set by an admin or a limit learned from a refusal during that wait was overwritten by the old values. probe now asks the server first and reads the entry after the answer, so it changes only the detected fields. Test: a_size_set_while_the_server_is_being_asked_is_not_overwritten (the fake server holds its answer while the size is set and a refusal is learned).",
+    "title": "Potential Race Condition",
+    "verdict": "bug"
+  },
+  "95a724384fce": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/context_detect.rs",
+    "reason": "MIN and MAX are sanity bounds on a number a server reports or an admin types (1,000 to 10,000,000 tokens, a window outside it is a parse mistake, not a model), not a per-model limit; the real limit comes from the server, a refusal or the admin, and MAX is ten times the largest window in use. CHARS_PER_TOKEN is used only to turn a refusal's character count into tokens when the message names no token count, and the result is only ever a lower limit that the admin can override in Settings (and Detect forgets it); a wrong estimate is corrected by the next refusal. Making them configurable would add settings nobody needs.",
+    "title": "Hard-coded Constants",
+    "verdict": "false_positive"
+  },
+  "d5f73a0b40bb": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/context_windows.rs",
+    "reason": "Working as designed, and the report names no wrong result. An equal limit needs no update (the value is the same). A refusal in another format is read by limit_in, which has a test for each server's wording. A size set by hand wins on purpose: an admin's explicit choice is never silently replaced by a learned number. The refusal then says in its own text that the size set in Settings is higher than what the server accepts and tells the admin to lower it (test: a_refusal_that_names_a_limit_is_kept_and_only_ever_lowered, the 'big' model with 60000 set and 8192 refused); the learned number is kept next to it and is shown in the models list.",
+    "title": "Potential Data Loss",
+    "verdict": "false_positive"
+  },
+  "d7274d7e2b42": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/context_detect.rs",
+    "reason": "The check is there on purpose: the model id is put into a URL path for the Anthropic call (v1/models/{model}), where a space, ?, # or \\ would change the request (a query, a fragment, another path). No model id in use has such a character: Claude, OpenAI, Gemini, DeepSeek, Mistral, OpenRouter (vendor/model:tag), Ollama (name:tag) and OVMS ids are letters, digits and . _ - / :. A model that has one simply gets no detection and falls back to the next source (provider setting, known size, or a size set by hand), so nothing is lost. The finding names no real id that is refused.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  }
+}
