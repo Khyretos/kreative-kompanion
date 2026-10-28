@@ -368,6 +368,11 @@ async fn remembered(s: &AppState, chat_id: &str, role: &RoleAssignment) -> Optio
 async fn chat_lines(s: &AppState, chat_id: &str, role: &RoleAssignment, lines: Vec<(String, String)>) -> Vec<Value> {
     let (model, dir) = (role.model_id.as_str(), crate::chat_files::dir_for(&s.config.database));
     let mut plan = crate::attach_read::Plan::new(crate::context_windows::window_for(s, &role.provider_id, model), true);
+    // VISION-01: a model on a local server is asked once whether it sees pictures (the first time one is sent), not guessed from its name.
+    if lines.iter().any(|(a, t)| a == "user" && t.contains("\"kind\":\"image\"")) {
+        crate::model_vision::ensure(s, &role.provider_id, model).await;
+    }
+    let sees = crate::model_vision::resolve(s, &role.provider_id, model).await.sees;
     let mut pictures_left = true;
     let mut out = Vec::new();
     for (author, text) in lines.into_iter().rev() {
@@ -375,7 +380,7 @@ async fn chat_lines(s: &AppState, chat_id: &str, role: &RoleAssignment, lines: V
         let (text, files) = crate::chat_attach::split(&text);
         let text = text.split("\n\n:::sources\n").next().unwrap_or("").to_string();
         let (note, images) = if user && !files.is_empty() {
-            let r = crate::chat_attach_web::for_model(&dir, chat_id, &files, model, pictures_left, &mut plan).await;
+            let r = crate::chat_attach_web::for_model(&dir, chat_id, &files, sees, pictures_left, &mut plan).await;
             if !r.1.is_empty() {
                 pictures_left = false;
             }
@@ -676,6 +681,14 @@ impl Agent {
                     Some(j) if j["tool"] == "edit_file" => edit_problem(s, &self.user_id, &self.machine_id, j).await,
                     _ => None,
                 };
+                // VISION-01: the read_image tool needs to know whether this model sees pictures (asked once, a local one).
+                let reads_picture = matches!(&job, Some(j) if j["tool"] == "read_image");
+                let model_sees = if reads_picture {
+                    crate::model_vision::ensure(s, &p.id, &model_id).await;
+                    crate::model_vision::resolve(s, &p.id, &model_id).await.sees
+                } else {
+                    true
+                };
                 let result = match job {
                     // KG-05: an MCP tool, answered by its server under the user's grant.
                     _ if mcp_map.contains_key(name) => {
@@ -728,7 +741,7 @@ impl Agent {
                         "Not run: give the picture's full path (starting with / or a drive letter, no `..`). Use list_dir to find it.".to_string()
                     }
                     // IMAGE-01: only a model that can see pictures, and a runner that knows the tool.
-                    Some(job) if job["tool"] == "read_image" && !crate::chat_attach::sees_pictures(&model_id) => {
+                    Some(job) if job["tool"] == "read_image" && !model_sees => {
                         "Not run: this model can't look at pictures. Tell the user to pick a model that can (for example Claude or a vision model), or find another way to check the file.".to_string()
                     }
                     Some(job) if matches!(job["tool"].as_str(), Some("read_image" | "send_image")) && !tools::runner_reads_images(s.host.runner_version(&self.machine_id).as_deref()) => {

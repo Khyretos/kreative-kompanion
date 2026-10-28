@@ -715,7 +715,7 @@ async function refreshProviders(): Promise<void> {
 }
 
 /** CTX-02: a model's new size fields, into the providers list without a reload. */
-function applyContext(providerId: string, info: import("./api/types").ContextInfo): void {
+function applyContext(providerId: string, info: import("./api/types").ContextInfo | import("./api/types").PicturesInfo): void {
   const providers = store.get().providers.map((p) => p.id !== providerId ? p : { ...p, models: p.models.map((m) => m.id === info.id ? { ...m, ...info } : m) });
   store.set({ providers });
 }
@@ -1474,6 +1474,15 @@ function wire(shell: HTMLElement): void {
         if (!r.found) showError(t("mctxNoneFound", { model: modelId }));
       }, showError);
     },
+    // VISION-01: show a model two test pictures now.
+    "vis-test": (el) => {
+      const [providerId, modelId] = [el.dataset.provider ?? "", el.dataset.model ?? ""];
+      el.setAttribute("aria-busy", "true");
+      return api.testPictures(providerId, modelId).then((r) => {
+        applyContext(providerId, r);
+        if (!r.found) showError(t("visNone", { model: modelId }));
+      }, showError).finally(() => el.removeAttribute("aria-busy"));
+    },
     "provider-remove": (el) => {
       const id = el.dataset.id ?? "";
       const name = store.get().providers.find((p) => p.id === id)?.name ?? id;
@@ -2089,6 +2098,14 @@ function wire(shell: HTMLElement): void {
       const n = Number.isFinite(raw) && String((ev.target as HTMLInputElement).value).trim() !== "" ? Math.min(100, Math.max(0, Math.round(raw))) : 10;
       (ev.target as HTMLInputElement).value = String(n);
       api.setMaxSteps(n).then(() => store.set({ maxSteps: n }), showError);
+      return;
+    }
+    // VISION-01: a model's picture setting chosen in Settings.
+    if ((ev.target as HTMLElement).classList.contains("vis-select")) {
+      const select = ev.target as HTMLSelectElement;
+      const [providerId, modelId] = [select.dataset.provider ?? "", select.dataset.model ?? ""];
+      const sees = select.value === "yes" ? true : select.value === "no" ? false : null;
+      api.setPictures(providerId, modelId, sees).then((r) => applyContext(providerId, r), showError);
       return;
     }
     // CTX-02: a model's context size typed in Settings (empty: automatic).

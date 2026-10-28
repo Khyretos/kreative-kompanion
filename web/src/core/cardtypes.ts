@@ -79,3 +79,16 @@ export function textOn(hex: string): string {
 
   return contrastNight >= contrastWhite ? "#0c0917" : "#ffffff";
 }
+
+/** The states of a step that are in progress (a spinner, the card stays open). */
+export const BUSY = ["approved", "always", "granting", "running"];
+
+/** The status icon on the right of a step card (its tooltip says the state in words): one glyph per state, a tick only for done. */
+export function statusIcon(state: string): string {
+  if (BUSY.includes(state)) return "spinner";
+  if (state === "failed" || state === "stopped") return "circle-xmark";
+  if (state === "denied" || state === "refused") return "ban";
+  if (state === "pending") return "hourglass-half";
+  if (state === "done") return "circle-check";
+  return "circle-info"; // a state this version does not know: neutral, never a tick that claims success
+}

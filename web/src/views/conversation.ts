@@ -18,7 +18,7 @@ import { tasksOverviewChip } from "./taskoverview";
 import { t, type Key } from "../core/i18n";
 import { stateLabel } from "./tasks";
 import { fromTool, renderOutput } from "../core/output";
-import { kindOf, styleOf, textOn, type CardKind, type CardStyle } from "../core/cardtypes";
+import { BUSY, kindOf, statusIcon, styleOf, textOn, type CardKind, type CardStyle } from "../core/cardtypes";
 import { commandLang, commandText, RISK_LABEL, riskOf, spawnedRef, spawnOf } from "../core/commandcard";
 import { highlightHtml } from "../core/codeblocks";
 
@@ -43,21 +43,11 @@ const STEP_LABEL: Record<string, Key> = {
   stopped: "stStopped",
 };
 
-const BUSY = ["approved", "always", "granting", "running"];
 
 /** The left icon of a step card: what kind of step it is. It does not change with the step's state (that is the status on the right). */
 const KIND_ICON: Record<CardKind, string> = { read: "file-lines", edit: "pen-to-square", run: "terminal", network: "globe", system: "gear", git: "code-branch" };
 function kindIcon(kind: CardKind, spawn: boolean): string {
   return spawn ? "share-nodes" : KIND_ICON[kind];
-}
-
-/** The status icon on the right of a step card; its tooltip says the state in words. */
-function statusIcon(state: string): string {
-  if (BUSY.includes(state)) return "spinner";
-  if (state === "failed" || state === "stopped") return "circle-xmark";
-  if (state === "denied" || state === "refused") return "ban";
-  if (state === "pending") return "hourglass-half";
-  return "circle-check";
 }
 
 /** CMD-01: kept for callers; since COMPACT-UI every command card offers Explain (the click is the opt-in). */

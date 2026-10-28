@@ -94,6 +94,29 @@ function contextChip(m: ModelInfo): SafeHtml {
   return html`<span class="chip" title="${t("mctxHelp")}">${t("mctxTokens", { n: num(m.contextTokens) })} · ${why}</span>`;
 }
 
+/** VISION-01: whether the model sees pictures and how that is known, as a chip. */
+function picturesChip(m: ModelInfo): SafeHtml {
+  if (m.picturesSees === undefined) return html``;
+  const why = { manual: t("visManual"), detected: t("visDetected"), guess: t("visGuess") }[m.picturesSource ?? "guess"];
+  const title = m.picturesNote ? `${t("visHelp")} (${m.picturesNote})` : t("visHelp");
+  return html`<span class="chip ${m.picturesSees ? "good" : ""}" title="${title}">${m.picturesSees ? t("visSees") : t("visText")} · ${why}</span>`;
+}
+
+/** VISION-01 (admins): say by hand whether a model sees pictures (or leave it automatic), or test it now. */
+function picturesTools(providerId: string, m: ModelInfo): SafeHtml {
+  const now = m.picturesManual === true ? "yes" : m.picturesManual === false ? "no" : "auto";
+  return html`<span class="ctx-tools">
+    <label class="small muted">${t("visSet")}
+      <select class="vis-select" data-provider="${providerId}" data-model="${m.id}">
+        <option value="auto" ${now === "auto" ? "selected" : ""}>${t("visAuto")}</option>
+        <option value="yes" ${now === "yes" ? "selected" : ""}>${t("visYes")}</option>
+        <option value="no" ${now === "no" ? "selected" : ""}>${t("visNo")}</option>
+      </select>
+    </label>
+    <button class="btn small" type="button" data-action="vis-test" data-provider="${providerId}" data-model="${m.id}">${t("visTest")}</button>
+  </span>`;
+}
+
 /** CTX-02 (admins): set a model's size by hand (empty: automatic), or ask its server now. */
 function contextTools(providerId: string, m: ModelInfo): SafeHtml {
   return html`<span class="ctx-tools">
@@ -131,18 +154,21 @@ export function providersSection(s: AppState): SafeHtml {
             <code>${m.id}</code>
             <span class="chips">
               ${contextChip(m)}
+              ${picturesChip(m)}
               ${m.tokensPerSecond ? html`<span class="chip">${m.tokensPerSecond} tok/s</span>` : ""}
               ${m.toolCalls === undefined ? html`<span class="chip">not tested yet</span>` : html`
                 <span class="chip ${m.toolCalls ? "good" : "bad"}">tool calls ${m.toolCalls ? "ok" : "no"}</span>
                 <span class="chip ${m.jsonSchema ? "good" : "bad"}">JSON schema ${m.jsonSchema ? "ok" : "no"}</span>`}
             </span>
             ${s.isAdmin ? contextTools(p.id, m) : ""}
+            ${s.isAdmin ? picturesTools(p.id, m) : ""}
           </div>`)}
       </li>`;
     })}</ul>
     ${form && !form.id ? providerForm(form, s.providerFormError, s.customProviders?.secretDirs ?? []) : ""}
     ${s.isAdmin && !form ? html`<button class="btn" id="add-provider" type="button" data-action="add-provider">${icon("plus")} ${t("provAdd")}</button>` : ""}
     <p class="muted small">${t("mctxHelp")}</p>
+    <p class="muted small">${t("visHelp")}</p>
     ${s.isAdmin ? "" : html`<p class="muted small">${t("provAdminOnly")}</p>`}
   </section>`;
 }

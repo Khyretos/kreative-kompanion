@@ -61,13 +61,9 @@ pub fn is_paused(task_id: &str) -> bool {
 }
 
 /// True when a run of the task is going (its row says so; the server's restart marks the rows of a lost run).
-async fn run_is_going(s: &AppState, task_id: &str) -> bool {
-    sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM runs WHERE task_id = ? AND status = 'running'")
-        .bind(task_id)
-        .fetch_one(&s.db)
-        .await
-        .map(|c| c.0 > 0)
-        .unwrap_or(true)
+async fn run_is_going(s: &AppState, task_id: &str) -> sqlx::Result<bool> {
+    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM runs WHERE task_id = ? AND status = 'running'").bind(task_id).fetch_one(&s.db).await?;
+    Ok(n > 0)
 }
 
 /// POST /tasks/{id}/stop
@@ -83,7 +79,7 @@ pub async fn stop(State(s): State<AppState>, Extension(u): Extension<User>, Path
     }
     // A task marked running with no run going (imported from the tracker, or a run lost some other way) has nothing that
     // would ever read the stop flag: it is ended here, at once, instead of staying "stopping" for ever.
-    if !run_is_going(&s, &id).await {
+    if !run_is_going(&s, &id).await? {
         sqlx::query("UPDATE tasks SET state = 'needs_input', step = 'stopped by you', updated_at = ? WHERE id = ? AND state = 'running'")
             .bind(util::now())
             .bind(&id)

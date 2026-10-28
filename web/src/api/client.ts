@@ -148,6 +148,10 @@ export interface KompanionApi {
   setContextSize(providerId: string, modelId: string, tokens: number | null): Promise<import("./types").ContextInfo>;
   /** CTX-02 (admins): ask the server now; `found` says whether it answered with a size. */
   detectContextSize(providerId: string, modelId: string): Promise<import("./types").ContextInfo & { found: boolean }>;
+  /** VISION-01 (admins): says a model sees pictures (true), is text only (false), or goes back to automatic (null). */
+  setPictures(providerId: string, modelId: string, sees: boolean | null): Promise<import("./types").PicturesInfo>;
+  /** VISION-01 (admins): shows the model two test pictures now and keeps what it did with them. */
+  testPictures(providerId: string, modelId: string): Promise<import("./types").PicturesInfo & { found: boolean }>;
   /** CMD-01: the "Explain running actions" settings, and a step's explanation (made on first ask). */
   setExplainPrefs(p: import("./types").ExplainPrefs): Promise<void>;
   /** PROV-UI: providers added in Settings (admins), and a new project. */

@@ -22,6 +22,11 @@ export interface ModelInfo {
   contextDetected?: number | null; // what the server said
   contextFrom?: string | null; // and which of its answers
   contextLearned?: number | null; // the limit a server named when it refused a prompt
+  // VISION-01: whether it can see pictures, and how that is known (the admin's word, a test picture, or its name).
+  picturesSees?: boolean;
+  picturesSource?: "manual" | "detected" | "guess";
+  picturesManual?: boolean | null; // set by an admin in Settings (null: automatic)
+  picturesNote?: string | null; // what the model answered to the test picture
   tokensPerSecond?: number;
   toolCalls?: boolean;
   jsonSchema?: boolean;
@@ -29,6 +34,9 @@ export interface ModelInfo {
 
 /** CTX-02: the size fields of one model, as the server answers a change. */
 export type ContextInfo = Pick<ModelInfo, "id" | "contextTokens" | "contextSource" | "contextManual" | "contextDetected" | "contextFrom" | "contextLearned">;
+
+/** VISION-01: the picture fields of one model, as the server answers a change. */
+export type PicturesInfo = Pick<ModelInfo, "id" | "picturesSees" | "picturesSource" | "picturesManual" | "picturesNote">;
 
 export interface RoleAssignment {
   role: Role;
