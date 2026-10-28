@@ -54,7 +54,8 @@ export interface AppState {
   roles: RoleAssignment[];
   machines: MachineStats[];
   today?: DaySummary;
-  rightTab: "tasks" | "machines" | "access" | "activity" | "facts";
+  rightTab: "tasks" | "machines" | "access" | "activity" | "facts" | "agents";
+  agents: import("./api/client").AgentInfo[]; // AGENTS-01: what is working now
   activity: import("./views/activity").ActivityItem[];
   activityFilter: import("./views/activity").ActivityFilter;
   openTaskId?: string; // task shown in detail
@@ -128,6 +129,7 @@ export const store = new Store<AppState>({
   roles: [],
   machines: [],
   rightTab: "tasks",
+  agents: [],
   taskScope: "project",
   studioPicked: [],
   studioHidden: [],

@@ -17,6 +17,11 @@ const grants: Record<string, GrantView[]> = {
   ],
 };
 const actions: PcAction[] = [];
+// AGENTS-01: with ?agents in the address the demo has a chat and a task working, so the tab can be tried.
+let demoAgents: import("./client").AgentInfo[] = typeof location !== "undefined" && new URLSearchParams(location.search).has("agents") ? [
+  { kind: "chat", id: "c-kk", chatId: "c-kk", title: "Debug tooling and tests", project: "kk-engine", machine: "soucouyant", since: new Date(Date.now() - 95_000).toISOString(), state: "working", step: "Run `cargo test --lib 2>&1 | tail -20`", queued: true },
+  { kind: "task", id: "t-demo", chatId: "c-kompanion", title: "Add the Agents tab", project: "Kreative Kompanion", machine: "soucouyant", since: new Date(Date.now() - 600_000).toISOString(), state: "approval", step: "Edit web/src/main.ts", queued: false },
+] : [];
 const projectAssets: Record<string, import("../views/projectpanel").ProjectAsset[]> = {};
 const emptyDev = (): DevSettings => ({ preset: "", engine: "", build: "", test: "", run: "", deploy: "", screenshots: "", last: {} });
 const DEV_PRESETS: DevSettings[] = [
@@ -1209,13 +1214,25 @@ export class MockApi implements KompanionApi {
     if (!a || a.state !== "running") throw new Error("That step isn't running.");
     setTimeout(() => { a.state = "stopped"; a.result = "stopped by you\nexit: -1"; this.emit({ type: "changed", what: "actions" }); }, 200);
   }
+  async listAgents() { return structuredClone(demoAgents); }
   async stopTask(taskId: string) {
+    if (demoAgents.some((a) => a.kind === "task" && a.id === taskId)) {
+      demoAgents = demoAgents.map((a) => a.id === taskId ? { ...a, state: "stopping" as const } : a);
+      this.emit({ type: "changed", what: "agents" });
+      setTimeout(() => { demoAgents = demoAgents.filter((a) => a.id !== taskId); this.emit({ type: "changed", what: "agents" }); }, 600);
+      return;
+    }
     const t = tasks.find((x) => x.id === taskId);
     if (!t || t.state !== "running") throw new Error("This task isn't running.");
     setTimeout(() => { t.state = "needs_input"; t.step = "stopped by you"; this.emit({ type: "task", task: structuredClone(t) }); }, 200);
   }
   /** Demo: there is no running reply loop to stop, so this does nothing. */
-  async stopChat(_chatId: string) { /* nothing to stop in the demo */ }
+  async stopChat(chatId: string) {
+    if (!demoAgents.some((a) => a.kind === "chat" && a.id === chatId)) return; // nothing else to stop in the demo
+    demoAgents = demoAgents.map((a) => a.id === chatId ? { ...a, state: "stopping" as const } : a);
+    this.emit({ type: "changed", what: "agents" });
+    setTimeout(() => { demoAgents = demoAgents.filter((a) => a.id !== chatId); this.emit({ type: "changed", what: "agents" }); }, 600);
+  }
   /** Demo computers: /home/kees and its projects exist, everything else is missing. */
   async checkFolder(_machineId: string, path: string) {
     await new Promise((r) => setTimeout(r, 150));
