@@ -4,7 +4,17 @@
 // never changes glyph widths (colour, tint, underline only), or the caret would drift.
 // Built with DOM nodes, not innerHTML (the app enforces Trusted Types).
 
+import { mount } from "./html";
+import { highlightHtml } from "./codeblocks";
+
 type Kid = Node | string;
+
+/** Code as nodes with the highlighter's colour spans (the same one sent messages use); plain text when the language is unknown. */
+function codeNodes(text: string, lang: string): Node[] {
+  const t = document.createElement("template");
+  mount(t, highlightHtml(text, lang));
+  return [...t.content.childNodes];
+}
 
 /** Longer than this (characters) the mirror shows the text without markdown styling. */
 const BIG = 8000;
@@ -36,8 +46,10 @@ function block(line: string, inTable: boolean): Kid[] {
   if (m) return [span("lm-h", span("lm-mark", m[1]!), ...inline(m[2]!))];
   m = /^(\s*>\s?)(.*)$/.exec(line);
   if (m) return [span("lm-quote", span("lm-mark", m[1]!), ...inline(m[2]!))];
-  m = /^(\s*(?:[-*+]|\d+[.)])\s(?:\[[ xX]\]\s)?)(.*)$/.exec(line);
-  if (m) return [span("lm-li", m[1]!), ...inline(m[2]!)];
+  // A list item: a bullet is drawn as a real dot over the typed character (which keeps its width, so the caret
+  // stays put); a number stays as typed. Both in the list colour.
+  m = /^(\s*)([-*+]|\d+[.)])(\s(?:\[[ xX]\]\s)?)(.*)$/.exec(line);
+  if (m) return [span("lm-li", m[1]!, /^[-*+]$/.test(m[2]!) ? span(m[2] === "-" ? "lm-dot dash" : "lm-dot", m[2]!) : m[2]!, m[3]!), ...inline(m[4]!)];
   if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) return [span("lm-mark", line)];
   if (inTable || /^\s*\|.*\|\s*$/.test(line)) {
     const kids: Kid[] = [];
@@ -55,14 +67,26 @@ function block(line: string, inTable: boolean): Kid[] {
 export function liveMarkdown(src: string): DocumentFragment {
   const lines = src.split("\n");
   const frag = document.createDocumentFragment();
-  let fence = false;
-  lines.forEach((line, i) => {
+  const closes = (l: string) => /^\s*(```|~~~)\s*$/.test(l);
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i]!;
     if (i) frag.append("\n");
-    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; frag.append(span("lm-fence", line)); return; }
-    if (fence) { frag.append(span("lm-fence", line)); return; }
+    const open = /^\s*(?:```|~~~)\s*([\w+#-]*)/.exec(line);
+    if (open) {
+      // A fenced block: the fence lines, and the code between them coloured for the language named on the first.
+      frag.append(span("lm-fence", line));
+      let j = i + 1;
+      while (j < lines.length && !closes(lines[j]!)) j++;
+      if (j > i + 1) frag.append("\n", span("lm-fence lm-code-body", ...codeNodes(lines.slice(i + 1, j).join("\n"), (open[1] ?? "").toLowerCase())));
+      if (j < lines.length) frag.append("\n", span("lm-fence", lines[j]!));
+      i = j + 1;
+      continue;
+    }
     const inTable = /^\s*\|/.test(line) || (i > 0 && /^\s*\|/.test(lines[i - 1] ?? "") && line.includes("|"));
     frag.append(...block(line, inTable));
-  });
+    i++;
+  }
   // A trailing newline needs a visible last line so the mirror grows with the textarea.
   if (src.endsWith("\n")) frag.append(" ");
   return frag;

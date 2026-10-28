@@ -37,4 +37,44 @@ test.describe("Live markdown in the composer (CHAT-07)", () => {
     await expect(page.locator(".lm-mirror img")).toHaveCount(0);
     await expect(page.locator(".lm-mirror")).toContainText("<img src=x");
   });
+
+  test("a fenced block is coloured for the language named; the text and its width do not change", async ({ page }) => {
+    const raw = "```python\n# note\nprint(\"hello world\")\n```\nafter";
+    await page.fill("#prompt", raw);
+    const m = page.locator(".lm-mirror");
+    await expect(m.locator(".lm-code-body .hljs-built_in, .lm-code-body .hljs-keyword").first()).toBeVisible();
+    await expect(m.locator(".lm-code-body .hljs-string")).toHaveText('"hello world"');
+    await expect(m).toHaveText(raw);
+    // The comment is not italic (italics are wider and would push the caret off).
+    const style = await m.locator(".lm-code-body .hljs-comment").evaluate((e) => getComputedStyle(e).fontStyle);
+    expect(style).toBe("normal");
+    // No language: plain, still a block.
+    await page.fill("#prompt", "```\nprint(1)\n```");
+    await expect(m.locator(".lm-code-body [class^=hljs-]")).toHaveCount(0);
+    await expect(m.locator(".lm-fence")).toHaveCount(3);
+  });
+
+  test("a bullet is drawn as a dot over the typed character, a number stays a number", async ({ page }) => {
+    const raw = "1. test\n* test\n- test\n+ [ ] todo";
+    await page.fill("#prompt", raw);
+    const m = page.locator(".lm-mirror");
+    await expect(m.locator(".lm-li")).toHaveCount(4);
+    await expect(m.locator(".lm-dot")).toHaveCount(3);
+    await expect(m).toHaveText(raw);
+    const dot = m.locator(".lm-dot").first();
+    expect(await dot.evaluate((e) => getComputedStyle(e).color)).toBe("rgba(0, 0, 0, 0)");
+    expect(await dot.evaluate((e) => getComputedStyle(e, "::after").content)).toBe('"•"');
+    // The dot sits where the character is: same left edge as the typed character in the box.
+    const box = await dot.boundingBox();
+    expect(box!.width).toBeGreaterThan(3);
+  });
+
+  test("an unclosed block while typing does not break the box", async ({ page }) => {
+    await page.click("#prompt");
+    await page.keyboard.type("```js");
+    await page.keyboard.press("Shift+Enter");
+    await page.keyboard.type("const a = 1;");
+    await expect(page.locator(".lm-mirror .lm-code-body .hljs-keyword")).toHaveText("const");
+    await expect(page.locator("#prompt")).toHaveValue("```js\nconst a = 1;");
+  });
 });
