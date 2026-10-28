@@ -438,16 +438,52 @@ class NothingToReviewTest(unittest.TestCase):
         return [{"filename": n} for n in names]
 
     def test_a_bare_lockfile_bump_has_nothing_to_review(self):
-        self.assertTrue(rf.nothing_to_review(self.files("desktop/src-tauri/Cargo.lock", "server/Cargo.lock", "runner/Cargo.lock")))
-        self.assertTrue(rf.nothing_to_review(self.files("web/package-lock.json", "yarn.lock", "go.sum", "uv.lock")))
-        self.assertTrue(rf.nothing_to_review(self.files("a.lock", "logo.PNG", "app.min.js", "vendor/x/y.rs", "dir\\Cargo.lock")))
+        self.assertTrue(
+            rf.nothing_to_review(
+                self.files(
+                    "desktop/src-tauri/Cargo.lock",
+                    "server/Cargo.lock",
+                    "runner/Cargo.lock",
+                )
+            )
+        )
+        self.assertTrue(
+            rf.nothing_to_review(
+                self.files("web/package-lock.json", "yarn.lock", "go.sum", "uv.lock")
+            )
+        )
+        self.assertTrue(
+            rf.nothing_to_review(
+                self.files(
+                    "a.lock",
+                    "logo.PNG",
+                    "app.min.js",
+                    "vendor/x/y.rs",
+                    "dir\\Cargo.lock",
+                )
+            )
+        )
 
     def test_one_file_it_reviews_makes_the_review_due(self):
-        self.assertFalse(rf.nothing_to_review(self.files("server/Cargo.lock", "server/src/main.rs")))
-        self.assertFalse(rf.nothing_to_review(self.files("server/Cargo.lock", "docs/why.md")), "md and txt are reviewed")
-        self.assertFalse(rf.nothing_to_review(self.files("server/Cargo.lock", "docs/review-findings/pr-1.json")))
-        self.assertFalse(rf.nothing_to_review(self.files("Cargo.toml")), "only the lock is skipped, not the manifest")
-        self.assertFalse(rf.nothing_to_review(self.files("notvendor/x.rs", "locks/readme")))
+        self.assertFalse(
+            rf.nothing_to_review(self.files("server/Cargo.lock", "server/src/main.rs"))
+        )
+        self.assertFalse(
+            rf.nothing_to_review(self.files("server/Cargo.lock", "docs/why.md")),
+            "md and txt are reviewed",
+        )
+        self.assertFalse(
+            rf.nothing_to_review(
+                self.files("server/Cargo.lock", "docs/review-findings/pr-1.json")
+            )
+        )
+        self.assertFalse(
+            rf.nothing_to_review(self.files("Cargo.toml")),
+            "only the lock is skipped, not the manifest",
+        )
+        self.assertFalse(
+            rf.nothing_to_review(self.files("notvendor/x.rs", "locks/readme"))
+        )
 
     def test_no_files_is_not_nothing_to_review(self):
         self.assertFalse(rf.nothing_to_review([]))
@@ -466,13 +502,23 @@ class NothingToReviewTest(unittest.TestCase):
             rf.get_json = get
             files = rf.changed_files("http://f/api/v1", "o", "r", 7, {})
             self.assertEqual(len(files), 53)
-            self.assertEqual(seen, ["http://f/api/v1/repos/o/r/pulls/7/files?limit=50&page=1", "http://f/api/v1/repos/o/r/pulls/7/files?limit=50&page=2"])
+            self.assertEqual(
+                seen,
+                [
+                    "http://f/api/v1/repos/o/r/pulls/7/files?limit=50&page=1",
+                    "http://f/api/v1/repos/o/r/pulls/7/files?limit=50&page=2",
+                ],
+            )
 
             def broken(url, headers):
                 raise OSError("down")
 
             rf.get_json = broken
-            self.assertEqual(rf.changed_files("http://f/api/v1", "o", "r", 7, {}), [], "the gate keeps waiting when it cannot tell")
+            self.assertEqual(
+                rf.changed_files("http://f/api/v1", "o", "r", 7, {}),
+                [],
+                "the gate keeps waiting when it cannot tell",
+            )
         finally:
             rf.get_json = real
 

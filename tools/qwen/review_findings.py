@@ -90,15 +90,79 @@ def open_findings(state: dict):
 # bad_extensions.default) and ignore.toml (vendor/**). A PR that changes only such files gives it nothing to review: it logs
 # "Empty diff" and writes no comment, so the gate would wait for a review that can never come.
 SKIPPED_NAMES = {
-    "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "composer.lock", "Gemfile.lock", "poetry.lock", "go.sum",
-    ".terraform.lock.hcl", "uv.lock", "Cargo.lock", "Pipfile.lock", "mix.lock", "pubspec.lock", "bun.lockb",
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "composer.lock",
+    "Gemfile.lock",
+    "poetry.lock",
+    "go.sum",
+    ".terraform.lock.hcl",
+    "uv.lock",
+    "Cargo.lock",
+    "Pipfile.lock",
+    "mix.lock",
+    "pubspec.lock",
+    "bun.lockb",
 }
 SKIPPED_SUFFIXES = (".min.js", ".min.css", ".js.map", ".ts.map", ".css.map")
 SKIPPED_EXTENSIONS = {
-    "app", "bin", "bmp", "bz2", "class", "csv", "dat", "db", "dll", "dylib", "egg", "eot", "exe", "gif", "gitignore",
-    "glif", "gradle", "gz", "ico", "jar", "jpeg", "jpg", "lo", "lock", "log", "mp3", "mp4", "nar", "o", "ogg", "otf", "p",
-    "pdf", "png", "pickle", "pkl", "pyc", "pyd", "pyo", "rkt", "so", "ss", "svg", "tar", "tgz", "tsv", "ttf", "war",
-    "webm", "woff", "woff2", "xz", "zip", "zst", "snap", "lockb",
+    "app",
+    "bin",
+    "bmp",
+    "bz2",
+    "class",
+    "csv",
+    "dat",
+    "db",
+    "dll",
+    "dylib",
+    "egg",
+    "eot",
+    "exe",
+    "gif",
+    "gitignore",
+    "glif",
+    "gradle",
+    "gz",
+    "ico",
+    "jar",
+    "jpeg",
+    "jpg",
+    "lo",
+    "lock",
+    "log",
+    "mp3",
+    "mp4",
+    "nar",
+    "o",
+    "ogg",
+    "otf",
+    "p",
+    "pdf",
+    "png",
+    "pickle",
+    "pkl",
+    "pyc",
+    "pyd",
+    "pyo",
+    "rkt",
+    "so",
+    "ss",
+    "svg",
+    "tar",
+    "tgz",
+    "tsv",
+    "ttf",
+    "war",
+    "webm",
+    "woff",
+    "woff2",
+    "xz",
+    "zip",
+    "zst",
+    "snap",
+    "lockb",
 }
 
 
@@ -119,12 +183,17 @@ def nothing_to_review(files: list) -> bool:
     return bool(names) and all(pr_agent_skips(n) for n in names)
 
 
-def changed_files(base_url: str, owner: str, repo: str, pr_num: int, headers: dict) -> list:
+def changed_files(
+    base_url: str, owner: str, repo: str, pr_num: int, headers: dict
+) -> list:
     """The PR's changed files (all pages); an empty list when they cannot be read, so the gate then keeps waiting."""
     files: list = []
     try:
         for page in range(1, 41):
-            got = get_json(f"{base_url}/repos/{owner}/{repo}/pulls/{pr_num}/files?limit=50&page={page}", headers)
+            got = get_json(
+                f"{base_url}/repos/{owner}/{repo}/pulls/{pr_num}/files?limit=50&page={page}",
+                headers,
+            )
             files += got
             if len(got) < 50:
                 return files
@@ -481,7 +550,9 @@ def main():
             print("review findings: PR-Agent found no issues for the head")
             sys.exit(0)
         if nothing_to_review(changed_files(base_url, owner, repo, pr_num, headers)):
-            print("review findings: every changed file is one PR-Agent leaves out (a lockfile, a binary), nothing to review")
+            print(
+                "review findings: every changed file is one PR-Agent leaves out (a lockfile, a binary), nothing to review"
+            )
             sys.exit(0)
         print("review pending: no PR-Agent review yet")
         sys.exit(2)
