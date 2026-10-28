@@ -66,6 +66,39 @@ test.describe("Attach files in chat (CHAT-08)", () => {
     await expect(page.locator("#attach-row")).toContainText("tool.exe");
   });
 
+  test("a file dropped anywhere in the window shows the drop square and is attached", async ({ page }) => {
+    await openChat(page);
+    const overlay = page.locator(".drop-overlay");
+    await expect(overlay).toBeHidden();
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(["hello"], "elsewhere.txt", { type: "text/plain" }));
+      (window as any).__dt = dt;
+      document.querySelector(".messages")!.dispatchEvent(new DragEvent("dragenter", { dataTransfer: dt, bubbles: true }));
+    });
+    await expect(overlay).toBeVisible();
+    await expect(overlay.locator(".drop-box svg")).toHaveCount(1);
+    await page.evaluate(() => {
+      const dt = (window as any).__dt as DataTransfer;
+      const over = new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true });
+      document.querySelector(".messages")!.dispatchEvent(over);
+      if (!over.defaultPrevented) throw new Error("dragover was not cancelled, so the browser would open the file");
+      document.querySelector(".messages")!.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+    });
+    await expect(overlay).toBeHidden();
+    await expect(page.locator("#attach-row .attach-chip")).toContainText("elsewhere.txt");
+  });
+
+  test("dragging something that is not a file shows nothing", async ({ page }) => {
+    await openChat(page);
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.setData("text/plain", "just text");
+      document.querySelector(".messages")!.dispatchEvent(new DragEvent("dragenter", { dataTransfer: dt, bubbles: true }));
+    });
+    await expect(page.locator(".drop-overlay")).toBeHidden();
+  });
+
   test("files alone can be sent", async ({ page }) => {
     await openChat(page);
     await page.setInputFiles("#attach-input", [{ name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("hi") }]);
