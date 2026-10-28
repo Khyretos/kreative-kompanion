@@ -21,6 +21,25 @@ export interface Lesson {
 }
 
 /** A step Kompanion wants to run on a paired computer (F6), waiting for approval. */
+/** AGENTS-01: one agent working now: a chat answering, or a task running. */
+export interface AgentInfo {
+  kind: "chat" | "task";
+  /** The chat's id (kind chat) or the task's id (kind task): what Stop is sent to. */
+  id: string;
+  /** The chat to open: the chat itself, or the task's own chat. */
+  chatId?: string | null;
+  title: string;
+  project?: string | null;
+  machine?: string | null;
+  since: string;
+  /** working, approval (a step waits for the user) or stopping. */
+  state: "working" | "approval" | "stopping";
+  /** What it is doing now: the step it is on. */
+  step?: string | null;
+  /** Another message of the chat waits for this answer to end. */
+  queued: boolean;
+}
+
 export interface PcAction {
   id: string;
   machineId: string;
@@ -166,6 +185,8 @@ export interface KompanionApi {
   stopTask(id: string): Promise<void>;
   /** Stops the reply a chat is working on (the plain-chat loop checks the flag before each step). */
   stopChat(id: string): Promise<void>;
+  /** AGENTS-01: the agents working now (chat answers and running tasks). */
+  listAgents(): Promise<AgentInfo[]>;
   /** A task's W2 runs, newest first (their ids open the report: /api/runs/<id>/report). */
   taskRuns(taskId: string): Promise<{ id: string; startedAt: string; endedAt: string | null; status: string; step: string | null; effort?: string | null; effortPicked?: boolean }[]>;
   /** Get cost lines for a task. */
@@ -235,7 +256,7 @@ export type ServerEvent =
   | { type: "context"; usage: ChatContext } // CTX-01
   | { type: "task"; task: Task }
   | { type: "machines"; machines: MachineStats[] }
-  | { type: "changed"; what: "tasks" | "projects" | "chats" | "machines" | "access" | "settings" | "actions" | "lessons" | "project-assets" | "gpus" | "studio" | "facts" | "messages" | "trace"; machineId?: string }
+  | { type: "changed"; what: "tasks" | "projects" | "chats" | "machines" | "access" | "settings" | "actions" | "lessons" | "project-assets" | "gpus" | "studio" | "facts" | "messages" | "trace" | "agents"; machineId?: string }
   | { type: "assets"; scan?: unknown; previews?: unknown } // Assets section news (api/assets.ts)
   | { type: "notify"; title: string; state: string; url: string } // for the phone app; the web app shows approvals (NOTIFY)
   | { type: "resync" };

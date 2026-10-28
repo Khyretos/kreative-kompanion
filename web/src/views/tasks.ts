@@ -308,6 +308,8 @@ export function paneTabs(s: AppState): SafeHtml {
       <button role="tab" data-action="tab" data-tab="access" aria-selected="${s.rightTab === "access"}">Access</button>
       <button role="tab" data-action="tab" data-tab="activity" aria-selected="${s.rightTab === "activity"}">Activity</button>
       <button role="tab" data-action="tab" data-tab="facts" aria-selected="${s.rightTab === "facts"}">Facts</button>
+      <button role="tab" data-action="tab" data-tab="agents" aria-selected="${s.rightTab === "agents"}">Agents
+        ${s.agents.length ? html`<span class="badge run" aria-label="${String(s.agents.length)} running">${String(s.agents.length)}</span>` : ""}</button>
     </div>`;
 }
 
