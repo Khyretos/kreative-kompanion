@@ -496,6 +496,10 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
     if let Some(x) = &summary {
         convo[0].content.push_str(&crate::context::prompt_block(x));
     }
+    // MSG-REACT: a chat with reactions says what the notes in it are.
+    if history.iter().any(|(_, t)| t.contains(crate::reactions::NOTE_START)) {
+        convo[0].content.push_str(crate::reactions::EXPLAIN);
+    }
     // A project chat knows its project: description, tasks with states and steps.
     let project: Option<(Option<String>,)> = sqlx::query_as("SELECT project_id FROM chats WHERE id = ?")
         .bind(&chat_id)
@@ -832,7 +836,15 @@ pub(crate) async fn history_for(s: &AppState, user_id: &str, chat_id: &str, role
             }
         }
     }
-    let history = rows[rows.len() - keep.min(rows.len())..].iter().map(|r| (r.1.clone(), r.2.clone())).collect();
+    // MSG-REACT: what people reacted with goes to the model, as a note at the end of the message it was given to.
+    let notes = crate::reactions::notes(&s.db, chat_id).await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, chat = %chat_id, "reactions could not be read for the prompt");
+        Default::default()
+    });
+    let history = rows[rows.len() - keep.min(rows.len())..]
+        .iter()
+        .map(|r| (r.1.clone(), notes.get(&r.0).map_or_else(|| r.2.clone(), |n| crate::reactions::with_note(&r.2, n))))
+        .collect();
     (history, summary)
 }
 

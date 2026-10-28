@@ -334,8 +334,8 @@ input[type="url"]:focus, select:focus, textarea:focus { outline: none; border-co
 .project:not(.archived) + .project.archived { margin-top: 0.35rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
 .archived-chip { font-size: 0.7rem; flex: none; }
 .shared-chip { font-size: 0.7rem; flex: none; }
-.archived-toggle { align-items: center; color: var(--muted); font-size: 0.85rem; }
-.archived-toggle[aria-pressed="true"] { color: var(--accent-strong); }
+.archived-toggle { display: flex; align-items: center; gap: 0.45rem; color: var(--muted); font-size: 0.85rem; }
+.archived-toggle[aria-expanded="true"] { color: var(--accent-strong); }
 .archived-bar { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); font-size: 0.88rem; }
 .archived-bar > span { flex: 1; }
 .project.archived .nav-meta { display: none; }
@@ -943,16 +943,19 @@ a.attach-chip:hover { border-color: var(--accent); }
 .toast > .toast-ico { flex: none; display: grid; place-items: center; }
 .toast.ok .toast-ico { color: var(--good); }
 .toast.error .toast-ico { color: var(--bad); }
-/* Step cards: a Font Awesome glyph per kind of step, a spinner while it runs, the end state otherwise. */
-.step-ico { display: inline-grid; place-items: center; flex: none; color: var(--muted); }
-.step-ico .icon { width: 1em; height: 1em; }
-.step-ico.done { color: var(--good); }
-.step-ico.failed, .step-ico.stopped { color: var(--bad); }
-.step-ico.denied, .step-ico.refused { color: var(--attn); }
-.step-ico.busy { color: var(--link); }
-.step-ico.busy .icon { animation: fa-spin 1s linear infinite; }
+/* Step cards: the left icon is the kind of step (its own glyph on its own colour, whatever the state); the right
+   icon is the state (spinner, tick, cross), with the words in its tooltip. */
+.step-ico { display: inline-grid; place-items: center; flex: none; width: 1.55rem; height: 1.55rem; border-radius: 6px; background: var(--kind, var(--surface-2)); color: var(--kind-fg, var(--muted)); }
+.step-ico .icon { width: 0.9rem; height: 0.9rem; }
+.step-status { display: inline-grid; place-items: center; flex: none; color: var(--muted); cursor: help; }
+.step-status .icon { width: 1.1rem; height: 1.1rem; }
+.step-status.done { color: var(--good); }
+.step-status.failed, .step-status.stopped { color: var(--bad); }
+.step-status.denied, .step-status.refused, .step-status.pending { color: var(--attn); }
+.step-status.busy { color: var(--link); }
+.step-status.busy .icon { animation: fa-spin 1s linear infinite; }
 @keyframes fa-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .step-ico.busy .icon { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .step-status.busy .icon { animation: none; } }
 .toast > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .toast.leaving { animation: toast-out 0.18s ease-in forwards; }
 .toast-x { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 6px; color: var(--muted); font-size: 1.15rem; line-height: 1; display: grid; place-items: center; text-align: center; }
@@ -1028,7 +1031,7 @@ body.demo::before {
 .codeblock-head { display: flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--line); background: var(--surface-2); }
 .codeblock-lang { flex: 1; font-family: var(--mono); font-size: 0.75rem; color: var(--muted); text-transform: lowercase; }
 .codeblock pre { margin: 0; padding: 0.7rem 0.85rem; overflow-x: auto; font-family: var(--mono); font-size: 0.82rem; line-height: 1.5; color: var(--code-fg); background: transparent; }
-.msg .body figure.media { margin: 0.6rem 0; display: inline-block; max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface-2); }
+.msg .body figure.media { position: relative; margin: 0.6rem 0; display: inline-block; max-width: 100%; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface-2); }
 .media-bar, .media.file { display: flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.5rem; background: var(--surface-2); }
 .media-bar { border-top: 1px solid var(--line); }
 .media.file { margin: 0.6rem 0; border: 1px solid var(--line); border-radius: var(--radius); }
@@ -1503,7 +1506,7 @@ a.fact-value { color: var(--link); }
 .prov-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
 .form-buttons { display: flex; justify-content: flex-end; gap: 0.4rem; flex-wrap: wrap; }
 .nav-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-.nav-head .label { margin: 0; }
+.nav-head .label { flex: 1; min-width: 0; margin: 0; padding: 0; }
 .new-project-btn { width: 1.9rem; height: 1.9rem; color: var(--fg); }
 .new-project-btn:hover { background: var(--surface-2); }
 .new-project-btn[aria-expanded="true"] { color: var(--accent-strong); }
@@ -1609,3 +1612,71 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 .agent-step { overflow-wrap: anywhere; font-family: var(--mono); font-size: 0.78rem; max-height: 4.5rem; overflow: hidden; }
 .agent-actions { display: flex; justify-content: flex-end; }
 .agent-actions .icon { width: 0.8rem; height: 0.8rem; }
+
+/* UX-ROUND2 ------------------------------------------------------------------------------------------------ */
+
+/* NAV-FOLD: a sidebar header is a button that folds its list; the Archived toggle opens its list downwards. */
+.nav .label .nav-fold { display: flex; align-items: center; gap: 0.4rem; width: 100%; padding: 0.75rem 0.5rem 0.25rem; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: pointer; }
+.nav .label .nav-fold:hover { color: var(--fg); }
+.nav .label .nav-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.nav .label .nav-fold > .icon:first-child { width: 0.8rem; height: 0.8rem; color: var(--muted); }
+.nav-fold .nav-count { margin-left: auto; padding: 0 0.45rem; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 0.72rem; font-weight: 600; letter-spacing: 0; line-height: 1.3rem; }
+.archived-toggle > .icon:first-child { width: 0.8rem; height: 0.8rem; }
+.archived-toggle .nav-meta { margin-left: auto; }
+.archived-list { opacity: 0.9; }
+
+/* MSG-MENU: the menus over a message or a picture (views/msgmenu.ts). */
+.msg.menu-open .msg-actions { opacity: 1; }
+.pop-menu { position: fixed; z-index: 60; min-width: 13rem; max-width: min(20rem, 92vw); display: grid; gap: 0.15rem; padding: 0.35rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }
+.pop-emoji { display: flex; justify-content: center; gap: 0.15rem; padding: 0.15rem; }
+.pop-emoji.grid { display: grid; grid-template-columns: repeat(4, 2.4rem); justify-content: center; }
+.pop-emoji-btn { width: 2.4rem; height: 2.4rem; border: 1px solid transparent; border-radius: 8px; background: none; font-size: 1.3rem; line-height: 1; cursor: pointer; }
+.pop-emoji-btn:hover, .pop-emoji-btn:focus-visible { background: var(--accent-soft); outline: none; }
+.pop-emoji-btn.mine { background: var(--accent-soft); border-color: var(--accent); }
+.pop-sep { border: 0; border-top: 1px solid var(--line); margin: 0.2rem 0; }
+.pop-item { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0.6rem; border: 0; border-radius: 6px; background: none; color: var(--fg); text-align: left; font-size: 0.9rem; cursor: pointer; }
+.pop-item:hover, .pop-item:focus-visible { background: var(--accent-soft); outline: none; }
+.pop-ico { display: grid; place-items: center; flex: none; width: 1.1rem; color: var(--accent); }
+.pop-ico .icon { width: 1.05rem; height: 1.05rem; }
+
+/* MSG-REACT: the emoji under a message. */
+.msg-reactions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.reaction { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.1rem 0.5rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); color: var(--fg); font-size: 0.85rem; line-height: 1.5; cursor: pointer; }
+.reaction .emoji { font-size: 1rem; }
+.reaction .count { font-variant-numeric: tabular-nums; }
+.reaction.mine { border-color: var(--accent); background: var(--accent-soft); }
+.reaction:hover, .reaction:focus-visible { border-color: var(--accent); outline: none; }
+.reaction.add { padding: 0.1rem 0.4rem; color: var(--muted); }
+.reaction.add .icon { width: 0.95rem; height: 0.95rem; }
+@media (hover: hover) and (pointer: fine) { .reaction.add { opacity: 0; } .msg:hover .reaction.add, .msg:focus-within .reaction.add, .reaction.add[aria-expanded="true"] { opacity: 1; } }
+
+/* The "…" on a picture: sent pictures and pictures in an answer. */
+.attach-pic { position: relative; display: inline-block; line-height: 0; }
+.pic-more { position: absolute; top: 0.4rem; right: 0.4rem; z-index: 2; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 999px; background: var(--scrim); color: var(--fg-strong); font-size: 1.1rem; line-height: 1; opacity: 0; transition: opacity 120ms ease; }
+.pic-more .icon { width: 1rem; height: 1rem; }
+.attach-pic:hover .pic-more, .attach-pic:focus-within .pic-more, .msg .body figure.media:hover .pic-more, .msg .body figure.media:focus-within .pic-more, .pic-more[aria-expanded="true"] { opacity: 1; }
+@media (hover: none) { .pic-more { opacity: 1; } }
+
+/* The picture viewer fills about three quarters of the window (the rest is to click out of, or Esc); a phone keeps it big. */
+@media (min-width: 761px) { dialog.lightbox { width: 78vw; height: 78dvh; } }
+
+/* The chat's title in the header: a pencil next to it, a double-click, or the field itself while it is edited. */
+.title-row { display: flex; align-items: center; gap: 0.3rem; min-width: 0; }
+.title-row h1 { min-width: 0; }
+.title-edit-btn { flex: none; width: 1.7rem; height: 1.7rem; color: var(--muted); opacity: 0; transition: opacity 120ms ease; }
+.title-row:hover .title-edit-btn, .title-edit-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .title-edit-btn { opacity: 1; } }
+.title-edit input { width: 100%; box-sizing: border-box; padding: 0.15rem 0.4rem; border: 1px solid var(--accent); border-radius: 6px; background: var(--surface-2); color: var(--fg-strong); font: inherit; font-size: 1.05rem; font-weight: 650; }
+.title-edit input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* AGENTS-01: a card that is stopping shows a spinner and what it waits for, not a lone greyed button. */
+.agent-actions.stopping { align-items: center; justify-content: space-between; gap: 0.5rem; }
+.agent-stopping { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted); font-size: 0.85rem; }
+.agent-stopping .icon { width: 1rem; height: 1rem; animation: fa-spin 1s linear infinite; }
+.agent-stopping-note { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .agent-stopping .icon { animation: none; } }
+
+/* ZOOM-01: Settings > Appearance, Text size. */
+.zoom-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.5rem 0; }
+.zoom-pick output { min-width: 3.2rem; text-align: center; font-variant-numeric: tabular-nums; }
+.zoom-pick small { flex-basis: 100%; }

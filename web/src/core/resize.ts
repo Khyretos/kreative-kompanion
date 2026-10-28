@@ -27,17 +27,23 @@ export function initResize(shell: HTMLElement): void {
   const panel = (side: Side): HTMLElement | null => shell.querySelector<HTMLElement>(side === "left" ? "#left" : "#right");
   const width = (side: Side): number => (shell.hasAttribute(`data-${side}-collapsed`) ? 0 : Math.round(panel(side)?.getBoundingClientRect().width ?? 0));
 
+  // While a handle is dragged the other panel does not change: its width is measured once, at the start, not on every
+  // move (a layout read after every style write made the whole window lay out twice per move, which felt sluggish).
+  let otherWidth: number | undefined;
+
   function clamp(side: Side, px: number): number {
     const other: Side = side === "left" ? "right" : "left";
-    const max = Math.min(Math.round(window.innerWidth * 0.45), window.innerWidth - width(other) - 420);
+    const max = Math.min(Math.round(window.innerWidth * 0.45), window.innerWidth - (otherWidth ?? width(other)) - 420);
     return Math.round(Math.max(MIN, Math.min(max, px)));
   }
 
-  function setWidth(side: Side, px: number): void {
+  /** Sets a panel's width. `settle` (default) also saves it and updates the handle's values; a drag passes false and settles at its end. */
+  function setWidth(side: Side, px: number, settle = true): void {
     const w = clamp(side, px);
     const prop = `--${side}-size`;
     shell.style.setProperty(prop, `${w}px`);
     layout[side] = w;
+    if (!settle) return;
     save();
     updateAriaValues(side);
   }
@@ -123,14 +129,29 @@ export function initResize(shell: HTMLElement): void {
     e.preventDefault();
     const startX = e.clientX;
     const startWidth = width(side);
+    otherWidth = width(side === "left" ? "right" : "left");
     shell.classList.add("dragging");
     try { handle.setPointerCapture(e.pointerId); } catch { /* not supported: window listeners still work */ }
+    // One layout per frame, however many pointer events the device sends.
+    let want: number | undefined;
+    let frame = 0;
+    const apply = (): void => {
+      frame = 0;
+      if (want !== undefined) setWidth(side, want, false);
+      want = undefined;
+    };
     const move = (ev: PointerEvent): void => {
       const dx = ev.clientX - startX;
-      setWidth(side, side === "left" ? startWidth + dx : startWidth - dx);
+      want = side === "left" ? startWidth + dx : startWidth - dx;
+      if (!frame) frame = requestAnimationFrame(apply);
     };
     const up = (): void => {
+      if (frame) cancelAnimationFrame(frame);
+      apply();
+      otherWidth = undefined;
       shell.classList.remove("dragging");
+      save();
+      updateAriaValues(side);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);

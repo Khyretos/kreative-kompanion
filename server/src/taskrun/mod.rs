@@ -60,6 +60,16 @@ pub fn is_paused(task_id: &str) -> bool {
     PAUSED.lock().unwrap().contains(task_id)
 }
 
+/// True when a run of the task is going (its row says so; the server's restart marks the rows of a lost run).
+async fn run_is_going(s: &AppState, task_id: &str) -> bool {
+    sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM runs WHERE task_id = ? AND status = 'running'")
+        .bind(task_id)
+        .fetch_one(&s.db)
+        .await
+        .map(|c| c.0 > 0)
+        .unwrap_or(true)
+}
+
 /// POST /tasks/{id}/stop
 pub async fn stop(State(s): State<AppState>, Extension(u): Extension<User>, Path(id): Path<String>) -> ApiResult<StatusCode> {
     let row: Option<(String, Option<String>)> = sqlx::query_as("SELECT state, chat_id FROM tasks WHERE id = ? AND user_id = ?")
@@ -70,6 +80,17 @@ pub async fn stop(State(s): State<AppState>, Extension(u): Extension<User>, Path
     let Some((state, chat_id)) = row else { return Err(ApiError::NotFound) };
     if state != "running" {
         return Err(ApiError::BadRequest("This task isn't running.".into()));
+    }
+    // A task marked running with no run going (imported from the tracker, or a run lost some other way) has nothing that
+    // would ever read the stop flag: it is ended here, at once, instead of staying "stopping" for ever.
+    if !run_is_going(&s, &id).await {
+        sqlx::query("UPDATE tasks SET state = 'needs_input', step = 'stopped by you', updated_at = ? WHERE id = ? AND state = 'running'")
+            .bind(util::now())
+            .bind(&id)
+            .execute(&s.db)
+            .await?;
+        s.bus.send(&u.id, Event::Changed { what: "tasks", machine_id: None });
+        return Ok(StatusCode::ACCEPTED);
     }
     STOPPED.lock().unwrap().insert(id.clone());
     if let Some(chat) = chat_id {
@@ -260,9 +281,6 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
     .bind(&u.id)
     .execute(&s.db)
     .await?;
-    s.bus.send(&u.id, Event::Changed { what: "tasks", machine_id: None });
-    s.bus.send(&u.id, Event::Changed { what: "chats", machine_id: None });
-
     let run_id = util::new_id();
     sqlx::query(
         "INSERT INTO runs (id, task_id, user_id, chat_id, machine_id, folder, check_cmd, started_at, effort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -278,6 +296,9 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
     .bind(effort.as_str())
     .execute(&s.db)
     .await?;
+    // Only now: the Agents list counts a task by its run, so a client that refetches on these events finds it.
+    s.bus.send(&u.id, Event::Changed { what: "tasks", machine_id: None });
+    s.bus.send(&u.id, Event::Changed { what: "chats", machine_id: None });
     let mut protected = b.protected.clone();
     if let Some(cmd) = &check {
         protected.extend(protect::check_files(cmd));

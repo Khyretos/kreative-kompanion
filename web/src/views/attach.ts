@@ -4,6 +4,7 @@ import { fileGlyph } from "./nerd";
 import { html, SafeHtml } from "../core/html";
 import { Attached, AttachedKind, downloadName, kindOf, sizeLabel } from "../core/attachments";
 import { icon } from "./icons";
+import { t } from "../core/i18n";
 
 export const MAX_FILES = 8;
 
@@ -50,8 +51,9 @@ export function renderSent(chatId: string, files: Attached[]): SafeHtml {
   const url = (f: Attached) => `api/chats/${encodeURIComponent(chatId)}/files/${encodeURIComponent(f.file)}`;
   const saveAs = downloadName;
   return html`<div class="attach-sent">${files.map((f) => f.kind === "image" ? html`
-    <button type="button" class="attach-img" data-action="img-open" data-src="${url(f)}" data-name="${f.name}" title="${f.name}" aria-label="Open ${f.name}">
-      <img src="${url(f)}" alt="${f.name}" loading="lazy"><span class="attach-zoom" aria-hidden="true">${icon("search")}</span></button>` : html`
+    <span class="attach-pic"><button type="button" class="attach-img" data-action="img-open" data-src="${url(f)}" data-name="${f.name}" title="${f.name}" aria-label="Open ${f.name}">
+      <img src="${url(f)}" alt="${f.name}" loading="lazy"><span class="attach-zoom" aria-hidden="true">${icon("search")}</span></button>
+      <button type="button" class="icon-btn pic-more" data-action="pic-menu" data-src="${url(f)}" data-name="${f.name}" aria-label="${t("picMore")}" title="${t("picMore")}" aria-haspopup="menu" aria-expanded="false">${icon("more")}</button></span>` : html`
     <a class="chip attach-chip" href="${url(f)}?name=${encodeURIComponent(saveAs(f))}" target="_blank" rel="noopener" download="${saveAs(f)}"
       title="${f.name}"><span class="attach-ico nf-ico" data-nf="${fileGlyph(f.name)}"></span><span class="attach-name">${f.name}</span></a>`)}</div>`;
 }

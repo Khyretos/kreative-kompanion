@@ -104,9 +104,9 @@ test("the meter is in the top bar next to an icon-only Export, and a full chat s
   await openChat(page, "Debug tooling and tests");
   const tools = page.locator("#conv-head .head-tools");
   await expect(tools.locator(".ctx-chip")).toBeVisible();
-  const exp = tools.locator("a.export-btn");
+  const exp = tools.locator("button.export-btn");
   await expect(exp).toHaveAttribute("aria-label", "Export");
-  await expect(exp).toHaveAttribute("title", /^Export: this chat's steps and model calls as JSON/);
+  await expect(exp).toHaveAttribute("title", /^Export this chat as JSON/);
   await expect(exp).toHaveText("");
   await expect(page.locator(".composer-hint .ctx-chip")).toHaveCount(0);
   const hueOf = () => page.locator(".ctx-arc").evaluate((el) => getComputedStyle(el).stroke);
@@ -132,7 +132,7 @@ for (const [locale, exportLabel, head] of [["es-ES", "Exportar", "104.300 de 128
     test.use({ locale });
     test(`Export and the meter speak ${locale}`, async ({ page }) => {
       await openChat(page, "Debug tooling and tests");
-      await expect(page.locator("a.export-btn")).toHaveAttribute("aria-label", exportLabel);
+      await expect(page.locator("button.export-btn")).toHaveAttribute("aria-label", exportLabel);
       await page.locator(".ctx-chip").click();
       await expect(page.locator(".ctx-pop .ctx-head")).toHaveText(head);
     });

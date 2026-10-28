@@ -3,6 +3,7 @@
 import { html, type SafeHtml } from "../core/html";
 import type { AgentInfo } from "../api/client";
 import { icon } from "./icons";
+import { fa } from "./faicons";
 import { elapsedText } from "./conversation";
 
 const STATE: Record<AgentInfo["state"], string> = {
@@ -11,7 +12,13 @@ const STATE: Record<AgentInfo["state"], string> = {
   stopping: "Stopping…",
 };
 
+/** When this page first saw each agent "stopping" (agent id -> ms): after a while the card offers "Check again". */
+const stoppingSince = new Map<string, number>();
+const SLOW_MS = 20_000;
+
 function card(a: AgentInfo): SafeHtml {
+  const stopping = a.state === "stopping";
+  const slow = stopping && Date.now() - (stoppingSince.get(a.id) ?? Date.now()) > SLOW_MS;
   const where = [a.project, a.machine].filter(Boolean).join(" · ");
   return html`<li class="agent-card state-${a.state}" data-kind="${a.kind}" data-id="${a.id}">
     <div class="agent-top">
@@ -25,13 +32,21 @@ function card(a: AgentInfo): SafeHtml {
     ${where ? html`<div class="muted small agent-where">${where}</div>` : ""}
     <div class="agent-step small ${a.step ? "" : "muted"}">${a.step || "Thinking…"}</div>
     ${a.queued ? html`<div class="muted small agent-queued">One more message waits for this answer.</div>` : ""}
-    <div class="agent-actions">
-      <button class="btn small danger" type="button" data-action="agent-stop" data-kind="${a.kind}" data-id="${a.id}" ${a.state === "stopping" ? "disabled" : ""}>${icon("close")} ${a.state === "stopping" ? "Stopping…" : "Stop"}</button>
-    </div>
+    ${stopping ? html`
+      <div class="agent-actions stopping">
+        <span class="agent-stopping" role="status">${fa("spinner")} Stopping…</span>
+        ${slow ? html`<button class="btn small" type="button" data-action="agents-refresh">Check again</button>` : ""}
+      </div>
+      <div class="muted small agent-stopping-note">It ends after the step it is on${slow ? ". Still waiting: a long command or a slow answer can take a while" : ""}.</div>`
+    : html`<div class="agent-actions">
+      <button class="btn small danger" type="button" data-action="agent-stop" data-kind="${a.kind}" data-id="${a.id}">${icon("close")} Stop</button>
+    </div>`}
   </li>`;
 }
 
 export function renderAgents(list: AgentInfo[]): SafeHtml {
+  for (const a of list) if (a.state === "stopping") { if (!stoppingSince.has(a.id)) stoppingSince.set(a.id, Date.now()); } else stoppingSince.delete(a.id);
+  for (const id of [...stoppingSince.keys()]) if (!list.some((a) => a.id === id)) stoppingSince.delete(id);
   if (list.length === 0) {
     return html`<div class="agents-pane"><p class="muted pad agents-empty">Nothing is running. When a chat answers or a task works, it shows here with a Stop button.</p></div>`;
   }

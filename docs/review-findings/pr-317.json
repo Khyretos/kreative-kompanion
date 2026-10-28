@@ -1,0 +1,38 @@
+{
+  "0b64b9fa18ad": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "50dae3b",
+    "path": "server/src/pcagent/agents.rs",
+    "reason": "Partly right, and fixed. Listing only tasks that have a run going is the intent (an imported task marked running with no run is not an agent and has nothing to stop). But the start path set the task to running, sent the tasks/chats changed events, and only then inserted the run row, so a client that refetched on those events could miss the task for a moment. The events now go out after the run row exists (taskrun/mod.rs).",
+    "title": "Possible Issue",
+    "verdict": "bug"
+  },
+  "95f638e641de": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "web/src/core/undo.ts",
+    "reason": "A selection that is deleted is not joined to the typing before it. `record` joins an edit to the previous one only when the kind is the same (`kind === lastKind`): deleting is kind `delete`, typing is `type`, so the first deletion after typing always starts a new step. `joinable` only stops typing over a selection, or typing a space, from joining. Covered in web/tests-node/undo.test.mts (a different kind of edit starts a new step; a selection deleted in one go is one step that Undo brings back) and in ux-round2.spec.ts (delete after typing, Ctrl+Z, Ctrl+Y).",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  },
+  "ae190ae5a3f8": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "web/src/views/agents.ts",
+    "reason": "`stoppingSince` only decides when a card that is stopping offers Check again; it holds one number per stopping agent and is pruned to the ids in the current list. Nothing mutates it while it is iterated (the keys are copied first), and an agent that disappears from the list is exactly an agent that stopped, which is the normal end, not an error to log. It cannot grow past the number of agents the server lists. Covered by the stuck-agent test in ux-round2.spec.ts.",
+    "title": "Missing Error Handling",
+    "verdict": "false_positive"
+  },
+  "c04b9345c5fa": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "web/src/main.ts",
+    "reason": "Reactions are decoration on top of the messages, so a failed read must not break opening a chat, and it is not hidden: it is retried. The list is reloaded on every `reactions` change event and again whenever the chat is opened, and a click on an emoji answers with the chat's reactions as the server has them. The state is reset to {} before the fetch on purpose, so reactions of the previous chat never show on the next one.",
+    "title": "Missing Error Handling",
+    "verdict": "false_positive"
+  }
+}

@@ -21,6 +21,8 @@ const actions: PcAction[] = [];
 let demoAgents: import("./client").AgentInfo[] = typeof location !== "undefined" && new URLSearchParams(location.search).has("agents") ? [
   { kind: "chat", id: "c-kk", chatId: "c-kk", title: "Debug tooling and tests", project: "kk-engine", machine: "soucouyant", since: new Date(Date.now() - 95_000).toISOString(), state: "working", step: "Run `cargo test --lib 2>&1 | tail -20`", queued: true },
   { kind: "task", id: "t-demo", chatId: "c-kompanion", title: "Add the Agents tab", project: "Kreative Kompanion", machine: "soucouyant", since: new Date(Date.now() - 600_000).toISOString(), state: "approval", step: "Edit web/src/main.ts", queued: false },
+  // ?agents=stuck: one more whose Stop never finishes, to see what a card that keeps "stopping" offers.
+  ...(new URLSearchParams(location.search).get("agents") === "stuck" ? [{ kind: "task" as const, id: "t-stuck", chatId: null, title: "A task that does not end", project: "Kreative Kompanion", machine: null, since: new Date(Date.now() - 60_000).toISOString(), state: "working" as const, step: null, queued: false }] : []),
 ] : [];
 const projectAssets: Record<string, import("../views/projectpanel").ProjectAsset[]> = {};
 const emptyDev = (): DevSettings => ({ preset: "", engine: "", build: "", test: "", run: "", deploy: "", screenshots: "", last: {} });
@@ -1215,10 +1217,38 @@ export class MockApi implements KompanionApi {
     setTimeout(() => { a.state = "stopped"; a.result = "stopped by you\nexit: -1"; this.emit({ type: "changed", what: "actions" }); }, 200);
   }
   async listAgents() { return structuredClone(demoAgents); }
+  // MSG-REACT in the demo: kept in memory, one person (you).
+  private reacted = new Map<string, Map<string, number>>(); // message id -> emoji -> count by you (0 or 1) and others
+  async reactions(chatId: string): Promise<import("./types").Reactions> {
+    const out: import("./types").Reactions = {};
+    const ids = new Set(messages.filter((m) => m.chatId === chatId).map((m) => m.id));
+    for (const [mid, byEmoji] of this.reacted) {
+      if (!ids.has(mid)) continue;
+      const list = [...byEmoji].filter(([, n]) => n > 0).map(([emoji, n]) => ({ emoji, count: n, mine: this.mine.has(`${mid}|${emoji}`) }));
+      if (list.length) out[mid] = list;
+    }
+    return structuredClone(out);
+  }
+  private mine = new Set<string>();
+  async react(chatId: string, messageId: string, emoji: string) {
+    if (!emoji.trim() || /^[a-z0-9]+$/i.test(emoji)) throw new Error("Pick an emoji to react with.");
+    if (!messages.some((m) => m.id === messageId && m.chatId === chatId)) throw new Error("That message is gone.");
+    const byEmoji = this.reacted.get(messageId) ?? new Map<string, number>();
+    const key = `${messageId}|${emoji}`;
+    if (this.mine.has(key)) { this.mine.delete(key); byEmoji.set(emoji, Math.max(0, (byEmoji.get(emoji) ?? 1) - 1)); }
+    else { this.mine.add(key); byEmoji.set(emoji, (byEmoji.get(emoji) ?? 0) + 1); }
+    this.reacted.set(messageId, byEmoji);
+    this.emit({ type: "changed", what: "reactions" });
+    return this.reactions(chatId);
+  }
+  async chatReport(chatId: string) {
+    return { chat: { id: chatId, title: chats.find((c) => c.id === chatId)?.title ?? "" }, runs: [], outsideRuns: { summary: {}, steps: [], modelCalls: [] }, note: "Demo: no runs." };
+  }
   async stopTask(taskId: string) {
     if (demoAgents.some((a) => a.kind === "task" && a.id === taskId)) {
       demoAgents = demoAgents.map((a) => a.id === taskId ? { ...a, state: "stopping" as const } : a);
       this.emit({ type: "changed", what: "agents" });
+      if (taskId === "t-stuck") return; // never ends (the ?agents=stuck demo)
       setTimeout(() => { demoAgents = demoAgents.filter((a) => a.id !== taskId); this.emit({ type: "changed", what: "agents" }); }, 600);
       return;
     }

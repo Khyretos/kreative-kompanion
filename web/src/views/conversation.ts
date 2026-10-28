@@ -8,7 +8,7 @@ import { splitFiles } from "../core/attachments";
 import { renderSent } from "./attach";
 import { clock } from "../core/time";
 import { activeChat, activeProject, type AppState } from "../state";
-import type { Effort, Message, Task } from "../api/types";
+import type { Effort, Message, Reaction, Task } from "../api/types";
 import type { PcAction } from "../api/client";
 import { icon } from "./icons";
 import { fa } from "./faicons";
@@ -18,7 +18,7 @@ import { tasksOverviewChip } from "./taskoverview";
 import { t, type Key } from "../core/i18n";
 import { stateLabel } from "./tasks";
 import { fromTool, renderOutput } from "../core/output";
-import { kindOf, styleOf, type CardKind, type CardStyle } from "../core/cardtypes";
+import { kindOf, styleOf, textOn, type CardKind, type CardStyle } from "../core/cardtypes";
 import { commandLang, commandText, RISK_LABEL, riskOf, spawnedRef, spawnOf } from "../core/commandcard";
 import { highlightHtml } from "../core/codeblocks";
 
@@ -43,14 +43,19 @@ const STEP_LABEL: Record<string, Key> = {
 
 const BUSY = ["approved", "always", "granting", "running"];
 
-/** The icon of a step card: what the step does while it can still go well, how it ended otherwise. */
+/** The left icon of a step card: what kind of step it is. It does not change with the step's state (that is the status on the right). */
 const KIND_ICON: Record<CardKind, string> = { read: "file-lines", edit: "pen-to-square", run: "terminal", network: "globe", system: "gear", git: "code-branch" };
-function stepIcon(state: string, kind: CardKind, spawn: boolean): string {
+function kindIcon(kind: CardKind, spawn: boolean): string {
+  return spawn ? "share-nodes" : KIND_ICON[kind];
+}
+
+/** The status icon on the right of a step card; its tooltip says the state in words. */
+function statusIcon(state: string): string {
   if (BUSY.includes(state)) return "spinner";
   if (state === "failed" || state === "stopped") return "circle-xmark";
   if (state === "denied" || state === "refused") return "ban";
   if (state === "pending") return "hourglass-half";
-  return spawn ? "share-nodes" : KIND_ICON[kind];
+  return "circle-check";
 }
 
 /** CMD-01: kept for callers; since COMPACT-UI every command card offers Explain (the click is the opt-in). */
@@ -124,7 +129,7 @@ function renderStep(a: PcAction, machines: Record<string, string>): SafeHtml {
   const made = spawn && a.state === "done" ? spawnedRef(a.result) : undefined;
   const since = a.startedAt ?? a.createdAt;
   const took = !busy && a.endedAt ? elapsedText(since, Date.parse(a.endedAt)) : "";
-  const icn = stepIcon(a.state, kindOf(a.tool), !!spawn);
+  const status = STEP_LABEL[a.state] ? t(STEP_LABEL[a.state]) : a.state;
   const explaining = openExplains.has(a.id);
   const file = fileOf(a);
   if (file) stepFiles.set(a.id, file); else stepFiles.delete(a.id);
@@ -132,13 +137,13 @@ function renderStep(a: PcAction, machines: Record<string, string>): SafeHtml {
     <details class="step step-card ${a.state}" data-step="${a.id}" data-state="${a.state}" ${busy || openSteps.has(a.id) || explaining ? "open" : ""}>
       <summary data-action="step-toggle" data-id="${a.id}" title="${a.summary}">
         <span class="step-head">
-          <span class="step-ico ${busy ? "busy" : a.state}">${fa(icn)}</span><span class="kind-tag" style="--kind:${kind.color}">${spawn ? t(spawn.kind === "task" ? "spawnTask" : "spawnChat") : kind.label}</span>
+          <span class="step-ico" style="--kind:${kind.color};--kind-fg:${textOn(kind.color)}">${fa(kindIcon(kindOf(a.tool), !!spawn))}</span><span class="kind-tag" style="--kind:${kind.color}">${spawn ? t(spawn.kind === "task" ? "spawnTask" : "spawnChat") : kind.label}</span>
           ${a.state === "running" ? html`<span class="step-time elapsed" data-since="${since}">${elapsedText(since)}</span>` : took ? html`<span class="step-time" title="${t("cmdTook", { time: took })}">${took}</span>` : ""}
           <span class="step-tags">
             ${file ? html`<button class="step-explain-link step-open-link" type="button" data-action="artifact-step" data-id="${a.id}" title="${t("artFileOpen")}">${t("artOpen")}</button>` : ""}
             ${command && !spawn ? html`<button class="step-explain-link" type="button" data-action="explain-toggle" data-id="${a.id}" aria-expanded="${explaining ? "true" : "false"}">${t("explainShort")}</button>` : ""}
             ${risk ? html`<span class="risk-tag risk-${risk}" title="${t("riskTip")}">${t(RISK_LABEL[risk])}</span>` : ""}
-            <span class="chip ${a.state}">${STEP_LABEL[a.state] ? t(STEP_LABEL[a.state]) : a.state}</span>
+            <span class="step-status ${busy ? "busy" : a.state}" role="img" aria-label="${status}" title="${status}">${fa(statusIcon(a.state))}</span>
             ${a.state === "running" ? html`<button class="btn small danger step-stop" type="button" data-action="step-stop" data-id="${a.id}">${t("cmdStop")}</button>` : ""}
           </span>
         </span>
@@ -195,14 +200,19 @@ export function renderHeader(s: AppState): SafeHtml {
     <button class="icon-btn only-phone" data-action="pane" data-pane="left" aria-label="Projects and chats">${icon("menu")}</button>
     <div class="conv-title">
       <span class="eyebrow">${project ? project.name : "Chat"}</span>
-      <h1 title="${chat?.title ?? ""}">${chat?.title ?? "New chat"}</h1>
+      ${s.editingTitle && chat ? html`<form class="title-edit" data-id="${chat.id}">
+        <input name="title" value="${chat.title}" aria-label="${t("titleEdit")}" maxlength="120" required autocomplete="off"></form>`
+      : html`<div class="title-row">
+        <h1 title="${chat?.title ?? ""}">${chat?.title ?? "New chat"}</h1>
+        ${chat ? html`<button class="icon-btn title-edit-btn" type="button" data-action="title-edit" aria-label="${t("titleEdit")}" title="${t("titleEdit")}">${icon("edit")}</button>` : ""}
+      </div>`}
     </div>
     <span class="chip model" title="Orchestrator model">${orchestrator?.modelId ?? ""}</span>
     ${tasksOverviewChip(s)}
     ${chat ? html`<span class="head-tools">
       ${contextChip(s.chatContext && s.chatContext.chatId === chat.id ? s.chatContext : undefined, !!s.contextOpen, !!s.compacting, !!s.contextSummaryOpen)}
       <button class="icon-btn facts-btn" type="button" data-action="open-facts" aria-label="Facts for this chat" title="Facts: what Kompanion remembers for this chat and its project">${icon("bookmark")}</button>
-      <a class="icon-btn export-btn" href="/api/chats/${encodeURIComponent(chat.id)}/report?download=1" download aria-label="${t("export")}" title="${t("exportTip")}">${icon("download")}</a>
+      <button class="icon-btn export-btn" type="button" data-action="export-chat" aria-label="${t("export")}" title="${t("exportTip")}">${icon("download")}</button>
     </span>` : ""}
     <button class="icon-btn only-narrow tasks-toggle" data-action="pane" data-pane="right" aria-label="Tasks">
       ${icon("tasks")}${attention ? html`<span class="badge attn">${attention}</span>` : ""}
@@ -218,9 +228,14 @@ export interface MessageView {
   machines: Record<string, string>;
   /** MSG-ACT: the chat's newest message is an answer: it can be regenerated. */
   last: boolean;
+  /** MSG-REACT: the emoji on this message. */
+  reactions: Reaction[];
 }
 
 const cache = new Map<string, MessageView>();
+
+/** What a message's reactions look like, so a message is drawn again only when they changed. */
+const reactionKey = (r: Reaction[]): string => r.map((x) => `${x.emoji}:${x.count}:${x.mine ? 1 : 0}`).join("|");
 
 export function messageViews(s: AppState): MessageView[] {
   const machines = Object.fromEntries(s.machines.map((m) => [m.id, m.name]));
@@ -253,9 +268,10 @@ export function messageViews(s: AppState): MessageView[] {
     const last = m.id === lastId && m.author !== "user";
     const tasks = (m.taskIds ?? []).map((id) => s.tasks.find((t) => t.id === id)).filter((t): t is Task => !!t);
     const steps = byMsg.get(m.id) ?? [];
+    const reactions = s.reactions[m.id] ?? [];
     const old = cache.get(m.id);
-    if (old && old.m === m && old.last === last && old.tasks.length === tasks.length && old.tasks.every((t, i) => t === tasks[i]) && old.steps.length === steps.length && old.steps.every((s, i) => s === steps[i])) return old;
-    const view = { id: m.id, m, tasks, steps, machines, last };
+    if (old && old.m === m && old.last === last && reactionKey(old.reactions) === reactionKey(reactions) && old.tasks.length === tasks.length && old.tasks.every((t, i) => t === tasks[i]) && old.steps.length === steps.length && old.steps.every((s, i) => s === steps[i])) return old;
+    const view = { id: m.id, m, tasks, steps, machines, last, reactions };
     cache.set(m.id, view);
     return view;
   });
@@ -274,19 +290,32 @@ export function messageText(m: Message): string {
   return splitOverseer(splitSources(splitFiles(m.text).text).text).text.trim();
 }
 
-/** MSG-ACT: Copy on every message; Edit and resend on the user's, Regenerate on the newest answer. */
+/** MSG-ACT / MSG-REACT: the toolbar over a message: react, copy, edit and resend (yours), regenerate (the newest
+ *  answer) and "…" for the rest (quick reactions, copy as Markdown, quote, link). The menus are drawn by msgmenu.ts. */
 function messageActions(m: Message, last: boolean): SafeHtml {
   if (m.streaming) return html``;
-  const btn = (action: string, name: Key, ico: Parameters<typeof icon>[0]) =>
-    html`<button class="icon-btn msg-act" type="button" data-action="${action}" data-id="${m.id}" aria-label="${t(name)}" title="${t(name)}">${icon(ico)}</button>`;
+  const btn = (action: string, name: Key, ico: Parameters<typeof icon>[0], popup = false) =>
+    html`<button class="icon-btn msg-act" type="button" data-action="${action}" data-id="${m.id}" aria-label="${t(name)}" title="${t(name)}" ${popup ? html`aria-haspopup="menu" aria-expanded="false"` : ""}>${icon(ico)}</button>`;
   return html`<div class="msg-actions" role="toolbar" aria-label="${t("msgActions")}">
+    ${btn("msg-react-pick", "msgReact", "smile", true)}
     ${btn("msg-copy", "msgCopy", "copy")}
     ${m.author === "user" ? btn("msg-edit", "msgEdit", "edit") : ""}
     ${last ? btn("msg-regen", "msgRegen", "redo") : ""}
+    ${btn("msg-more", "msgMore", "more", true)}
   </div>`;
 }
 
-export function renderMessage({ m, tasks, steps, machines, last }: MessageView): SafeHtml {
+/** MSG-REACT: the emoji under a message, each a button that gives or takes back your reaction. */
+function reactionRow(m: Message, list: Reaction[]): SafeHtml {
+  if (!list.length || m.streaming) return html``;
+  return html`<div class="msg-reactions" role="group" aria-label="Reactions">
+    ${list.map((r) => html`<button type="button" class="reaction ${r.mine ? "mine" : ""}" data-action="msg-react" data-id="${m.id}" data-emoji="${r.emoji}" aria-pressed="${r.mine ? "true" : "false"}"
+      title="${r.mine ? "Take back your reaction" : "React with this"}"><span class="emoji">${r.emoji}</span><span class="count">${r.count}</span></button>`)}
+    <button type="button" class="reaction add" data-action="msg-react-pick" data-id="${m.id}" aria-label="${t("msgReact")}" title="${t("msgReact")}" aria-haspopup="menu" aria-expanded="false">${icon("smile")}</button>
+  </div>`;
+}
+
+export function renderMessage({ m, tasks, steps, machines, last, reactions }: MessageView): SafeHtml {
   const editing = editingMessage?.id === m.id;
   return html`
     <article class="msg ${m.author}${m.id === flashId ? " search-hit" : ""}${editing ? " editing" : ""}" id="msg-${m.id}">
@@ -306,6 +335,7 @@ export function renderMessage({ m, tasks, steps, machines, last }: MessageView):
       </form>` : html`<div class="body"></div>`}
       ${renderSent(m.chatId, splitFiles(m.text).files)}
       ${renderSteps(steps, machines)}
+      ${reactionRow(m, reactions)}
       ${tasks.length ? html`
         <ul class="msg-tasks">${tasks.map((t) => html`
           <li><button class="task-ref" data-action="open-task" data-id="${t.id}">

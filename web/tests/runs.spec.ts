@@ -17,9 +17,9 @@ test.describe("Runs and Chat exports", () => {
     await expect(runs.locator("a[download]")).toHaveAttribute("href", "/api/runs/run-demo-1/report?download=1");
   });
 
-  test("a chat can export its report", async ({ page }) => {
+  test("a chat has an Export button (it saves the file itself: see ux-round2.spec.ts)", async ({ page }) => {
     await page.goto("/?demo");
     await page.click("button.found-server");
-    await expect(page.locator('#conv-head a[download]')).toHaveAttribute("href", /\/api\/chats\/.+\/report\?download=1/);
+    await expect(page.locator('#conv-head button.export-btn[data-action="export-chat"]')).toBeVisible();
   });
 });

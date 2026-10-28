@@ -43,10 +43,14 @@ test('"Show archived (N)" shows and hides archived projects, and Unarchive resto
   await archive(page, "p-3dco");
   await archive(page, "p-nohboard");
   const toggle = page.locator('#left [data-action="archived-toggle"]');
-  await expect(toggle).toHaveText("Show archived (2)");
-  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  // A folded header with the count; the word does not change when it opens.
+  await expect(toggle).toContainText("Archived");
+  await expect(toggle.locator(".nav-meta")).toHaveText("2");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle).toContainText("Archived");
+  await expect(toggle).not.toContainText("Show");
   // Below the active ones, with a chip.
   const rows = page.locator("#left .projects > li.project");
   await expect(rows).toHaveCount(4);
@@ -54,6 +58,12 @@ test('"Show archived (N)" shows and hides archived projects, and Unarchive resto
   await expect(rows.nth(3)).toHaveClass(/archived/);
   await expect(rows.nth(0)).not.toHaveClass(/archived/);
   await expect(page.locator("#left .project.archived .archived-chip").first()).toHaveText("Archived");
+  // It opens downwards: the archived rows are under the toggle, the active ones above it.
+  const toggleY = (await toggle.boundingBox())!.y;
+  for (let i = 0; i < 4; i++) {
+    const y = (await rows.nth(i).boundingBox())!.y;
+    if (i < 2) expect(y).toBeLessThan(toggleY); else expect(y).toBeGreaterThan(toggleY);
+  }
   // The toggle is remembered on this device.
   expect(await page.evaluate(() => localStorage.getItem("kk-show-archived"))).toBe("1");
   // Unarchive from the menu of an archived project.
@@ -61,7 +71,7 @@ test('"Show archived (N)" shows and hides archived projects, and Unarchive resto
   await page.locator('#left .menu [data-action="project-unarchive"][data-id="p-3dco"]').click();
   await expect(page.locator('#left .project.archived [data-action="project"][data-id="p-3dco"]')).toHaveCount(0);
   await expect(head(page, "p-3dco")).toHaveCount(1);
-  await expect(toggle).toHaveText("Show archived (1)");
+  await expect(toggle.locator(".nav-meta")).toHaveText("1");
   await toggle.click();
   await expect(head(page, "p-nohboard")).toHaveCount(0);
 });

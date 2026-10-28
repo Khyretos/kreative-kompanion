@@ -53,45 +53,16 @@ export function renderSidebar(s: AppState): SafeHtml {
   const newest = (a: Project, b: Project) => b.updatedAt.localeCompare(a.updatedAt);
   const active = s.projects.filter((p) => !p.archivedAt).sort(newest);
   const archived = s.projects.filter((p) => p.archivedAt).sort(newest);
-  const projects = s.showArchived ? [...active, ...archived] : active;
   // The Chats list shows every chat (project chats with a badge), newest first.
   const loose = s.chats.filter((c) => !c.pinned);
 
-  return html`
-    <div class="pane-head">
-      <div class="server" title="${s.server?.url ?? ""}">
-        <img class="server-logo" src="${logoUrl(s.logoVersion)}" alt="" width="28" height="28">
-        <span><strong>${s.server?.name ?? ""}</strong><small><span class="dot ok" aria-hidden="true"></span> Connected</small></span>
-      </div>
-      <button class="icon-btn only-phone" data-action="pane" data-pane="main" aria-label="Close">${icon("close")}</button>
-    </div>
-    <button class="search-field" data-action="search" aria-keyshortcuts="Control+K">${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button>
-    <button class="btn new-chat" data-action="new-chat">${icon("plus")} New chat</button>
-    <nav class="nav" aria-label="Projects and chats">
-      ${pinned.length ? html`
-        <h2 class="label">${icon("pin")}Pinned</h2>
-        <ul class="loose">${pinned.map((c) => chatRow(c))}</ul>` : ""}
-      <div class="nav-head">
-        <h2 class="label">${icon("folder")}Projects</h2>
-        <button class="icon-btn new-project-btn" id="new-project-btn" type="button" data-action="new-project" aria-expanded="${s.newProjectOpen ? "true" : "false"}" aria-label="${t("projNew")}" title="${t("projNew")}">${icon("plus")}</button>
-      </div>
-      ${s.newProjectOpen ? html`<form class="new-project" id="new-project-form" aria-label="${t("projNew")}">
-        <label class="sr-only" for="new-project-name">${t("projName")}</label>
-        <input id="new-project-name" name="name" maxlength="80" required placeholder="${t("projName")}" autocomplete="off">
-        <label class="sr-only" for="new-project-type">${t("projType")}</label>
-        <select id="new-project-type" name="ptype">
-          <option value="chat">${t("projTypeChat")}</option>
-          <option value="game">${t("projTypeGame")}</option>
-          <option value="programming">${t("projTypeProgramming")}</option>
-        </select>
-        ${s.newProjectError ? html`<p class="error small" role="alert">${s.newProjectError}</p>` : ""}
-        <div class="form-buttons">
-          <button class="btn small" type="button" data-action="new-project-cancel">${t("msgCancel")}</button>
-          <button class="btn small primary" type="submit">${t("projCreate")}</button>
-        </div>
-      </form>` : ""}
-      <ul class="projects">
-        ${projects.map((p) => {
+  // NAV-FOLD: a section header is a button that folds its list; the choice is remembered on this device.
+  const closed = (id: string) => s.navCollapsed.has(id);
+  const fold = (id: string, ico: string, label: string, count: number) => html`
+    <h2 class="label"><button class="nav-fold" type="button" data-action="nav-fold" data-section="${id}" aria-expanded="${closed(id) ? "false" : "true"}">
+      ${icon(closed(id) ? "chevron-right" : "chevron-down")}${icon(ico)}<span>${label}</span>${closed(id) && count ? html`<span class="nav-count">${count}</span>` : ""}</button></h2>`;
+
+  const projectRow = (p: Project) => {
           const ts = tasksOf(p.id);
           const n = needsYou(ts), r = running(ts);
           const open = s.expandedProjects.has(p.id);
@@ -136,11 +107,51 @@ export function renderSidebar(s: AppState): SafeHtml {
                 <li><button class="nav-item new-in-project" data-action="new-chat" data-project="${p.id}">${icon("plus")} New chat here</button></li>
               </ul>` : ""}
           </li>`;
-        })}
+  };
+
+  return html`
+    <div class="pane-head">
+      <div class="server" title="${s.server?.url ?? ""}">
+        <img class="server-logo" src="${logoUrl(s.logoVersion)}" alt="" width="28" height="28">
+        <span><strong>${s.server?.name ?? ""}</strong><small><span class="dot ok" aria-hidden="true"></span> Connected</small></span>
+      </div>
+      <button class="icon-btn only-phone" data-action="pane" data-pane="main" aria-label="Close">${icon("close")}</button>
+    </div>
+    <button class="search-field" data-action="search" aria-keyshortcuts="Control+K">${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button>
+    <button class="btn new-chat" data-action="new-chat">${icon("plus")} New chat</button>
+    <nav class="nav" aria-label="Projects and chats">
+      ${pinned.length ? html`
+        <div class="nav-head">${fold("pinned", "pin", "Pinned", pinned.length)}</div>
+        ${closed("pinned") ? "" : html`<ul class="loose">${pinned.map((c) => chatRow(c))}</ul>`}` : ""}
+      <div class="nav-head">
+        ${fold("projects", "folder", "Projects", active.length)}
+        <button class="icon-btn new-project-btn" id="new-project-btn" type="button" data-action="new-project" aria-expanded="${s.newProjectOpen ? "true" : "false"}" aria-label="${t("projNew")}" title="${t("projNew")}">${icon("plus")}</button>
+      </div>
+      ${closed("projects") ? "" : html`
+      ${s.newProjectOpen ? html`<form class="new-project" id="new-project-form" aria-label="${t("projNew")}">
+        <label class="sr-only" for="new-project-name">${t("projName")}</label>
+        <input id="new-project-name" name="name" maxlength="80" required placeholder="${t("projName")}" autocomplete="off">
+        <label class="sr-only" for="new-project-type">${t("projType")}</label>
+        <select id="new-project-type" name="ptype">
+          <option value="chat">${t("projTypeChat")}</option>
+          <option value="game">${t("projTypeGame")}</option>
+          <option value="programming">${t("projTypeProgramming")}</option>
+        </select>
+        ${s.newProjectError ? html`<p class="error small" role="alert">${s.newProjectError}</p>` : ""}
+        <div class="form-buttons">
+          <button class="btn small" type="button" data-action="new-project-cancel">${t("msgCancel")}</button>
+          <button class="btn small primary" type="submit">${t("projCreate")}</button>
+        </div>
+      </form>` : ""}
+      <ul class="projects">
+        ${active.map(projectRow)}
       </ul>
-      ${archived.length ? html`<button class="nav-item archived-toggle" data-action="archived-toggle" aria-pressed="${s.showArchived ? "true" : "false"}">${icon("archive")} Show archived (${archived.length})</button>` : ""}
-      <h2 class="label">${icon("chat")}Chats</h2>
-      <ul class="loose">${loose.map((c) => chatRow(c, true))}</ul>
+      ${archived.length ? html`
+        <button class="nav-item archived-toggle" data-action="archived-toggle" aria-expanded="${s.showArchived ? "true" : "false"}">
+          ${icon(s.showArchived ? "chevron-down" : "chevron-right")}${icon("archive")}<span class="nav-title">Archived</span><span class="nav-meta">${archived.length}</span></button>
+        ${s.showArchived ? html`<ul class="projects archived-list">${archived.map(projectRow)}</ul>` : ""}` : ""}`}
+      <div class="nav-head">${fold("chats", "chat", "Chats", loose.length)}</div>
+      ${closed("chats") ? "" : html`<ul class="loose">${loose.map((c) => chatRow(c, true))}</ul>`}
     </nav>
     <div class="account">
       ${s.features.assets ? html`<button class="nav-item ${s.section === "assets" ? "active" : ""}" data-action="assets"

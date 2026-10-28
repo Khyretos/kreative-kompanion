@@ -33,7 +33,7 @@ test.describe("PC Agent approval cards", () => {
     const card = page.locator(".pc-action").last();
     await card.locator('[data-decision="approve"]').click();
     // Finished steps leave the pinned area and show inline in the chat.
-    await expect(page.locator("#messages details.step").last().locator("summary .chip")).toContainText("done");
+    await expect(page.locator("#messages details.step").last().locator("summary .step-status")).toHaveAttribute("title", "done");
     
     await page.click('[data-action="tab"][data-tab="access"]');
     const section = page.locator("section.group", { hasText: "soucouyant" });
@@ -50,7 +50,7 @@ test.describe("PC Agent approval cards", () => {
     const card = page.locator(".pc-action").last();
     await card.locator('[data-decision="always"]').click();
     
-    await expect(page.locator("#messages details.step").last().locator("summary .chip")).toContainText("done");
+    await expect(page.locator("#messages details.step").last().locator("summary .step-status")).toHaveAttribute("title", "done");
     
     await page.click('[data-action="tab"][data-tab="access"]');
     const section = page.locator("section.group", { hasText: "soucouyant" });
@@ -64,7 +64,7 @@ test.describe("PC Agent approval cards", () => {
     const card = page.locator(".pc-action").last();
     await card.locator('[data-decision="deny"]').click();
     
-    await expect(page.locator("#messages details.step").last().locator("summary .chip")).toContainText("declined");
+    await expect(page.locator("#messages details.step").last().locator("summary .step-status")).toHaveAttribute("title", "declined");
   });
 
   test("a finished step shows its output as a terminal block with the exit code", async ({ page }) => {

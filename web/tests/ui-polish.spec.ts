@@ -80,7 +80,8 @@ test.describe("UI polish", () => {
   test("the sidebar headers carry an icon", async ({ page }) => {
     await openDemo(page);
     for (const name of ["Projects", "Chats"]) {
-      await expect(page.locator(".nav .label", { hasText: name }).locator("svg.icon")).toHaveCount(1);
+      // A fold arrow and the section's own icon.
+      await expect(page.locator(".nav .label", { hasText: name }).locator("svg.icon")).toHaveCount(2);
     }
   });
 
@@ -106,7 +107,9 @@ test.describe("UI polish", () => {
     await expect(stage).toHaveAttribute("data-state", "ready");
     const vp = page.viewportSize()!;
     const st = (await stage.boundingBox())!;
-    expect(st.width).toBeGreaterThan(vp.width - 80);
+    // About three quarters of the window: big, with room around it to click out of.
+    expect(st.width).toBeGreaterThan(vp.width * 0.65);
+    expect(st.width).toBeLessThan(vp.width * 0.8);
     const img = (await page.locator("dialog.lightbox .img-layer img").boundingBox())!;
     expect(img.width).toBeGreaterThan(st.width * 0.95);
     expect(img.width).toBeGreaterThan(900);

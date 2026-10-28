@@ -10,9 +10,9 @@ export function lang(): Lang {
 const STRINGS = {
   export: { en: "Export", es: "Exportar", nl: "Exporteren" },
   exportTip: {
-    en: "Export: this chat's steps and model calls as JSON",
-    es: "Exportar: los pasos y las llamadas al modelo de este chat en JSON",
-    nl: "Exporteren: de stappen en modelaanroepen van deze chat als JSON",
+    en: "Export this chat as JSON: the messages, and the steps and model calls",
+    es: "Exportar este chat en JSON: los mensajes, los pasos y las llamadas al modelo",
+    nl: "Deze chat exporteren als JSON: de berichten, de stappen en de modelaanroepen",
   },
   ctxFull: {
     en: "Context {pct}% full: {used} of {window} tokens. Show details",
@@ -64,6 +64,8 @@ const STRINGS = {
   stRefused: { en: "not allowed", es: "no permitido", nl: "niet toegestaan" },
   stStopped: { en: "stopped by you", es: "parado por ti", nl: "door jou gestopt" },
   stPending: { en: "waiting for you", es: "esperándote", nl: "wacht op jou" },
+  titleEdit: { en: "Rename this chat", es: "Cambiar el nombre del chat", nl: "Deze chat hernoemen" },
+  exported: { en: "Chat exported", es: "Chat exportado", nl: "Chat geëxporteerd" },
   // ARTIFACTS: the side pane for files and long code.
   artOpen: { en: "Open", es: "Abrir", nl: "Openen" },
   artOpenTip: { en: "Open all {n} lines in the side pane", es: "Abrir las {n} líneas en el panel lateral", nl: "Alle {n} regels openen in het zijpaneel" },
@@ -199,6 +201,15 @@ const STRINGS = {
   msgActions: { en: "Message actions", es: "Acciones del mensaje", nl: "Berichtacties" },
   msgCopy: { en: "Copy message", es: "Copiar mensaje", nl: "Bericht kopiëren" },
   msgCopied: { en: "Copied", es: "Copiado", nl: "Gekopieerd" },
+  msgReact: { en: "Add reaction", es: "Añadir reacción", nl: "Reactie toevoegen" },
+  msgMore: { en: "More", es: "Más", nl: "Meer" },
+  msgCopyMd: { en: "Copy message as Markdown", es: "Copiar mensaje como Markdown", nl: "Bericht kopiëren als Markdown" },
+  msgQuote: { en: "Quote in reply", es: "Citar en la respuesta", nl: "Citeren in antwoord" },
+  msgLink: { en: "Copy link to message", es: "Copiar enlace al mensaje", nl: "Link naar bericht kopiëren" },
+  picOpen: { en: "Open picture", es: "Abrir imagen", nl: "Afbeelding openen" },
+  picCopy: { en: "Copy picture", es: "Copiar imagen", nl: "Afbeelding kopiëren" },
+  picSave: { en: "Save picture", es: "Guardar imagen", nl: "Afbeelding opslaan" },
+  picMore: { en: "Picture options", es: "Opciones de la imagen", nl: "Afbeeldingsopties" },
   msgRegen: { en: "Regenerate this answer", es: "Volver a generar esta respuesta", nl: "Dit antwoord opnieuw maken" },
   msgEdit: { en: "Edit and resend", es: "Editar y reenviar", nl: "Bewerken en opnieuw sturen" },
   msgEditLabel: { en: "Edit your message", es: "Edita tu mensaje", nl: "Bewerk je bericht" },

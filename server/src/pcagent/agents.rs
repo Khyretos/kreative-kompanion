@@ -44,12 +44,14 @@ pub async fn list(State(s): State<AppState>, Extension(u): Extension<User>) -> A
             "step": step.map(|x| x.0),
         })));
     }
-    // Tasks running for the user (their chat is the task's own, not listed above).
+    // Tasks running for the user (their chat is the task's own, not listed above). Only a task with a run going is an
+    // agent: one that is merely marked "running" (imported from the tracker) has nothing to stop.
     let tasks: Vec<(String, String, String, Option<String>, String, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT t.id, t.title, t.step, t.chat_id, p.name,
                 (SELECT r.started_at FROM runs r WHERE r.task_id = t.id AND r.status = 'running' ORDER BY r.started_at DESC LIMIT 1),
                 (SELECT m.name FROM runs r JOIN machines m ON m.id = r.machine_id WHERE r.task_id = t.id AND r.status = 'running' ORDER BY r.started_at DESC LIMIT 1)
-         FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.user_id = ? AND t.state = 'running'",
+         FROM tasks t JOIN projects p ON p.id = t.project_id
+         WHERE t.user_id = ? AND t.state = 'running' AND EXISTS (SELECT 1 FROM runs r WHERE r.task_id = t.id AND r.status = 'running')",
     )
     .bind(&u.id)
     .fetch_all(&s.db)
@@ -81,5 +83,48 @@ mod tests {
         assert_eq!(state_of(false, Some("pending")), "approval");
         assert_eq!(state_of(false, Some("running")), "working");
         assert_eq!(state_of(false, None), "working");
+    }
+
+    async fn state() -> AppState {
+        let opts = sqlx::sqlite::SqliteConnectOptions::new().in_memory(true).foreign_keys(true);
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect_with(opts).await.unwrap();
+        sqlx::migrate!().run(&db).await.unwrap();
+        for q in [
+            "INSERT INTO users (id, name, password_hash, created_at) VALUES ('u1','kees','x','2026')",
+            "INSERT INTO projects (id, name, updated_at, user_id) VALUES ('p1','Shop','2026','u1')",
+            // Imported from the tracker as "running": no run, no chat.
+            "INSERT INTO tasks (id, project_id, title, state, position, updated_at, user_id) VALUES ('ghost','p1','Imported','running',1,'2026','u1')",
+            // A real one: a run is going.
+            "INSERT INTO tasks (id, project_id, title, state, position, updated_at, user_id) VALUES ('live','p1','Working','running',2,'2026','u1')",
+            "INSERT INTO chats (id, project_id, title, updated_at, user_id) VALUES ('c1','p1','Thread','2026','u1')",
+            "INSERT INTO machines (id, user_id, name, token_hash, created_at) VALUES ('m1','u1','pc','h','2026')",
+            "INSERT INTO runs (id, task_id, user_id, chat_id, machine_id, folder, started_at, status) VALUES ('r1','live','u1','c1','m1','/srv','2026-10-24T10:00:00Z','running')",
+        ] {
+            sqlx::query(q).execute(&db).await.unwrap();
+        }
+        AppState::for_tests(toml::from_str("").unwrap(), db)
+    }
+
+    fn user() -> Extension<User> {
+        Extension(User { id: "u1".into(), name: "kees".into() })
+    }
+
+    #[tokio::test]
+    async fn a_task_that_is_only_marked_running_is_not_an_agent_and_stop_ends_it_at_once() {
+        let s = state().await;
+        let Json(list) = list(State(s.clone()), user()).await.unwrap();
+        let ids: Vec<&str> = list.iter().map(|a| a["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["live"], "only the task with a run going is listed");
+        // Stop on the imported one has nothing to wait for: it leaves "running" now and no stop flag stays behind.
+        let code = crate::taskrun::stop(State(s.clone()), user(), Path("ghost".into())).await.unwrap();
+        assert_eq!(code, StatusCode::ACCEPTED);
+        let (state, step): (String, String) = sqlx::query_as("SELECT state, step FROM tasks WHERE id = 'ghost'").fetch_one(&s.db).await.unwrap();
+        assert_eq!((state.as_str(), step.as_str()), ("needs_input", "stopped by you"));
+        assert!(!crate::taskrun::is_stopped("ghost"), "nothing would ever clear the flag");
+        // A second Stop says it is not running.
+        assert!(crate::taskrun::stop(State(s.clone()), user(), Path("ghost".into())).await.is_err());
+        // The task with a run keeps the old way: a flag the run reads.
+        crate::taskrun::stop(State(s.clone()), user(), Path("live".into())).await.unwrap();
+        assert!(crate::taskrun::is_stopped("live"));
     }
 }
