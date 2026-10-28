@@ -10,9 +10,14 @@ async fn serve(app: Router) -> String {
 
 /// A server whose model list gives `m` 32768 tokens and says nothing of `quiet`.
 async fn state() -> AppState {
-    let url = serve(Router::new().route("/v1/models", axum::routing::get(|| async {
+    state_with(Router::new().route("/v1/models", axum::routing::get(|| async {
         Json(json!({ "data": [{ "id": "m", "max_model_len": 32768 }, { "id": "quiet" }] }))
-    }))).await;
+    }))).await
+}
+
+/// The same, with the fake server's routes given.
+async fn state_with(app: Router) -> AppState {
+    let url = serve(app).await;
     let opts = sqlx::sqlite::SqliteConnectOptions::new().in_memory(true).foreign_keys(true);
     let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect_with(opts).await.unwrap();
     sqlx::migrate!().run(&db).await.unwrap();
@@ -149,4 +154,29 @@ async fn the_providers_list_shows_each_models_size_and_where_it_came_from() {
     save(&s, "fake", "m", &Entry { manual: Some(7_000), ..entry_of(&s, "fake", "m").unwrap() }).await.unwrap();
     probe_if_new(&s, &prov, "m").await;
     assert_eq!(entry_of(&s, "fake", "m").unwrap().manual, Some(7_000));
+}
+
+#[tokio::test]
+async fn a_size_set_while_the_server_is_being_asked_is_not_overwritten() {
+    // The server holds its answer until the test lets it go.
+    let gate = std::sync::Arc::new(tokio::sync::Notify::new());
+    let g = gate.clone();
+    let s = state_with(Router::new().route("/v1/models", axum::routing::get(move || {
+        let g = g.clone();
+        async move {
+            g.notified().await;
+            Json(json!({ "data": [{ "id": "m", "max_model_len": 32768 }] }))
+        }
+    }))).await;
+    let asking = tokio::spawn({ let s = s.clone(); async move { detect_now(&s, "fake", "m").await } });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    // While it waits: an admin sets a size, and a refusal teaches a limit.
+    let form = Json(SizeForm { provider_id: "fake".into(), model_id: "m".into(), tokens: Some(60_000) });
+    put_size(State(s.clone()), Extension(user("a")), form).await.unwrap();
+    learn(&s, "fake", "m", "maximum context length is 8192 tokens", 0).await.unwrap();
+    gate.notify_one();
+    let e = asking.await.unwrap();
+    assert_eq!(e.detected, Some(32_768), "what the server said is kept");
+    assert_eq!(e.manual, Some(60_000), "the size set by hand stays");
+    assert_eq!(entry_of(&s, "fake", "m").unwrap().manual, Some(60_000));
 }

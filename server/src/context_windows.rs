@@ -97,9 +97,14 @@ async fn save(s: &AppState, provider_id: &str, model: &str, e: &Entry) -> ApiRes
 /// Asks the server and keeps what it says. An answer that finds nothing keeps an earlier value; the time is kept either way,
 /// so a server with nothing to say is not asked again at every message. `forget_learned` is for an explicit Detect.
 async fn probe(s: &AppState, provider_id: &str, model: &str, forget_learned: bool) -> Entry {
+    let asked = match s.provider(provider_id) {
+        Some(p) => Some(context_detect::detect(&s.http, &p, model).await),
+        None => None,
+    };
+    // Read the entry only after the wait: a size set by hand or learned from a refusal while the server was being asked stays.
     let mut e = entry_of(s, provider_id, model).unwrap_or_default();
-    if let Some(p) = s.provider(provider_id) {
-        if let Some(f) = context_detect::detect(&s.http, &p, model).await {
+    if let Some(found) = asked {
+        if let Some(f) = found {
             e.detected = Some(f.tokens);
             e.detected_from = Some(f.from);
         }
