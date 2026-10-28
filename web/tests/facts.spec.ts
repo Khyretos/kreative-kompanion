@@ -53,10 +53,10 @@ test("add, edit and delete with Undo, without a reload", async ({ page }) => {
   // Delete, Undo brings it back; delete again and it stays gone after the 6 s.
   await project.locator('[data-action="fact-delete"][aria-label="Delete Docs"]').click();
   await expect(project.locator(".fact", { hasText: "Docs" })).toHaveCount(0);
-  await page.locator(".toast.fact-undo button").click();
+  await page.locator(".toast.fact-undo").getByRole("button", { name: "Undo" }).click();
   await expect(project.locator(".fact", { hasText: "Docs" })).toHaveCount(1);
   await project.locator('[data-action="fact-delete"][aria-label="Delete Docs"]').click();
-  await expect(page.locator(".toast.fact-undo")).toBeVisible();
+  await expect(page.locator(".toast.fact-undo:not(.leaving)")).toBeVisible();
   await expect(page.locator(".toast.fact-undo")).toHaveCount(0, { timeout: 9_000 });
   await expect(project.locator(".fact", { hasText: "Docs" })).toHaveCount(0);
   await expect(project.locator("h3")).toHaveText(/4/);

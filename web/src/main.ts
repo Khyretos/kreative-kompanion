@@ -297,6 +297,7 @@ function chatPc(chatId: string | undefined): string | undefined {
 async function openChat(chatId?: string): Promise<void> {
   const messages = chatId ? await api.listMessages(chatId) : [];
   // The computer picked for this chat comes back; a new chat starts from the last pick.
+  swapDraft?.(chatId ?? "");
   store.set({ activeChatId: chatId, messages, openTaskId: undefined, pane: "main", section: "chat", paneProjectId: undefined, pcMachineId: chatPc(chatId), chatContext: undefined, contextOpen: false });
   if (chatId) void api.chatContext(chatId).then((c) => { if (store.get().activeChatId === chatId) store.set({ chatContext: c }); }).catch(() => undefined);
   const prompt = document.getElementById("prompt") as HTMLTextAreaElement | null;
@@ -1031,6 +1032,14 @@ async function reload(): Promise<void> {
   store.set({ chats, tasks, messages });
 }
 
+/** A chat that is deleted or archived keeps no unsent text. */
+function forgetDraft(id: string): void {
+  try { localStorage.removeItem(`kk-draft:${id}`); } catch { /* storage off */ }
+}
+
+/** DRAFT-PER-CHAT: set by the composer; call it with the id of the chat about to open ("" for a new one). */
+let swapDraft: ((key: string) => void) | undefined;
+
 function wire(shell: HTMLElement): void {
   initResize($(".shell"));
   assetsApi = api instanceof MockApi ? new MockAssets() : new HttpAssets(api);
@@ -1178,10 +1187,13 @@ function wire(shell: HTMLElement): void {
       const ref = { id: el.dataset.id ?? "", layer: el.dataset.layer ?? "kompanion", file: el.dataset.file ?? "" };
       openSkillSheet(api, ref, el, showError, () => api.getCapabilities().then((capabilities) => store.set({ capabilities }), showError)).catch(showError);
     },
-    "new-chat": (el) => store.set({
-      activeChatId: undefined, messages: [], pane: "main", chatMenuId: undefined, section: "chat",
-      activeProjectId: el.dataset.project ?? undefined, pcMachineId: loadPcChoice(undefined),
-    }),
+    "new-chat": (el) => {
+      swapDraft?.("");
+      store.set({
+        activeChatId: undefined, messages: [], pane: "main", chatMenuId: undefined, section: "chat",
+        activeProjectId: el.dataset.project ?? undefined, pcMachineId: loadPcChoice(undefined),
+      });
+    },
     project: (el) => {
       const id = el.dataset.id ?? "";
       const s = store.get();
@@ -2519,7 +2531,7 @@ function wire(shell: HTMLElement): void {
   // INPUT-SPEED: the height is measured on an off-screen copy of the text. Setting the box to "auto" and back on
   // every key made the browser lay out the whole message list twice per keystroke (slow, and the caret lagged).
   const probe = document.createElement("div");
-  probe.className = "lm-mirror lm-probe";
+  probe.className = "lm-probe";
   probe.setAttribute("aria-hidden", "true");
   prompt.parentElement!.append(probe);
   const autosize = () => {
@@ -2556,13 +2568,15 @@ function wire(shell: HTMLElement): void {
     drawPending();
     prompt.dispatchEvent(new Event("input", { bubbles: true }));
   };
-  store.subscribe((st) => {
-    const key = st.activeChatId ?? "";
+  // The swap runs at once where the open chat changes (swapDraft), so text typed right after a switch lands in the
+  // right chat; the store listener below only catches a change that came some other way.
+  swapDraft = (key: string) => {
     if (key === draftKey) return;
     stashDraft();
     draftKey = key;
     loadDraft();
-  });
+  };
+  store.subscribe((st) => swapDraft?.(st.activeChatId ?? ""));
   window.addEventListener("pagehide", stashDraft);
   if (prompt.value === "") loadDraft();
   // SLASH: the command menu over the message box.
@@ -2890,7 +2904,7 @@ async function changeChat(id: string, change: { title?: string; pinned?: boolean
     chatMenuId: undefined,
     chats: before.flatMap((c) => (c.id !== id ? [c] : change.archived ? [] : [{ ...c, ...change }])),
   });
-  if (change.archived && store.get().activeChatId === id) store.set({ activeChatId: undefined, messages: [] });
+  if (change.archived && store.get().activeChatId === id) { swapDraft?.(""); forgetDraft(id); store.set({ activeChatId: undefined, messages: [] }); }
   try {
     await api.updateChat(id, change);
   } catch (e) {
@@ -2902,7 +2916,7 @@ async function changeChat(id: string, change: { title?: string; pinned?: boolean
 async function removeChat(id: string): Promise<void> {
   const before = store.get().chats;
   store.set({ chatMenuId: undefined, chats: before.filter((c) => c.id !== id) });
-  if (store.get().activeChatId === id) store.set({ activeChatId: undefined, messages: [] });
+  if (store.get().activeChatId === id) { swapDraft?.(""); forgetDraft(id); store.set({ activeChatId: undefined, messages: [] }); }
   try {
     await api.deleteChat(id);
   } catch (e) {

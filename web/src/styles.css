@@ -579,7 +579,7 @@ a.attach-chip:hover { border-color: var(--accent); }
 .prompt-box textarea { flex: 1; width: 100%; position: relative; }
 .prompt-box.lm-wrap textarea { color: transparent; caret-color: var(--fg); }
 .prompt-box.lm-wrap textarea::placeholder { color: var(--muted); }
-.lm-mirror {
+.lm-mirror, .lm-probe {
   position: absolute; inset: 0 auto auto 0; width: 100%; overflow: hidden; pointer-events: none;
   padding: 0.45rem 0.5rem; box-sizing: border-box; border: 0; color: var(--fg);
   white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; font: inherit; letter-spacing: normal;
@@ -910,6 +910,19 @@ a.attach-chip:hover { border-color: var(--accent); }
 }
 .toast.error { border-left-color: var(--bad); }
 .toast.ok { border-left-color: var(--good); }
+.toast > .toast-ico { flex: none; display: grid; place-items: center; }
+.toast.ok .toast-ico { color: var(--good); }
+.toast.error .toast-ico { color: var(--bad); }
+/* Step cards: a Font Awesome glyph per kind of step, a spinner while it runs, the end state otherwise. */
+.step-ico { display: inline-grid; place-items: center; flex: none; color: var(--muted); }
+.step-ico .icon { width: 1em; height: 1em; }
+.step-ico.done { color: var(--good); }
+.step-ico.failed, .step-ico.stopped { color: var(--bad); }
+.step-ico.denied, .step-ico.refused { color: var(--attn); }
+.step-ico.busy { color: var(--link); }
+.step-ico.busy .icon { animation: fa-spin 1s linear infinite; }
+@keyframes fa-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .step-ico.busy .icon { animation: none; } }
 .toast > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .toast.leaving { animation: toast-out 0.18s ease-in forwards; }
 .toast-x { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 6px; color: var(--muted); font-size: 1.15rem; line-height: 1; display: grid; place-items: center; text-align: center; }

@@ -1,5 +1,7 @@
 // Toasts: one stack in the corner (bottom right, top on a phone), each with a close button and a short slide.
 // Nothing here blocks the page: the stack itself takes no clicks, only the toasts do.
+import { mount } from "./html";
+import { fa } from "../views/faicons";
 
 const REDUCED = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -35,6 +37,14 @@ export function mountToast(toast: HTMLElement): void {
   stack().append(toast);
 }
 
+/** The status icon at the start of a toast. */
+function glyph(name: string): HTMLElement {
+  const g = document.createElement("span");
+  g.className = "toast-ico";
+  mount(g, fa(name));
+  return g;
+}
+
 let lastOk: HTMLElement | undefined;
 
 /** A short "done" note (for example "Saved"); a new one replaces the one still showing. */
@@ -43,6 +53,7 @@ export function toastOk(text: string, ms = 2500): void {
   const toast = document.createElement("div");
   toast.className = "toast ok";
   toast.setAttribute("role", "status");
+  toast.append(glyph("circle-check"));
   const span = document.createElement("span");
   span.textContent = text;
   toast.append(span);
@@ -56,6 +67,7 @@ export function toastError(text: string): void {
   const toast = document.createElement("div");
   toast.className = "toast error";
   toast.setAttribute("role", "alert");
+  toast.append(glyph("triangle-exclamation"));
   const span = document.createElement("span");
   span.textContent = text;
   toast.append(span);
