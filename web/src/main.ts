@@ -8,6 +8,7 @@ import type { KompanionApi, ServerEvent } from "./api/client";
 import type { AdminSettings, Effort, Project, ProjectSettingsChange, Role, Server, TaskKind, TaskState, ThemeChoice, SearchResult } from "./api/types";
 import { parseLinks } from "./views/overview";
 import { openSearch } from "./views/search";
+import { renderAgents } from "./views/agents";
 import { icon } from "./views/icons";
 import { renderMarkdown } from "./core/markdown";
 import * as deskNotify from "./core/desknotify";
@@ -182,6 +183,7 @@ async function start(server: Server): Promise<void> {
   applyCodeTheme();
   api.voiceInfo().then((voice) => store.set({ voice }), () => store.set({ voice: { enabled: false, voices: [] } }));
   wire(shellRoot);
+  void loadAgents();
   await openChat(chats[0]?.id);
   await followHash();
   window.addEventListener("hashchange", () => void followHash());
@@ -446,6 +448,7 @@ function render(s: AppState, prev: AppState): void {
     : s.rightTab === "access" ? ["rightTab", "grants", "accessHistory", "machines"]
     : s.rightTab === "activity" ? ["rightTab", "activity", "activityFilter", "weeklyCosts"]
     : s.rightTab === "facts" ? ["rightTab", "facts", "factsKey", "factsQuery", "editingFactId", "factsHidden", "projects", "activeChatId", "paneProjectId"]
+    : s.rightTab === "agents" ? ["rightTab", "agents", "tasks"]
     : ["rightTab", "machines", "today", "machinesRefresh", "tasks", "pairing", "gpuOpen", "gpuPins", "cardStyle"];
   // Never rebuild the task editor under the user's hands; only when it opens or closes.
   const editing = s.rightTab === "tasks" && s.editingTaskId && s.editingTaskId === prev.editingTaskId && !firstRender;
@@ -474,7 +477,10 @@ function render(s: AppState, prev: AppState): void {
       ${renderFacts({ view: s.factsKey === factsKey(s) ? s.facts : undefined, projectName: s.projects.find((p) => p.id === s.facts?.projectId)?.name, query: s.factsQuery, editingId: s.editingFactId, hidden: s.factsHidden })}` : s.rightTab === "activity" ? h`
       <div class="pane-head">${paneTabs(s)}
         <button class="icon-btn only-narrow" data-action="pane" data-pane="main" aria-label="Close">✕</button></div>
-      ${renderActivity(s.activity, s.activityFilter, s.weeklyCosts)}` : s.rightTab === "access" ? h`
+      ${renderActivity(s.activity, s.activityFilter, s.weeklyCosts)}` : s.rightTab === "agents" ? h`
+      <div class="pane-head">${paneTabs(s)}
+        <button class="icon-btn only-narrow" data-action="pane" data-pane="main" aria-label="Close">✕</button></div>
+      ${renderAgents(s.agents)}` : s.rightTab === "access" ? h`
       <div class="pane-head">${paneTabs(s)}
         <button class="icon-btn only-narrow" data-action="pane" data-pane="main" aria-label="Close">✕</button></div>
       ${renderAccess(s.machines.filter((m) => m.id !== "server").map((m) => ({ id: m.id, name: m.name, os: m.os })), s.grants, s.accessHistory)}` : h`
@@ -968,6 +974,7 @@ function refetch(what: string): void {
     refetchTimers.delete(what);
     const s = store.get();
     try {
+      if (what === "agents" || what === "tasks") void loadAgents();
       if (what === "tasks") store.set({ tasks: await api.listTasks() });
       else if (what === "projects") store.set({ projects: await api.listProjects(), tasks: await api.listTasks() });
       else if (what === "chats") {
@@ -1721,6 +1728,17 @@ function wire(shell: HTMLElement): void {
       store.set({ rightTab: el.dataset.tab as AppState["rightTab"], openTaskId: undefined });
       if (el.dataset.tab === "access") void loadAccess();
       if (el.dataset.tab === "activity") void api.listActivity().then((activity) => store.set({ activity }), showError);
+      if (el.dataset.tab === "agents") void loadAgents();
+    },
+    // AGENTS-01: Stop one agent (a chat's answer, or a task), or all of them.
+    "agent-stop": (el) => {
+      const id = el.dataset.id ?? "";
+      el.setAttribute("disabled", "");
+      return (el.dataset.kind === "task" ? api.stopTask(id) : api.stopChat(id)).then(() => loadAgents(), (e) => { el.removeAttribute("disabled"); showError(e); });
+    },
+    "agent-stop-all": () => {
+      const running = store.get().agents.filter((a) => a.state !== "stopping");
+      return Promise.all(running.map((a) => (a.kind === "task" ? api.stopTask(a.id) : api.stopChat(a.id)).catch(showError))).then(() => loadAgents());
     },
     "grant-revoke": (el) => {
       const target = el.dataset.target ?? "";
@@ -2866,6 +2884,16 @@ async function removeChat(id: string): Promise<void> {
     showError(e);
   }
 }
+
+// AGENTS-01: the agents working now. Loaded at the start, on every "agents" or "tasks" change, and every 5 s
+// (a missed event, and the time on each card); the number on the tab follows.
+async function loadAgents(): Promise<void> {
+  try {
+    const agents = await api.listAgents();
+    if (JSON.stringify(agents) !== JSON.stringify(store.get().agents)) store.set({ agents });
+  } catch { /* the next change or the timer tries again */ }
+}
+window.setInterval(() => { if (document.visibilityState === "visible" && store.get().server) void loadAgents(); }, 5000);
 
 // On a phone the right pane's tab row scrolls sideways: keep the selected tab in view, also when
 // the window gets narrower (a phone turned, a desktop window resized) without a re-render.

@@ -3,6 +3,7 @@
 //! approval card (Approve, Always allow for 24 h, Deny); approved calls run as
 //! runner jobs, which still check the computer's grants.
 //! (The model drafted this twice; Claude rewrote it from the same spec.)
+pub mod agents;
 pub mod picture;
 pub mod spawn;
 pub mod steplog;
@@ -126,7 +127,25 @@ pub(crate) fn clear_stop(chat_id: &str) {
 /// STOP-01: chats with an answer running now, and whether one more message waits for it. Before this a message
 /// sent during a run started a second agent on the same chat (and cleared the Stop flag of the first), so typing
 /// "stop" added agents instead of ending one.
-static ACTIVE_CHATS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, bool>>> = std::sync::LazyLock::new(Default::default);
+static ACTIVE_CHATS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, Active>>> = std::sync::LazyLock::new(Default::default);
+
+/// One chat answer running now (AGENTS-01 lists these in the Agents tab).
+#[derive(Clone)]
+pub struct Active {
+    /// One more message waits for this answer to end.
+    pub waiting: bool,
+    /// When it started.
+    pub since: String,
+    /// Whose chat it is (the owner): only they see it in the Agents tab.
+    pub user_id: String,
+}
+
+/// The answers running now for `user_id`, oldest first: (chat id, what is known of it).
+pub fn active_for(user_id: &str) -> Vec<(String, Active)> {
+    let mut v: Vec<(String, Active)> = ACTIVE_CHATS.lock().unwrap().iter().filter(|(_, a)| a.user_id == user_id).map(|(k, a)| (k.clone(), a.clone())).collect();
+    v.sort_by(|a, b| a.1.since.cmp(&b.1.since));
+    v
+}
 
 /// Held while a chat's answer runs; dropping it frees the chat for the next one.
 pub struct ChatRun(String);
@@ -137,13 +156,18 @@ impl Drop for ChatRun {
     }
 }
 
-fn begin(chat_id: &str) -> Option<ChatRun> {
+fn begin(chat_id: &str, user_id: &str) -> Option<ChatRun> {
     let mut m = ACTIVE_CHATS.lock().unwrap();
     if m.contains_key(chat_id) {
         return None;
     }
-    m.insert(chat_id.to_string(), false);
+    m.insert(chat_id.to_string(), Active { waiting: false, since: util::now(), user_id: user_id.to_string() });
     Some(ChatRun(chat_id.to_string()))
+}
+
+/// The Agents tab reloads its list.
+pub fn agents_changed(s: &AppState, user_id: &str) {
+    s.bus.send(user_id, Event::Changed { what: "agents", machine_id: None });
 }
 
 /// Is an answer of this chat running right now?
@@ -153,30 +177,35 @@ pub fn chat_busy(chat_id: &str) -> bool {
 
 /// Runs `answer` once no other answer of the chat is running. A message sent meanwhile waits its turn (it answers
 /// the newest message then); only one waits, the others are already in the history it will read. Stop drops it.
-pub async fn serialized<F: std::future::Future<Output = ()>>(chat_id: String, answer: F) {
-    let mut turn = begin(&chat_id);
+/// `changed` is called when the list of running answers changes (one starts, one ends, one more waits).
+pub async fn serialized<F: std::future::Future<Output = ()>>(chat_id: String, user_id: String, changed: impl Fn(), answer: F) {
+    let mut turn = begin(&chat_id, &user_id);
     if turn.is_none() {
         {
             let mut m = ACTIVE_CHATS.lock().unwrap();
             match m.get_mut(&chat_id) {
-                Some(waiting) if !*waiting => *waiting = true,
+                Some(a) if !a.waiting => a.waiting = true,
                 Some(_) => return,
                 None => {}
             }
         }
+        changed();
         loop {
             tokio::time::sleep(Duration::from_millis(400)).await;
             if chat_stopped(&chat_id) {
+                changed();
                 return;
             }
-            turn = begin(&chat_id);
+            turn = begin(&chat_id, &user_id);
             if turn.is_some() {
                 break;
             }
         }
     }
+    changed();
     answer.await;
     drop(turn);
+    changed();
 }
 
 /// Is this message just a request to stop? ("stop", "please stop", "cancel", ...)

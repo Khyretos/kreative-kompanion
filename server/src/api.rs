@@ -342,10 +342,12 @@ async fn start_answer(s: &AppState, u: &User, owner_id: &str, chat_id: &str, to:
         let Some((machine_name,)) = machine else { return Err(ApiError::NotFound) };
         // PC-SYNC: the chat remembers the computer it was last used with.
         sqlx::query("UPDATE chats SET machine_id = ? WHERE id = ?").bind(&machine_id).bind(chat_id).execute(&s.db).await?;
-        tokio::spawn(crate::pcagent::serialized(chat_id.to_string(), crate::pcagent::run(s.clone(), u.id.clone(), chat_id.to_string(), machine_id, machine_name, role)));
+        let (s2, owner) = (s.clone(), owner_id.to_string());
+        tokio::spawn(crate::pcagent::serialized(chat_id.to_string(), owner.clone(), move || crate::pcagent::agents_changed(&s2, &owner), crate::pcagent::run(s.clone(), u.id.clone(), chat_id.to_string(), machine_id, machine_name, role)));
         return Ok(());
     }
-    tokio::spawn(crate::pcagent::serialized(chat_id.to_string(), answer(s.clone(), owner_id.to_string(), chat_id.to_string(), role, owner_id == u.id)));
+    let (s2, owner) = (s.clone(), owner_id.to_string());
+    tokio::spawn(crate::pcagent::serialized(chat_id.to_string(), owner.clone(), move || crate::pcagent::agents_changed(&s2, &owner), answer(s.clone(), owner_id.to_string(), chat_id.to_string(), role, owner_id == u.id)));
     Ok(())
 }
 
