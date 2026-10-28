@@ -86,6 +86,122 @@ def open_findings(state: dict):
     return [f for f in state.get("findings", []) if f.get("state") == "ACTIVE"]
 
 
+# What PR-Agent leaves out of a review, copied from its is_valid_file (pr_agent/algo/utils.py, language_extensions.toml
+# bad_extensions.default) and ignore.toml (vendor/**). A PR that changes only such files gives it nothing to review: it logs
+# "Empty diff" and writes no comment, so the gate would wait for a review that can never come.
+SKIPPED_NAMES = {
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "composer.lock",
+    "Gemfile.lock",
+    "poetry.lock",
+    "go.sum",
+    ".terraform.lock.hcl",
+    "uv.lock",
+    "Cargo.lock",
+    "Pipfile.lock",
+    "mix.lock",
+    "pubspec.lock",
+    "bun.lockb",
+}
+SKIPPED_SUFFIXES = (".min.js", ".min.css", ".js.map", ".ts.map", ".css.map")
+SKIPPED_EXTENSIONS = {
+    "app",
+    "bin",
+    "bmp",
+    "bz2",
+    "class",
+    "csv",
+    "dat",
+    "db",
+    "dll",
+    "dylib",
+    "egg",
+    "eot",
+    "exe",
+    "gif",
+    "gitignore",
+    "glif",
+    "gradle",
+    "gz",
+    "ico",
+    "jar",
+    "jpeg",
+    "jpg",
+    "lo",
+    "lock",
+    "log",
+    "mp3",
+    "mp4",
+    "nar",
+    "o",
+    "ogg",
+    "otf",
+    "p",
+    "pdf",
+    "png",
+    "pickle",
+    "pkl",
+    "pyc",
+    "pyd",
+    "pyo",
+    "rkt",
+    "so",
+    "ss",
+    "svg",
+    "tar",
+    "tgz",
+    "tsv",
+    "ttf",
+    "war",
+    "webm",
+    "woff",
+    "woff2",
+    "xz",
+    "zip",
+    "zst",
+    "snap",
+    "lockb",
+}
+
+
+def pr_agent_skips(filename: str) -> bool:
+    """True when PR-Agent leaves this file out of a review."""
+    path = filename.replace("\\", "/")
+    return (
+        path.split("/")[-1] in SKIPPED_NAMES
+        or path.endswith(SKIPPED_SUFFIXES)
+        or path.split(".")[-1].lower() in SKIPPED_EXTENSIONS
+        or path.startswith("vendor/")
+    )
+
+
+def nothing_to_review(files: list) -> bool:
+    """True when the PR changes files and PR-Agent leaves out every one of them (a bare lockfile bump, for one)."""
+    names = [f.get("filename") or "" for f in files]
+    return bool(names) and all(pr_agent_skips(n) for n in names)
+
+
+def changed_files(
+    base_url: str, owner: str, repo: str, pr_num: int, headers: dict
+) -> list:
+    """The PR's changed files (all pages); an empty list when they cannot be read, so the gate then keeps waiting."""
+    files: list = []
+    try:
+        for page in range(1, 41):
+            got = get_json(
+                f"{base_url}/repos/{owner}/{repo}/pulls/{pr_num}/files?limit=50&page={page}",
+                headers,
+            )
+            files += got
+            if len(got) < 50:
+                return files
+    except (OSError, ValueError):
+        pass
+    return []  # unreadable, or more than 2000 files: not "nothing to review"
+
+
 def clean_review(comments: list, head_date: str) -> bool:
     import datetime
 
@@ -432,6 +548,11 @@ def main():
         )
         if clean_review(comments_data, head["commit"]["committer"]["date"]):
             print("review findings: PR-Agent found no issues for the head")
+            sys.exit(0)
+        if nothing_to_review(changed_files(base_url, owner, repo, pr_num, headers)):
+            print(
+                "review findings: every changed file is one PR-Agent leaves out (a lockfile, a binary), nothing to review"
+            )
             sys.exit(0)
         print("review pending: no PR-Agent review yet")
         sys.exit(2)

@@ -1,6 +1,6 @@
 import { showSignIn } from "./views/signin";
 import { HttpApi } from "./api/http";
-import { $, html, html as h, mount, onAction, restoreBusy, busyWhile, swUrl } from "./core/html";
+import { $, html, html as h, morph, mount, onAction, restoreBusy, busyWhile, swUrl } from "./core/html";
 import { attachLiveMarkdown } from "./core/livemd";
 import { initResize } from "./core/resize";
 import { MockApi } from "./api/mock";
@@ -21,7 +21,8 @@ import { accept as acceptFiles, release as releaseFiles, renderPending, type Pen
 import type { Attached } from "./core/attachments";
 import { lang, t } from "./core/i18n";
 import { draftOf, PRESETS, providersSection } from "./views/providerform";
-import { autoRunChip, composer, effortChip, effortChipKey, overseerChip, overseerOn, setAssistantName, toolsChip, webChip, elapsedText, fillMessage, flashMessage, groupChoice, messageViews, openSteps, renderEmpty, renderHeader, renderMessage, setCardStyle as setStepCardStyle, setExplainOn, explanations, openExplains, fillExplain, messageText, setEditingMessage, type MessageView } from "./views/conversation";
+import { autoRunChip, composer, effortChip, effortChipKey, overseerChip, overseerOn, setAssistantName, toolsChip, webChip, elapsedText, fillMessage, flashMessage, groupChoice, messageViews, openSteps, renderEmpty, renderHeader, renderMessage, setCardStyle as setStepCardStyle, setExplainOn, explanations, openExplains, fillExplain, messageText, setEditingMessage, stepArtifact, type MessageView } from "./views/conversation";
+import { openArtifact } from "./views/artifactpane";
 import { KeyedList } from "./core/keyed";
 import { paneTabs, renderTasks, setAssetThumbs } from "./views/tasks";
 import { renderFacts } from "./views/facts";
@@ -42,6 +43,7 @@ import { renderStudioMake, renderStudioLibrary } from "./views/studio";
 // STU-01: the Studio prompt lives here, not in the state, so typing doesn't re-render the form.
 let studioPrompt = "";
 let effortKey = ""; // EFF-02: what the effort chip last showed (effortChipKey)
+type AppStateFilter = NonNullable<import("./state").AppState["tasksOverviewFilter"]>;
 let trayKey = ""; // TASK-OVERVIEW: the running tasks the desktop tray last got
 let studioLyrics = ""; // STU-02: music lyrics and the audio length, kept the same way
 let studioSeconds = "";
@@ -52,7 +54,9 @@ let studioNegative = ""; // STU-N1: the Leave out words, kept like the prompt
 let studioHelmet = ""; // STU-C3: the helmet description (empty: no helmet pair)
 const studioSides: Record<string, "on" | "off"> = {}; // STU-C3: which side each helmet pair shows
 import { ALL_FEATURES } from "./api/types";
-import { Reader, Recorder, saveVoicePrefs, type VoicePrefs } from "./core/voice";
+import { openLightbox } from "./core/lightbox";
+import { matchSlash, renderSlash, typingSlash, type SlashCommand } from "./core/slash";
+import { listMics, Reader, Recorder, saveVoicePrefs, type VoicePrefs } from "./core/voice";
 
 // NAV-01: a page (Studio, Assets, Capabilities, Settings) puts one entry in the browser history, so
 // back (browser, phone gesture, Android app) returns to the chat. navEntry: that entry is there;
@@ -280,10 +284,18 @@ function openTaskById(id: string): void {
   $(".shell").dispatchEvent(new CustomEvent("kk-expand", { detail: "right" }));
 }
 
+/** PC-SYNC: the chat's computer as the server keeps it (the same on every device), else this browser's last pick. */
+function chatPc(chatId: string | undefined): string | undefined {
+  const s = store.get();
+  const saved = chatId ? s.chats.find((c) => c.id === chatId)?.machineId : undefined;
+  if (saved !== undefined && (saved === "" || !s.machines.length || s.machines.some((m) => m.id === saved))) return saved || undefined;
+  return loadPcChoice(chatId);
+}
+
 async function openChat(chatId?: string): Promise<void> {
   const messages = chatId ? await api.listMessages(chatId) : [];
   // The computer picked for this chat comes back; a new chat starts from the last pick.
-  store.set({ activeChatId: chatId, messages, openTaskId: undefined, pane: "main", section: "chat", paneProjectId: undefined, pcMachineId: loadPcChoice(chatId), chatContext: undefined, contextOpen: false });
+  store.set({ activeChatId: chatId, messages, openTaskId: undefined, pane: "main", section: "chat", paneProjectId: undefined, pcMachineId: chatPc(chatId), chatContext: undefined, contextOpen: false });
   if (chatId) void api.chatContext(chatId).then((c) => { if (store.get().activeChatId === chatId) store.set({ chatContext: c }); }).catch(() => undefined);
   const prompt = document.getElementById("prompt") as HTMLTextAreaElement | null;
   if (prompt && window.matchMedia("(pointer: fine)").matches) prompt.focus();
@@ -320,7 +332,7 @@ function remount(el: HTMLElement, content: ReturnType<typeof renderSidebar>): vo
   // Typing in a field that re-renders (the asset picker) must not move the caret.
   const caret = focused && typeof focused.selectionStart === "number" ? [focused.selectionStart, focused.selectionEnd ?? focused.selectionStart] : null;
   const edited = editedFields(el);
-  mount(el, content);
+  morph(el, content);
   // Put back what the user typed (it is not in the state the template renders from).
   for (const f of el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("form input[name], form textarea[name], form select[name]")) {
     const v = edited.get(`${f.form?.className}|${f.form?.dataset.id ?? ""}|${f.name}`);
@@ -378,7 +390,7 @@ function render(s: AppState, prev: AppState): void {
   // TASK-OVERVIEW: the desktop app's tray follows the running tasks (count, badge, menu).
   const tauriCore = (window as { __TAURI__?: { core?: { invoke(cmd: string, args: unknown): Promise<unknown> } } }).__TAURI__?.core;
   if (tauriCore && (firstRender || changed(s, prev, ["tasks", "projects"]))) {
-    const running = taskCounts(s).running.map((x) => ({ id: x.id, title: x.title, step: x.step ?? "" }));
+    const running = taskCounts(s).active.map((x) => ({ id: x.id, title: x.title, step: x.step ?? "" }));
     const key = JSON.stringify(running);
     if (key !== trayKey) {
       trayKey = key;
@@ -386,7 +398,7 @@ function render(s: AppState, prev: AppState): void {
     }
   }
   // TASK-OVERVIEW: the running-tasks panel under the top bar.
-  if (firstRender || changed(s, prev, ["tasksOverviewOpen", "tasksOverviewTaskId", "tasksOverviewTrace", "tasksOverviewTraceError", "tasks", "projects", "pcActions"])) {
+  if (firstRender || changed(s, prev, ["tasksOverviewOpen", "tasksOverviewFilter", "tasksOverviewTaskId", "tasksOverviewTrace", "tasksOverviewTraceError", "tasks", "projects", "pcActions"])) {
     remount($("#tasks-overview-slot"), renderTasksOverview(s));
   }
   if (firstRender || changed(s, prev, ["chats", "activeChatId", "draftOverseer", "overseer", "projects", "activeProjectId"])) {
@@ -518,7 +530,9 @@ function render(s: AppState, prev: AppState): void {
   }
   // PROV-UI: an admin's own providers (with where their keys are) load on entering Settings.
   if (s.section === "settings" && prev.section !== "settings" && s.isAdmin && !s.customProviders) void loadCustomProviders();
-  const settingsRedrawn = s.section === "settings" && changed(s, prev, ["section", "providers", "roles", "admin", "theme", "isAdmin", "notifications", "windshift", "logoVersion", "voice", "voicePrefs", "cardStyle", "overseer", "explain"]);
+  const settingsRedrawn = s.section === "settings" && changed(s, prev, ["section", "providers", "roles", "admin", "theme", "isAdmin", "notifications", "windshift", "logoVersion", "voice", "voicePrefs", "micDevices", "cardStyle", "overseer", "explain"]);
+  // VOICE-02: the microphone list, when the browser already lets us read their names.
+  if (s.section === "settings" && prev.section !== "settings") void listMics(false).then((micDevices) => { if (micDevices.some((d) => !/^Microphone \d+$/.test(d.label))) store.set({ micDevices }); }, () => undefined);
   if (settingsRedrawn) remount(settings, renderSettings(s));
   // PROV-UI: the providers part draws on its own, so its list and form never redraw the rest of the page;
   // the list arriving late does not redraw an open form someone is typing in (closing it shows the list).
@@ -748,6 +762,7 @@ function setCards(style: import("./core/cardtypes").CardStyle): void {
 // The Run form checks the folder on the chosen computer (exists? which folders?) when the
 // computer or folder changes, when browsing, and once more before Start.
 let checkGen = 0;
+let folderTyping = 0;
 async function folderCheck(taskId: string, machine: string, path: string) {
   const gen = ++checkGen;
   const clean = path.trim().replace(/\/+$/, "") || "/";
@@ -784,7 +799,7 @@ async function startRecording(): Promise<void> {
   reader.stop(); // don't record our own voice
   store.set({ recording: "recording" });
   try {
-    starting = recorder.start();
+    starting = recorder.start(store.get().voicePrefs.mic);
     await starting;
   } catch (e) {
     store.set({ recording: "idle" });
@@ -798,12 +813,15 @@ async function stopRecording(): Promise<void> {
   try {
     await starting?.catch(() => undefined);
     const audio = await recorder.stop();
-    const text = audio.size ? await api.transcribe(audio, store.get().voicePrefs.lang) : "";
+    const text = audio.size ? (await api.transcribe(audio, store.get().voicePrefs.lang)).trim() : "";
+    // VOICE-02: silence (a wrong or muted microphone) used to do nothing at all.
+    if (!text) throw new Error("Nothing was heard. Check the microphone under Settings, Voice.");
     const box = document.getElementById("prompt") as HTMLTextAreaElement | null;
-    if (box && text) {
+    if (box) {
       box.value = box.value.trim() ? `${box.value.trimEnd()} ${text}` : text;
       box.dispatchEvent(new Event("input", { bubbles: true })); // grow the box
       box.focus();
+      if (store.get().voicePrefs.autoSend) box.form?.requestSubmit();
     }
   } catch (e) {
     showError(e);
@@ -945,7 +963,14 @@ function refetch(what: string): void {
     try {
       if (what === "tasks") store.set({ tasks: await api.listTasks() });
       else if (what === "projects") store.set({ projects: await api.listProjects(), tasks: await api.listTasks() });
-      else if (what === "chats") store.set({ chats: await api.listChats() });
+      else if (what === "chats") {
+        const chats = await api.listChats();
+        store.set({ chats });
+        // PC-SYNC: another device picked a different computer for the open chat.
+        const id = store.get().activeChatId;
+        const saved = id ? chats.find((c) => c.id === id)?.machineId : undefined;
+        if (saved !== undefined && (saved || undefined) !== store.get().pcMachineId) store.set({ pcMachineId: chatPc(id) });
+      }
       // MSG-ACT: a message was edited or answers were removed (another tab, or someone in a shared chat).
       else if (what === "messages" && s.activeChatId) {
         const chatId = s.activeChatId;
@@ -957,7 +982,12 @@ function refetch(what: string): void {
       else if (what === "machines") store.set({ machines: await api.listMachines() });
       else if (what === "lessons" && s.activeChatId) store.set({ lessons: await api.listLessons(s.activeChatId) });
       else if (what === "facts" && s.factsKey) await loadFacts(s.factsKey, true);
-      else if (what === "access") await loadAccess();
+      else if (what === "access") {
+        await loadAccess();
+        // The project panels count and list this computer's grants too.
+        overviewFailed.clear();
+        for (const id of Object.keys(store.get().overviews)) void loadOverview(id);
+      }
       if ((what === "access" || what === "machines" || what === "gpus") && store.get().section === "capabilities") loadCapabilities();
       if (what === "studio") store.set({ studioRuns: await api.studioMine() });
       if (what === "projects") {
@@ -1003,6 +1033,11 @@ function wire(shell: HTMLElement): void {
   settingsPage.addEventListener("input", (ev) => { if ((ev.target as Element).closest("form")) settingsDirty = true; });
   settingsPage.addEventListener("submit", () => { settingsDirty = false; });
   // Leaving Settings by the sidebar or a link: ask first when a form has unsaved edits.
+  // IMG-VIEW: a picture in an answer opens large too.
+  shell.addEventListener("click", (ev) => {
+    const img = (ev.target as HTMLElement).closest<HTMLImageElement>(".msg .body figure.media img");
+    if (img) openLightbox(img.src, img.alt || "picture");
+  });
   shell.addEventListener("click", (ev) => {
     const t = (ev.target as HTMLElement).closest<HTMLElement>("[data-action], a[href]");
     if (!t || store.get().section !== "settings" || t.closest("#settings") || t.dataset.action === "pane" || t.dataset.action === "search") return;
@@ -1034,6 +1069,17 @@ function wire(shell: HTMLElement): void {
     "code-copy": (el) => onCodeAction(el),
     "code-wrap": (el) => onCodeAction(el),
     "code-download": (el) => onCodeAction(el),
+    // ARTIFACTS: a code block or a step's file in the side pane.
+    "code-open": (el) => {
+      const block = el.closest<HTMLElement>(".codeblock");
+      const text = block?.querySelector("code")?.textContent ?? "";
+      const lang = block?.dataset.lang ?? "text";
+      openArtifact({ title: lang, lang, text }, el);
+    },
+    "artifact-step": (el) => {
+      const a = stepArtifact(el.dataset.id ?? "");
+      if (a) openArtifact(a, el);
+    },
     "media-copy": (el) => void onMediaAction(el),
     "media-download": (el) => void onMediaAction(el),
     "open-chat": (el) => openChat(el.dataset.id),
@@ -1199,12 +1245,16 @@ function wire(shell: HTMLElement): void {
       if (d) d.open = open;
     },
     // CMD-01: "Explain command" is written on the first open (then kept); a retry asks again.
+    // COMPACT-UI: the Explain link in a step's header: shows (or hides) the explanation under it and
+    // opens the card; the click is the opt-in, the first one writes it, later ones read it back.
     "explain-toggle": (el) => {
       const id = el.dataset.id ?? "";
-      const d = el.closest("details");
-      const open = !(d ? d.open : openExplains.has(id));
+      const open = !openExplains.has(id);
       if (open) openExplains.add(id); else openExplains.delete(id);
-      if (d) d.open = open;
+      el.setAttribute("aria-expanded", open ? "true" : "false");
+      const card = el.closest<HTMLDetailsElement>("details.step-card");
+      if (card && open) { card.open = true; openSteps.add(id); }
+      card?.querySelector<HTMLElement>("[data-explain-body]")?.toggleAttribute("hidden", !open);
       if (open) loadExplain(id);
     },
     "explain-retry": (el) => {
@@ -1256,6 +1306,15 @@ function wire(shell: HTMLElement): void {
       store.set({ tasksOverviewTaskId: id, tasksOverviewTrace: undefined, tasksOverviewTraceError: undefined });
       void loadTrace(id);
       requestAnimationFrame(() => document.getElementById("ov-back")?.focus());
+    },
+    // COMPACT-UI: a filter chip picks the list; a task that is not running here opens in the Tasks pane.
+    "tasks-overview-filter": (el) => {
+      store.set({ tasksOverviewFilter: el.dataset.filter as AppStateFilter, tasksOverviewTaskId: undefined, tasksOverviewTrace: undefined });
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-action="tasks-overview-filter"][data-filter="${el.dataset.filter}"]`)?.focus());
+    },
+    "tasks-overview-task": (el) => {
+      store.set({ tasksOverviewOpen: false, openTaskId: el.dataset.id, rightTab: "tasks", pane: "right", section: "chat" });
+      $(".shell").dispatchEvent(new CustomEvent("kk-expand", { detail: "right" }));
     },
     "tasks-overview-back": () => {
       const id = store.get().tasksOverviewTaskId;
@@ -1592,6 +1651,8 @@ function wire(shell: HTMLElement): void {
         showError(e);
       });
     },
+    "mic-list": () => listMics(true).then((micDevices) => store.set({ micDevices }), (e) => showError(new Error(`The microphone is not available: ${e instanceof Error ? e.message : String(e)}`))),
+    "img-open": (el) => openLightbox(el.dataset.src ?? "", el.dataset.name ?? ""),
     "voice-mic": () => {
       if (startedByPress) {
         startedByPress = false;
@@ -1779,10 +1840,11 @@ function wire(shell: HTMLElement): void {
       setCards(style);
       return;
     }
-    if (fid === "voice-input" || fid === "voice-read") {
-      setVoicePrefs({ [fid === "voice-input" ? "input" : "readAloud"]: (ev.target as HTMLInputElement).checked });
+    if (fid === "voice-input" || fid === "voice-read" || fid === "voice-autosend") {
+      setVoicePrefs({ [fid === "voice-input" ? "input" : fid === "voice-read" ? "readAloud" : "autoSend"]: (ev.target as HTMLInputElement).checked });
       return;
     }
+    if (fid === "voice-mic-device") { setVoicePrefs({ mic: (ev.target as HTMLSelectElement).value }); return; }
     if (fid === "voice-voice" || fid === "voice-lang") {
       const v = (ev.target as HTMLSelectElement).value;
       setVoicePrefs(fid === "voice-voice" ? { voice: v } : { lang: v as VoicePrefs["lang"] });
@@ -1867,7 +1929,12 @@ function wire(shell: HTMLElement): void {
     if ((ev.target as HTMLElement).id === "pc-machine") {
       const picked = (ev.target as HTMLSelectElement).value || undefined;
       store.set({ pcMachineId: picked });
-      savePcChoice(store.get().activeChatId, picked);
+      const chatId = store.get().activeChatId;
+      savePcChoice(chatId, picked);
+      if (chatId) {
+        store.set({ chats: store.get().chats.map((c) => (c.id === chatId ? { ...c, machineId: picked ?? "" } : c)) });
+        api.updateChat(chatId, { machineId: picked ?? "" }).catch(showError);
+      }
       return;
     }
     const radio = ev.target as HTMLInputElement;
@@ -2157,6 +2224,22 @@ function wire(shell: HTMLElement): void {
         (e) => { store.set({ projects: before }); showError(e); });
       return;
     }
+    // ACC-02: renew or grant again, with the rights and time as picked in the form.
+    const renewForm = (ev.target as HTMLElement).closest("form.grant-renew-form") as HTMLFormElement | null;
+    if (renewForm) {
+      ev.preventDefault();
+      const { rights, expiresHours } = grantFromForm(renewForm);
+      const machineId = renewForm.dataset.machine ?? "";
+      const target = renewForm.dataset.target ?? "";
+      if (!rights.length) { showError(new Error("Pick at least one right, or revoke the grant.")); return; }
+      void (async () => {
+        if (expiresHours === undefined && !(await confirmPermanent())) return;
+        renewForm.closest("details")?.removeAttribute("open");
+        markGrant(machineId, target, "add", { rights });
+        api.renewGrant(machineId, target, expiresHours ?? null, rights).catch((e) => { showError(e); void loadAccess(); });
+      })();
+      return;
+    }
     const grantForm = (ev.target as HTMLElement).closest("form.grant-add") as HTMLFormElement | null;
     if (grantForm) {
       ev.preventDefault();
@@ -2302,6 +2385,14 @@ function wire(shell: HTMLElement): void {
   }, true);
   shell.addEventListener("input", (ev) => {
     const el = ev.target as HTMLInputElement;
+    // The Run form checks a typed folder after a short pause too, not only when the field is left.
+    const runForm = el.name === "folder" ? el.closest<HTMLFormElement>("form.task-run") : null;
+    if (runForm) {
+      const id = runForm.dataset.id ?? "";
+      window.clearTimeout(folderTyping);
+      folderTyping = window.setTimeout(() => { const { machine, folder } = runFields(id); if (folder.trim()) void folderCheck(id, machine, folder); }, 400);
+      return;
+    }
     if (el.id === "task-filter") { store.set({ taskFilter: el.value }); return; }
     if (el.id === "facts-q") { store.set({ factsQuery: el.value }); return; }
     if (el.id === "dep-search") { filterDeps(el.closest(".dep-picker") as HTMLElement, el.value); return; }
@@ -2361,6 +2452,8 @@ function wire(shell: HTMLElement): void {
       store.set({ chats: [{ ...chat, effort, mcp, overseer, autoRun }, ...store.get().chats], activeChatId: chat.id, draftEffort: undefined, draftMcp: undefined, draftOverseer: undefined, draftAutoRun: undefined });
       chatId = chat.id;
       savePcChoice(chatId, store.get().pcMachineId);
+      const pc = store.get().pcMachineId;
+      if (pc) await api.updateChat(chat.id, { machineId: pc }).catch(showError);
     }
     let attached: Attached[] = [];
     try {
@@ -2385,12 +2478,103 @@ function wire(shell: HTMLElement): void {
   const syncMirror = attachLiveMarkdown(prompt);
   form.addEventListener("submit", (ev) => { ev.preventDefault(); submit(); });
   prompt.addEventListener("input", autosize);
+  // SLASH: the command menu over the message box.
+  const slashMenu = $("#slash-menu");
+  let slashList: SlashCommand[] = [];
+  let slashActive = 0;
+  const slashDraw = () => {
+    const open = typingSlash(prompt.value);
+    slashMenu.hidden = !open;
+    if (!open) return;
+    slashList = matchSlash(slashCommands(), prompt.value);
+    slashActive = Math.min(slashActive, Math.max(0, slashList.length - 1));
+    mount(slashMenu, renderSlash(slashList, slashActive));
+    slashMenu.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  };
+  const slashPick = (c: SlashCommand | undefined) => {
+    if (!c) return;
+    slashMenu.hidden = true;
+    if (c.fill !== undefined) {
+      prompt.value = c.fill;
+      prompt.dispatchEvent(new Event("input", { bubbles: true }));
+      prompt.focus();
+      return;
+    }
+    prompt.value = "";
+    prompt.dispatchEvent(new Event("input", { bubbles: true }));
+    c.run?.();
+  };
+  prompt.addEventListener("input", () => { slashActive = 0; slashDraw(); });
+  slashMenu.addEventListener("mousedown", (ev) => ev.preventDefault()); // keep the caret in the box
+  slashMenu.addEventListener("click", (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLElement>(".slash-item");
+    if (b) slashPick(slashList[Number(b.dataset.idx)]);
+  });
+  prompt.addEventListener("blur", () => { slashMenu.hidden = true; });
   prompt.addEventListener("keydown", (ev) => {
+    if (!slashMenu.hidden && slashList.length) {
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        slashActive = (slashActive + (ev.key === "ArrowDown" ? 1 : slashList.length - 1)) % slashList.length;
+        slashDraw();
+        return;
+      }
+      if ((ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) || ev.key === "Tab") {
+        ev.preventDefault();
+        slashPick(slashList[slashActive]);
+        return;
+      }
+    }
+    if (!slashMenu.hidden && ev.key === "Escape") { ev.preventDefault(); slashMenu.hidden = true; return; }
     if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); submit(); }
   });
   // CHAT-08: the paperclip, pasted files and files dropped on the composer.
   const input = $("#attach-input") as HTMLInputElement;
-  $("#composer").querySelector('[data-action="attach-pick"]')?.addEventListener("click", () => input.click());
+  // ATTACH-MENU: files, a photo (phone camera), a screenshot or the clipboard.
+  const camera = $("#attach-camera") as HTMLInputElement;
+  const attachBtn = $("#attach-btn");
+  const attachMenu = $("#attach-menu");
+  if (!navigator.mediaDevices?.getDisplayMedia) attachMenu.querySelector<HTMLElement>('[data-attach="screenshot"]')!.hidden = true;
+  if (!navigator.clipboard?.read) attachMenu.querySelector<HTMLElement>('[data-attach="clipboard"]')!.hidden = true;
+  const menuOpen = (open: boolean) => {
+    attachMenu.hidden = !open;
+    attachBtn.setAttribute("aria-expanded", String(open));
+    if (open) attachMenu.querySelector<HTMLElement>("button:not([hidden])")?.focus();
+  };
+  attachBtn.addEventListener("click", () => menuOpen(attachMenu.hidden));
+  document.addEventListener("click", (ev) => { if (!attachMenu.hidden && !(ev.target as HTMLElement).closest(".attach-wrap")) menuOpen(false); });
+  attachMenu.addEventListener("keydown", (ev) => {
+    const items = [...attachMenu.querySelectorAll<HTMLElement>("button:not([hidden])")];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (ev.key === "Escape") { menuOpen(false); attachBtn.focus(); }
+    else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); items[(i + (ev.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus(); }
+  });
+  attachMenu.addEventListener("click", (ev) => {
+    const kind = (ev.target as HTMLElement).closest<HTMLElement>("[data-attach]")?.dataset.attach;
+    if (!kind) return;
+    menuOpen(false);
+    if (kind === "files") input.click();
+    else if (kind === "camera") camera.click();
+    else if (kind === "screenshot") void screenshot().then((f) => { if (f) addPicked([f]); }, (e) => { if ((e as Error).name !== "NotAllowedError") showError(e); });
+    else if (kind === "clipboard") void fromClipboard().then(({ files, text }) => {
+      if (files.length) addPicked(files);
+      if (text) addText(text);
+      if (!files.length && !text) showError(new Error("The clipboard is empty, or holds nothing that can be attached."));
+    }, () => showError(new Error("The browser did not allow reading the clipboard. Paste with Ctrl+V instead.")));
+    prompt.focus();
+  });
+  camera.addEventListener("change", () => { addPicked([...(camera.files ?? [])]); camera.value = ""; });
+  // PASTE-LOG: long pasted text (logs, tracebacks) becomes an attached text file, as in Claude's apps,
+  // so the message stays short and the text reaches the model exactly as it was.
+  const addText = (text: string) => {
+    if (text.length < LONG_PASTE && text.split("\n").length < LONG_PASTE_LINES) {
+      prompt.setRangeText(text, prompt.selectionStart, prompt.selectionEnd, "end");
+      prompt.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    const n = pending.filter((p) => p.file.name.startsWith("pasted-text")).length + 1;
+    addPicked([new File([text], `pasted-text-${n}.txt`, { type: "text/plain" })]);
+  };
   input.addEventListener("change", () => { addPicked([...(input.files ?? [])]); input.value = ""; });
   $("#attach-row").addEventListener("click", (ev) => {
     const x = (ev.target as HTMLElement).closest<HTMLElement>('[data-action="attach-remove"]');
@@ -2402,7 +2586,13 @@ function wire(shell: HTMLElement): void {
   });
   prompt.addEventListener("paste", (ev) => {
     const files = [...(ev.clipboardData?.files ?? [])];
-    if (files.length === 0) return; // plain text pastes as usual
+    if (files.length === 0) {
+      const text = ev.clipboardData?.getData("text/plain") ?? "";
+      if (text.length < LONG_PASTE && text.split("\n").length < LONG_PASTE_LINES) return; // short text pastes as usual
+      ev.preventDefault();
+      addText(text);
+      return;
+    }
     ev.preventDefault();
     addPicked(files);
   });
@@ -2780,4 +2970,93 @@ function showError(e: unknown): void {
   toast.textContent = message;
   document.body.append(toast);
   setTimeout(() => toast.remove(), 6000);
+}
+
+/** PASTE-LOG: a paste this long (characters or lines) goes in as a text file. */
+const LONG_PASTE = 2500;
+const LONG_PASTE_LINES = 40;
+
+/** ATTACH-MENU: one frame of a window or screen the user picks, as a PNG. */
+async function screenshot(): Promise<File | undefined> {
+  const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+  try {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.srcObject = stream;
+    await video.play();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d")?.drawImage(video, 0, 0);
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    return blob ? new File([blob], `screenshot-${stamp}.png`, { type: "image/png" }) : undefined;
+  } finally {
+    stream.getTracks().forEach((t) => t.stop());
+  }
+}
+
+/** ATTACH-MENU: pictures and text on the clipboard (the browser asks for permission once). */
+async function fromClipboard(): Promise<{ files: File[]; text: string }> {
+  const files: File[] = [];
+  let text = "";
+  for (const item of await navigator.clipboard.read()) {
+    const pic = item.types.find((t) => /^image\/(png|jpeg|webp)$/.test(t));
+    if (pic) {
+      const blob = await item.getType(pic);
+      files.push(new File([blob], `clipboard-${files.length + 1}.${pic === "image/jpeg" ? "jpg" : pic.slice(6)}`, { type: pic }));
+    } else if (item.types.includes("text/plain")) {
+      text += await (await item.getType("text/plain")).text();
+    }
+  }
+  return { files, text };
+}
+
+/** SLASH: runs an existing button's action, as if it was clicked (same code, same checks). */
+function act(action: string, data: Record<string, string> = {}): void {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.hidden = true;
+  b.dataset.action = action;
+  Object.assign(b.dataset, data);
+  $(".shell").append(b);
+  b.click();
+  b.remove();
+}
+
+/** SLASH: the commands, built for this moment (the computers paired now, this chat's switches). */
+function slashCommands(): SlashCommand[] {
+  const s = store.get();
+  const chat = s.chats.find((c) => c.id === s.activeChatId);
+  const pick = (id: string) => {
+    const sel = document.getElementById("pc-machine") as HTMLSelectElement | null;
+    if (!sel) return;
+    sel.value = id;
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const on = (v: boolean | undefined) => (v ? "on, switch it off" : "off, switch it on");
+  const list: SlashCommand[] = [
+    { name: "new", hint: "Start a new chat", run: () => act("new-chat", s.activeProjectId ? { project: s.activeProjectId } : {}) },
+    ...s.machines.filter((m) => m.id !== "server").map((m) => ({ name: `computer ${m.name.toLowerCase()}`, hint: `Work on ${m.name}${m.online ? "" : " (offline)"}`, run: () => pick(m.id) })),
+    { name: "computer none", hint: "Just chat, no computer", run: () => pick("") },
+    ...(["auto", "low", "medium", "high"] as const).map((e) => ({ name: `effort ${e}`, hint: `How hard the models work: ${e}`, run: () => act("effort-set", { effort: e }) })),
+    { name: "auto", hint: `Automatic mode (steps run without asking) is ${on(chat ? chat.autoRun : s.draftAutoRun)}`, run: () => act("autorun-toggle") },
+    { name: "overseer", hint: `The Overseer in this chat is ${on(chat ? chat.overseer : s.draftOverseer)}`, run: () => act("overseer-toggle") },
+    ...(s.mcpServers.includes("Web") ? [{ name: "web", hint: `Web search is ${on(((chat ? chat.mcp : s.draftMcp) ?? []).includes("Web"))}`, run: () => act("mcp-toggle", { name: "Web" }) }] : []),
+    { name: "attach", hint: "Add files or pictures", run: () => (document.getElementById("attach-input") as HTMLInputElement | null)?.click() },
+    { name: "screenshot", hint: "Attach a screenshot of a window or screen", run: () => document.querySelector<HTMLElement>('#attach-menu [data-attach="screenshot"]')?.click() },
+    { name: "voice", hint: "Start recording (click the microphone to stop)", run: () => document.getElementById("voice-mic")?.click() },
+    { name: "compact", hint: "Summarise the chat so far to free context", run: () => act("context-compact") },
+    { name: "facts", hint: "Open the facts this chat remembers", run: () => act("open-facts") },
+    { name: "tasks", hint: "Open the Tasks pane", run: () => act("tab", { tab: "tasks" }) },
+    { name: "access", hint: "Open what Kompanion may do on your computers", run: () => act("tab", { tab: "access" }) },
+    { name: "stop", hint: "Stop the reply being written", run: () => act("stop-chat") },
+    { name: "plan", hint: "Ask for a step-by-step plan first", fill: "Make a step-by-step plan first, wait for my OK, then do it: " },
+    { name: "fix", hint: "Find and fix a bug", fill: "Find the cause of this and fix it, then check the fix works: " },
+    { name: "review", hint: "Review code or a change", fill: "Review this for bugs, security and simplifications; list the findings first: " },
+    { name: "explain", hint: "Explain something simply", fill: "Explain simply, with an example: " },
+    { name: "summarize", hint: "Summarise the chat so far in a few lines", fill: "Summarise this chat so far in a few lines: what was decided and what is still open." },
+  ];
+  return list;
 }

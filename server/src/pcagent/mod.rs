@@ -3,6 +3,7 @@
 //! approval card (Approve, Always allow for 24 h, Deny); approved calls run as
 //! runner jobs, which still check the computer's grants.
 //! (The model drafted this twice; Claude rewrote it from the same spec.)
+pub mod picture;
 pub mod spawn;
 pub mod steplog;
 pub mod tools;
@@ -226,14 +227,52 @@ async fn remembered(s: &AppState, chat_id: &str, role: &RoleAssignment) -> Optio
     if !newer.iter().any(|(a, _)| a == "user") {
         return None;
     }
-    for (author, text) in newer {
-        messages.push(json!({ "role": if author == "user" { "user" } else { "assistant" }, "content": text }));
-    }
+    messages.extend(chat_lines(s, chat_id, &role.model_id, newer).await);
     Some(messages)
+}
+
+/// CHAT-08: chat lines as the model reads them: attached documents as text and, for the newest
+/// user line that has pictures, the pictures themselves when the model can see them.
+async fn chat_lines(s: &AppState, chat_id: &str, model: &str, lines: Vec<(String, String)>) -> Vec<Value> {
+    let dir = crate::chat_files::dir_for(&s.config.database);
+    let mut pictures_left = true;
+    let mut out = Vec::new();
+    for (author, text) in lines.into_iter().rev() {
+        let user = author == "user";
+        let (text, files) = crate::chat_attach::split(&text);
+        let text = text.split("\n\n:::sources\n").next().unwrap_or("").to_string();
+        let (note, images) = if user && !files.is_empty() {
+            let r = crate::chat_attach_web::for_model(&dir, chat_id, &files, model, pictures_left).await;
+            if !r.1.is_empty() {
+                pictures_left = false;
+            }
+            r
+        } else {
+            (String::new(), Vec::new())
+        };
+        let m = llm::ChatMessage { role: if user { "user".into() } else { "assistant".into() }, content: format!("{text}{note}"), images };
+        out.push(m.wire(false));
+    }
+    out.reverse();
+    out
+}
+
+/// One message as the next answer keeps it: without Anthropic's thinking blocks, whose signature
+/// is bound to the request that made them (the next one rebuilds the system prompt, so Anthropic
+/// refuses them as "bound to a different conversation"), and without pictures (too big to carry;
+/// the note naming them stays).
+fn for_memory(m: Value) -> Value {
+    let mut m = crate::llm_anthropic::strip_blocks(std::slice::from_ref(&m)).remove(0);
+    if let Some(parts) = m["content"].as_array() {
+        let text: Vec<&str> = parts.iter().filter(|p| p["type"] == "text").filter_map(|p| p["text"].as_str()).collect();
+        m["content"] = json!(text.join("\n\n"));
+    }
+    m
 }
 
 async fn remember(s: &AppState, chat_id: &str, role: &RoleAssignment, mut messages: Vec<Value>, answer: &str, local: bool) {
     messages.remove(0); // the system prompt is rebuilt every time
+    let mut messages: Vec<Value> = messages.into_iter().map(for_memory).collect();
     messages.push(json!({ "role": "assistant", "content": answer }));
     trim_memory(&mut messages, memory_budget(local));
     let until: Option<String> = sqlx::query_scalar("SELECT MAX(at) FROM messages WHERE chat_id = ?").bind(chat_id).fetch_one(&s.db).await.ok().flatten();
@@ -263,10 +302,8 @@ pub async fn run(s: AppState, user_id: String, chat_id: String, machine_id: Stri
             messages[0]["content"] = json!(format!("{}{}", messages[0]["content"].as_str().unwrap_or(""), crate::context::prompt_block(x)));
         }
         let history = crate::context::after_summary(&s.db, &chat_id, summary.as_ref(), 20).await.unwrap_or_default();
-        for (_, author, text, _) in history {
-            let role = if author == "user" { "user" } else { "assistant" };
-            messages.push(json!({ "role": role, "content": text }));
-        }
+        let lines = history.into_iter().map(|(_, author, text, _)| (author, text)).collect();
+        messages.extend(chat_lines(&s, &chat_id, &role.model_id, lines).await);
         if let Some(d) = steplog::digest(&s.db, &user_id, &chat_id).await {
             messages.push(json!({ "role": "system", "content": d }));
         }
@@ -276,7 +313,7 @@ pub async fn run(s: AppState, user_id: String, chat_id: String, machine_id: Stri
     let auto = auto_run_for(&s, &chat_id).await;
     let max_steps = max_steps_for(&s, &user_id).await;
     let local = s.provider(&role.provider_id).is_some_and(|p| p.local);
-    let agent = Agent { s: s.clone(), user_id: user_id.clone(), chat_id: chat_id.clone(), machine_id, role, auto, max_steps, effort, folder: None, task_id: None, run_id: None, protect: None };
+    let agent = Agent { s: s.clone(), user_id: user_id.clone(), chat_id: chat_id.clone(), machine_id, role, auto, max_steps, effort, folder: None, task_id: None, run_id: None, protect: None, tests_allowed: Vec::new() };
     let text = match agent.run_in(&mut messages).await {
         Ok(t) => t,
         Err(e) => e,
@@ -308,6 +345,8 @@ pub struct Agent {
     pub run_id: Option<String>,
     /// W2 tasks that may not change tests: Some(extra protected files); None = no protection.
     pub protect: Option<Vec<String>>,
+    /// DOGFOOD: test files the task's description asks to change; those stay open (protect::named_in).
+    pub tests_allowed: Vec<String>,
 }
 
 /// Why an edit_file job would break the file, if it would: reads the file through the
@@ -396,6 +435,8 @@ impl Agent {
         let budget = result_budget(p.local);
         // Answers in a row that hit the output limit before their tool call was complete.
         let mut cut_offs = 0;
+        // DOGFOOD: an answer that only announced its next step ("Now I'll find the folder.") gets one nudge.
+        let mut nudged = false;
         // Paths a read found missing during this answer (see the write_file guardrail).
         let mut missing = std::collections::HashSet::<String>::new();
         if self.task_id.as_deref().is_some_and(crate::taskrun::is_stopped) {
@@ -446,6 +487,13 @@ impl Agent {
             cut_offs = 0;
             if calls.is_empty() {
                 let text = msg["content"].as_str().unwrap_or("").trim();
+                if !nudged && announces_next_step(text) {
+                    nudged = true;
+                    say(s, &self.user_id, &self.chat_id, text).await;
+                    messages.push(json!({ "role": "assistant", "content": text }));
+                    messages.push(json!({ "role": "user", "content": NEXT_STEP_NOTE }));
+                    continue;
+                }
                 return Ok(final_text(text, n));
             }
             // A short "what I'll do" sentence before the tools, when the model wrote one.
@@ -453,6 +501,8 @@ impl Agent {
                 say(s, &self.user_id, &self.chat_id, text).await;
             }
             messages.push(msg.clone());
+            // IMAGE-01: pictures read in this round; tool results are text, so they follow as one user message.
+            let mut pictures: Vec<(String, String)> = Vec::new();
             for call in &calls {
                 // Stop pressed while the model was answering (or during an earlier call of this
                 // answer): don't start another step.
@@ -510,10 +560,26 @@ impl Agent {
                     Some(_) if edit_err.is_some() => format!("Refused, nothing changed: {}", edit_err.as_deref().unwrap_or("")),
                     Some(job)
                         if matches!(job["tool"].as_str(), Some("edit_file" | "write_file"))
-                            && self.protect.as_ref().is_some_and(|x| crate::taskrun::protect::is_protected(job["path"].as_str().unwrap_or(""), x)) =>
+                            && self.protect.as_ref().is_some_and(|x| crate::taskrun::protect::guarded(job["path"].as_str().unwrap_or(""), x, &self.tests_allowed)) =>
                     {
                         let path = job["path"].as_str().unwrap_or("");
-                                                refuse(s, &self.user_id, &self.chat_id, &self.machine_id, &job, self.run_id.as_deref(), &format!("{path} is a test file and this task may not change tests. Change the code so the tests pass instead.")).await
+                        refuse(s, &self.user_id, &self.chat_id, &self.machine_id, &job, self.run_id.as_deref(), &tests_refused(path)).await
+                    }
+                    // RUN-01: the shell is no way round it (cat >> test_x.py, sed -i, cp, rm…).
+                    Some(job) if self.shell_writes_tests(&job).is_some() => {
+                        let path = self.shell_writes_tests(&job).unwrap_or_default();
+                        refuse(s, &self.user_id, &self.chat_id, &self.machine_id, &job, self.run_id.as_deref(), &tests_refused(&path)).await
+                    }
+                    // IMAGE-02: a picture needs a full path; the clear answer comes before anything is asked of the user.
+                    Some(job) if matches!(job["tool"].as_str(), Some("read_image" | "send_image")) && !tools::picture_path_ok(job["path"].as_str().unwrap_or("")) => {
+                        "Not run: give the picture's full path (starting with / or a drive letter, no `..`). Use list_dir to find it.".to_string()
+                    }
+                    // IMAGE-01: only a model that can see pictures, and a runner that knows the tool.
+                    Some(job) if job["tool"] == "read_image" && !crate::chat_attach::sees_pictures(&model_id) => {
+                        "Not run: this model can't look at pictures. Tell the user to pick a model that can (for example Claude or a vision model), or find another way to check the file.".to_string()
+                    }
+                    Some(job) if matches!(job["tool"].as_str(), Some("read_image" | "send_image")) && !tools::runner_reads_images(s.host.runner_version(&self.machine_id).as_deref()) => {
+                        "Refused, nothing changed: the runner on this computer is older than 0.6.5 or has not reported its version, so it may not know the picture tools. Ask the user to update the runner (it reports its version once it runs).".to_string()
                     }
                     // WRITE-CHUNKS: an older runner ignores append/offset and would replace the file.
                     Some(job) if tools::writes_in_parts(&job) && !tools::runner_writes_in_parts(s.host.runner_version(&self.machine_id).as_deref()) => {
@@ -532,11 +598,26 @@ impl Agent {
                         r
                     }
                 };
+                let (result, picture) = if matches!(name, "read_image" | "send_image") { split_picture(&result) } else { (result, None) };
+                let path = args["path"].as_str().unwrap_or("").to_string();
+                let result = match (name, picture) {
+                    // IMAGE-02: into the chat for the user, not to the model.
+                    ("send_image", Some(url)) => picture::send(s, &self.user_id, &self.chat_id, &path, args["caption"].as_str().unwrap_or(""), &url).await,
+                    (_, Some(url)) => {
+                        pictures.push((path, url));
+                        result
+                    }
+                    (_, None) => result,
+                };
                 let was_stopped = result.starts_with(STEP_STOPPED);
                 messages.push(json!({ "role": "tool", "tool_call_id": call["id"], "content": result }));
                 if was_stopped {
                     return Err("stopped by you".into());
                 }
+            }
+            for (path, url) in pictures {
+                let m = llm::ChatMessage { role: "user".into(), content: format!("The picture from read_image {path}:"), images: vec![url] };
+                messages.push(m.wire(false));
             }
         }
         Err(format!("{STEP_LIMIT} {} steps. Tell me how to go on.", self.max_steps))
@@ -588,7 +669,7 @@ pub async fn covered(s: &AppState, machine_id: &str, job: &Value) -> bool {
 async fn set_action(s: &AppState, id: &str, state: &str, result: &str) {
     let _ = sqlx::query("UPDATE pc_actions SET state = ?, result = ?, ended_at = CASE WHEN ? IN ('done', 'failed', 'refused', 'denied', 'stopped') THEN ? ELSE ended_at END WHERE id = ?")
         .bind(state)
-        .bind(cut(result, 4000))
+        .bind(util::cut_marked(result, 4000))
         .bind(state)
         .bind(util::now())
         .bind(id)
@@ -722,11 +803,13 @@ async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job:
     let _ = sqlx::query("UPDATE pc_actions SET grant_note = ? WHERE id = ?").bind(grant_note).bind(&id).execute(&s.db).await;
     set_action(s, &id, "running", "").await;
     changed(s, user_id);
-    let (mut state, result) = match access::queue_job(&s.db, machine_id, user_id, job, None).await {
+    let mut job_row: Option<String> = None;
+    let (mut state, mut result) = match access::queue_job(&s.db, machine_id, user_id, &tools::runner_job(job), None).await {
         Ok(job_id) => {
             RUNNING_JOBS.lock().unwrap().insert(id.clone(), (machine_id.to_string(), job_id.clone()));
             let r = wait_job(s, &job_id).await;
             RUNNING_JOBS.lock().unwrap().remove(&id);
+            job_row = Some(job_id);
             r
         }
         Err(e) => ("failed".to_string(), e.to_string()),
@@ -752,13 +835,62 @@ async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job:
         }
         log_access(s, machine_id, user_id, "revoked", target, "one step done").await;
     }
+    // IMAGE-01: the picture goes to the model as an image; the card and the stored result keep only a note.
+    let mut picture = None;
+    if state == "done" && result.starts_with("data:image/") {
+        let url = std::mem::take(&mut result);
+        result = format!("picture, {} KB", url.len() * 3 / 4 / 1024);
+        if let Some(job_id) = &job_row {
+            let _ = sqlx::query("UPDATE machine_jobs SET result = ? WHERE id = ?").bind(&result).bind(job_id).execute(&s.db).await;
+        }
+        picture = Some(url);
+    }
     set_action(s, &id, &state, &result).await;
     changed(s, user_id);
-    model_result(&state, &result, budget)
+    match picture {
+        Some(url) => with_picture("The step ran. State: done.\nOutput:\nThe picture follows in the next message.", &url),
+        None => model_result(&state, &result, budget),
+    }
+}
+
+/// IMAGE-01: separates the text for the model from the picture (a data URL) in a step's answer.
+const PICTURE_MARK: &str = "\n\u{1}picture\u{1}";
+
+fn with_picture(text: &str, url: &str) -> String {
+    format!("{text}{PICTURE_MARK}{url}")
+}
+
+/// (text for the model, picture). Only a `data:image/` url counts as a picture.
+fn split_picture(answer: &str) -> (String, Option<String>) {
+    match answer.split_once(PICTURE_MARK) {
+        Some((text, url)) if url.starts_with("data:image/") => (text.to_string(), Some(url.to_string())),
+        _ => (answer.to_string(), None),
+    }
 }
 
 /// Refuse a job because it violates a rule (e.g., editing a test file).
 /// Inserts a pc_actions row with state 'refused' and returns the reason.
+impl Agent {
+    /// RUN-01: the protected test file a shell job would write, if any.
+    fn shell_writes_tests(&self, job: &Value) -> Option<String> {
+        let protect = self.protect.as_ref()?;
+        if job["tool"] != "shell" {
+            return None;
+        }
+        crate::taskrun::protect::shell_writes(job["command"].as_str().unwrap_or(""))
+            .into_iter()
+            .find(|p| crate::taskrun::protect::guarded(p, protect, &self.tests_allowed))
+    }
+}
+
+/// Why a step on a protected test file was refused, and what to do instead of working around it.
+fn tests_refused(path: &str) -> String {
+    format!(
+        "{path} is a test file and this run may not change tests (\"Tests may change\" was off, and the task doesn't ask to change this file). \
+         Don't work around it with another tool or the shell: fix the code so the tests pass, and if a test is missing, say in your answer which test to add."
+    )
+}
+
 async fn refuse(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job: &Value, run_id: Option<&str>, reason: &str) -> String {
     let id = util::new_id();
     let _ = sqlx::query(
@@ -784,6 +916,25 @@ async fn refuse(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, jo
 
 /// The answer shown when the model stops calling tools. An empty answer is never turned into
 /// a bare "Done.": that claimed success without saying what happened.
+/// What a model gets after an answer that only said what it would do next (once per answer).
+const NEXT_STEP_NOTE: &str = "You said what you would do next but did not do it. Do it now with a tool; if you can't, say what you need from the user and stop.";
+
+/// DOGFOOD: an answer whose last sentence announces a step instead of reporting ("Now I'll find the
+/// project folder.", "Let me check the tests:"), so the work isn't left half done.
+fn announces_next_step(text: &str) -> bool {
+    let t = text.trim();
+    if t.is_empty() || t.len() > 600 || t.ends_with('?') {
+        return false;
+    }
+    if t.ends_with(':') {
+        return true;
+    }
+    let last = t.rsplit(['.', '!', '\n']).find(|s| !s.trim().is_empty()).unwrap_or(t).trim().to_lowercase();
+    ["now i'll", "now i will", "let me", "i'll now", "i will now", "next, i'll", "next i'll", "first, i'll", "first i'll", "now let me"]
+        .iter()
+        .any(|p| last.starts_with(p))
+}
+
 fn final_text(text: &str, steps_before: usize) -> String {
     if !text.is_empty() {
         return text.to_string();
@@ -820,8 +971,14 @@ fn model_result(state: &str, result: &str, budget: usize) -> String {
         tail_start += 1;
     }
     let left_out = tail_start - head.len();
+    // DOGFOOD: say which lines are missing, so the model reads just those (a re-read of the whole
+    // file comes back cut the same way; a byte offset is hard for a model to aim with).
+    let (from, to) = (head.matches('\n').count() + 1, result[..tail_start].matches('\n').count() + 1);
     format!(
-        "{outcome} State: {state}.\nOutput (start and end):\n{head}\n[... {left_out} bytes left out here. To see them, read_file with offset and length, or run a narrower command.]\n{}",
+        "{outcome} State: {state}.\nOutput (start and end):\n{head}\n[... lines {from} to {to} ({left_out} bytes) left out here; reading it all again gives the same cut. \
+         To see them: grep -n for what you need, then read just those lines (sed -n '{from},{}p' FILE, a part at a time), or read_file with offset {} and length.]\n{}",
+        (from + 80).min(to),
+        head.len(),
         &result[tail_start..]
     )
 }
@@ -973,6 +1130,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_picture_travels_with_a_step_answer_and_only_as_a_data_url() {
+        let a = with_picture("done", "data:image/png;base64,AAAA");
+        assert_eq!(split_picture(&a), ("done".to_string(), Some("data:image/png;base64,AAAA".to_string())));
+        assert_eq!(split_picture("plain text"), ("plain text".to_string(), None));
+        let forged = format!("x{PICTURE_MARK}http://evil/x.png");
+        assert_eq!(split_picture(&forged), (forged.clone(), None));
+    }
+
+    #[test]
     fn steps_per_request_are_clamped_and_zero_means_no_limit() {
         assert_eq!(clamp_steps(0), usize::MAX);
         assert_eq!(clamp_steps(1), 1);
@@ -1018,12 +1184,28 @@ mod tests {
     }
 
     #[test]
+    fn an_announced_step_is_not_an_answer() {
+        assert!(announces_next_step("Now I'll find the project folder."));
+        assert!(announces_next_step("Found the note. Let me check the README:"));
+        assert!(announces_next_step("I'll now add the Release section."));
+        assert!(!announces_next_step("Added a Release section to README.md that says --strict-cfg."));
+        assert!(!announces_next_step("Which folder should I use?"));
+        assert!(!announces_next_step("Done. I'll leave the tests as they are because they already pass."), "a report that mentions a choice is fine");
+        assert!(!announces_next_step(""));
+    }
+
+    #[test]
     fn long_output_keeps_its_start_and_its_end() {
         let out = format!("TOP OF FILE\n{}\nexit: 0", "é".repeat(10_000));
         let r = model_result("done", &out, 6000);
         assert!(r.contains("TOP OF FILE"), "the start is not lost");
         assert!(r.ends_with("exit: 0"), "nor the end");
-        assert!(r.contains("bytes left out here"));
+        assert!(r.contains("bytes) left out here"));
+        // The note names the missing lines and how to read them.
+        let lines: String = (1..=900).map(|i| format!("line {i}\n")).collect();
+        let r = model_result("done", &lines, 6000);
+        assert!(r.contains("[... lines 235 to 456 (1992 bytes) left out here"), "{r}");
+        assert!(r.contains("sed -n '235,315p' FILE"));
         assert!(r.len() < 6300);
         assert!(!model_result("done", &out, result_budget(false)).contains("left out"), "a cloud model gets all of it");
     }
@@ -1056,6 +1238,17 @@ mod tests {
         let mut small = vec![json!({ "role": "user", "content": "Hi" })];
         trim_memory(&mut small, 10_000);
         assert_eq!(small.len(), 1);
+    }
+
+    #[test]
+    fn memory_drops_thinking_and_pictures() {
+        let step = json!({ "role": "assistant", "content": "Looking.", "tool_calls": [{ "id": "t" }],
+            crate::llm_anthropic::ANTHROPIC_BLOCKS: [{ "type": "thinking", "thinking": "", "signature": "sig" }] });
+        let kept = for_memory(step);
+        assert!(kept.get(crate::llm_anthropic::ANTHROPIC_BLOCKS).is_none(), "no signed thinking replayed in a later request");
+        assert_eq!(kept["tool_calls"][0]["id"], "t");
+        let pic = json!({ "role": "user", "content": [{ "type": "image_url", "image_url": { "url": concat!("data:image/png;", "base64,AA") } }, { "type": "text", "text": "What is this?" }] });
+        assert_eq!(for_memory(pic)["content"], "What is this?");
     }
 
     #[test]
