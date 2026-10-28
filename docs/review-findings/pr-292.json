@@ -1,4 +1,13 @@
 {
+  "05edee7c8d2a": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/studio/pre.rs",
+    "reason": "The start result is ignored on purpose and nothing stays stopped: app_action(start) only queues a job (one INSERT into machine_jobs) and returns false when the machine has no gpu grant, which the stop call just before it (checked, with a bail) has already ruled out. If the app still does not come up, comfy::run fails after its wait for the app's ComfyUI to answer, and the lines after the block stop the app and start the main ComfyUI again before `result?` returns the error. So ComfyUI is never left stopped; the only cost of a failed start is the less specific message from comfy::run.",
+    "title": "Missing Error Handling for App Start",
+    "verdict": "false_positive"
+  },
   "0db770a411cf": {
     "by": "kompanion",
     "checked": true,
@@ -6,6 +15,15 @@
     "path": "server/src/studio/pre.rs",
     "reason": "`result` is always used: it is read by `result?` after the card is handed back, so the error of a failed comfy::run is returned at once; there is no path where it is declared and not used. The pictures under out_dir/pre are the stage's outputs (the four views), written into the user's own Studio output folder for the workflow (users/<id>/<workflow>), where every result is kept for the user, not temporary files; the user removes outputs from the library. An empty answer is caught by the files.len() check that follows.",
     "title": "Resource Leak",
+    "verdict": "false_positive"
+  },
+  "8d8a7c18f6d3": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/studio/pre.rs",
+    "reason": "The premise is wrong: queue_job (access/runner.rs) is a single INSERT INTO machine_jobs and returns the new job id. It does not wait for the runner or for the job to finish, so a stop or start call cannot block and there is no deadlock. The jobs run when the runner next polls, in the order they were queued.",
+    "title": "Potential Deadlock on Stop",
     "verdict": "false_positive"
   },
   "980ce227b3e0": {
@@ -33,6 +51,15 @@
     "path": "server/src/studio/pre.rs",
     "reason": "app_action does not wait for anything: it queues a job for the runner (queue_job, one database insert) and returns, so the stop/start calls cannot hang. The only long step is the stage itself, bounded by `timeout_s` of the [pre] block in workflow.toml, and after it (success, error or timeout) the code queues the stop of the app and the start of ComfyUI. The restore jobs run in order, when the runner next polls, so ComfyUI is back within the stage's timeout plus a poll, which is the same wait any studio job has.",
     "title": "Race Condition",
+    "verdict": "false_positive"
+  },
+  "d5e0bccaedf5": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/studio/pre.rs",
+    "reason": "The order in the code is the opposite of what the finding says: the stage's work is in an async block whose result is kept in `result` without `?`; the stop of the mv app and the start of the main ComfyUI come after it and `let files = result?;` comes after those two calls, so the card is handed back whether the stage succeeded, failed or timed out. A panic cannot occur there (no unwrap or index in the block, errors are `?` inside it).",
+    "title": "Resource Leak on Failure",
     "verdict": "false_positive"
   }
 }
