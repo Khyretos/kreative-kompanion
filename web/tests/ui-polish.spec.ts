@@ -28,6 +28,10 @@ test.describe("UI polish", () => {
     await page.fill("#prompt", text);
     await page.press("#prompt", "Enter");
     await expect(page.locator(".conv-title h1")).toHaveText(text);
+    // One line: the header is as tall as with a short title; the whole title is on hover.
+    await expect(page.locator(".conv-title h1")).toHaveAttribute("title", text);
+    const lines = await page.locator(".conv-title h1").evaluate((e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
+    expect(lines).toBe(1);
   });
 
   test("a Settings change shows a closeable toast in the corner", async ({ page }) => {

@@ -485,7 +485,7 @@ li.task.dragging { opacity: 0.5; }
   display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--line); min-height: 3.75rem;
 }
 .conv-title { flex: 1; min-width: 0; display: grid; }
-.conv-title h1 { font-size: 1.05rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+.conv-title h1 { font-size: 1.05rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .messages { flex: 1; overflow: hidden auto; padding: 1.5rem 1.25rem; display: flex; flex-direction: column; gap: 1.5rem; }
 .msg { width: min(46rem, 100%); margin-inline: auto; display: grid; gap: 0.35rem; }
 /* A long word, link or wide picture wraps or scales inside the message; it never widens the list (no sideways bar). */
@@ -594,6 +594,13 @@ a.attach-chip:hover { border-color: var(--accent); }
 .lm-fence { background: var(--surface-2); color: var(--fg); }
 .lm-quote { color: var(--muted); box-shadow: -3px 0 0 var(--accent); }
 .lm-li { color: var(--link); }
+/* A bullet: the typed character stays (so the caret does not move) but is hidden, and a dot is drawn over it. */
+.lm-dot { position: relative; color: transparent; }
+.lm-dot::after { content: "•"; position: absolute; inset: 0 auto auto 0; white-space: nowrap; color: var(--link); }
+.lm-dot.dash::after { transform: scale(0.8); transform-origin: left center; } /* a hyphen is narrower than a dot: a bit smaller so the text is not crowded */
+/* Code colours never change a glyph's width: no italics or weights in the mirror. */
+.lm-code-body .hljs-comment, .lm-code-body .hljs-quote { font-style: normal; }
+.lm-code-body [class^="hljs-"] { font-weight: normal; }
 .lm-row { background: var(--accent-soft); }
 .send { width: 2.5rem; padding: 0; flex: none; }
 /* .btn sets display, which beats the hidden attribute; keep hidden buttons hidden. */

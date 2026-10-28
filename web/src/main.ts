@@ -2510,7 +2510,7 @@ function wire(shell: HTMLElement): void {
     let effort: Effort | undefined;
     if (!chatId) {
       const label = text || files[0].file.name;
-      // The server keeps 120 characters; the header wraps and clips what does not fit.
+      // The server keeps 120 characters; the header shows one line with an ellipsis and the full title on hover.
       const one = label.replace(/\s+/g, " ").trim();
       const title = one.length > 120 ? one.slice(0, 118) + "…" : one;
       const chat = await api.createChat(title, store.get().activeProjectId);

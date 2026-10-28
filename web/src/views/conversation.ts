@@ -194,7 +194,7 @@ export function renderHeader(s: AppState): SafeHtml {
     <button class="icon-btn only-phone" data-action="pane" data-pane="left" aria-label="Projects and chats">${icon("menu")}</button>
     <div class="conv-title">
       <span class="eyebrow">${project ? project.name : "Chat"}</span>
-      <h1>${chat?.title ?? "New chat"}</h1>
+      <h1 title="${chat?.title ?? ""}">${chat?.title ?? "New chat"}</h1>
     </div>
     <span class="chip model" title="Orchestrator model">${orchestrator?.modelId ?? ""}</span>
     ${tasksOverviewChip(s)}
