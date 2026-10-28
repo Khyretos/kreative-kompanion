@@ -1,4 +1,13 @@
 {
+  "0db770a411cf": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/studio/pre.rs",
+    "reason": "`result` is always used: it is read by `result?` after the card is handed back, so the error of a failed comfy::run is returned at once; there is no path where it is declared and not used. The pictures under out_dir/pre are the stage's outputs (the four views), written into the user's own Studio output folder for the workflow (users/<id>/<workflow>), where every result is kept for the user, not temporary files; the user removes outputs from the library. An empty answer is caught by the files.len() check that follows.",
+    "title": "Resource Leak",
+    "verdict": "false_positive"
+  },
   "980ce227b3e0": {
     "by": "kompanion",
     "checked": true,
@@ -15,6 +24,15 @@
     "path": "server/src/studio/pre.rs",
     "reason": "The finding reads the code the wrong way round. When the first app_action (stop comfyui) fails, `if !...app_action(...).await { bail!(...) }` returns the error at once, before the start of the mv app, so nothing is started and nothing was stopped: ComfyUI keeps running. Only when the stop succeeded does the code start the stage's app, and from there every path ends by stopping it and starting ComfyUI again.",
     "title": "Possible Resource Leak",
+    "verdict": "false_positive"
+  },
+  "b927a4055a15": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/studio/pre.rs",
+    "reason": "app_action does not wait for anything: it queues a job for the runner (queue_job, one database insert) and returns, so the stop/start calls cannot hang. The only long step is the stage itself, bounded by `timeout_s` of the [pre] block in workflow.toml, and after it (success, error or timeout) the code queues the stop of the app and the start of ComfyUI. The restore jobs run in order, when the runner next polls, so ComfyUI is back within the stage's timeout plus a poll, which is the same wait any studio job has.",
+    "title": "Race Condition",
     "verdict": "false_positive"
   }
 }
