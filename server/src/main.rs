@@ -51,6 +51,7 @@ mod repomem;
 mod chat_tools;
 mod chat_history;
 mod chat_files;
+mod attach_digest;
 mod attach_docs;
 mod attach_read;
 mod chat_attach;
@@ -412,6 +413,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/actions/{id}/stop", post(pcagent::stop))
         .route("/actions/{id}/explain", post(explain::explain))
         .route("/chats/{id}/stop", post(pcagent::stop_chat))
+        .route("/agents", get(pcagent::agents::list))
         .route("/projects/{id}", patch(tasks::set_project_kind))
         .route("/projects/{id}/settings", patch(projects::settings))
         .route("/projects/{id}/overview", get(overview::get))

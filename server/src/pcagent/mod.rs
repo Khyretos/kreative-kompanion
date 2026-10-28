@@ -3,6 +3,7 @@
 //! approval card (Approve, Always allow for 24 h, Deny); approved calls run as
 //! runner jobs, which still check the computer's grants.
 //! (The model drafted this twice; Claude rewrote it from the same spec.)
+pub mod agents;
 pub mod picture;
 pub mod spawn;
 pub mod steplog;
@@ -114,8 +115,144 @@ pub async fn stop_action(s: &AppState, user_id: &str, action_id: &str) -> ApiRes
 /// Chats whose user pressed Stop: the loop checks this between steps (stopping a running step is separate).
 static STOPPED_CHATS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
 
-fn chat_stopped(chat_id: &str) -> bool {
+pub(crate) fn chat_stopped(chat_id: &str) -> bool {
     STOPPED_CHATS.lock().unwrap().contains(chat_id)
+}
+
+/// A new answer starts clean: a Stop from an earlier one doesn't count.
+pub(crate) fn clear_stop(chat_id: &str) {
+    STOPPED_CHATS.lock().unwrap().remove(chat_id);
+}
+
+/// STOP-01: chats with an answer running now, and whether one more message waits for it. Before this a message
+/// sent during a run started a second agent on the same chat (and cleared the Stop flag of the first), so typing
+/// "stop" added agents instead of ending one.
+static ACTIVE_CHATS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, Active>>> = std::sync::LazyLock::new(Default::default);
+
+/// One chat answer running now (AGENTS-01 lists these in the Agents tab).
+#[derive(Clone)]
+pub struct Active {
+    /// One more message waits for this answer to end.
+    pub waiting: bool,
+    /// When it started.
+    pub since: String,
+    /// Whose chat it is (the owner): only they see it in the Agents tab.
+    pub user_id: String,
+}
+
+/// The answers running now for `user_id`, oldest first: (chat id, what is known of it).
+pub fn active_for(user_id: &str) -> Vec<(String, Active)> {
+    let mut v: Vec<(String, Active)> = ACTIVE_CHATS.lock().unwrap().iter().filter(|(_, a)| a.user_id == user_id).map(|(k, a)| (k.clone(), a.clone())).collect();
+    v.sort_by(|a, b| a.1.since.cmp(&b.1.since));
+    v
+}
+
+/// Held while a chat's answer runs; dropping it frees the chat for the next one.
+pub struct ChatRun(String);
+
+impl Drop for ChatRun {
+    fn drop(&mut self) {
+        ACTIVE_CHATS.lock().unwrap().remove(&self.0);
+    }
+}
+
+fn begin(chat_id: &str, user_id: &str) -> Option<ChatRun> {
+    let mut m = ACTIVE_CHATS.lock().unwrap();
+    if m.contains_key(chat_id) {
+        return None;
+    }
+    m.insert(chat_id.to_string(), Active { waiting: false, since: util::now(), user_id: user_id.to_string() });
+    Some(ChatRun(chat_id.to_string()))
+}
+
+/// The Agents tab reloads its list.
+pub fn agents_changed(s: &AppState, user_id: &str) {
+    s.bus.send(user_id, Event::Changed { what: "agents", machine_id: None });
+}
+
+/// Is an answer of this chat running right now?
+pub fn chat_busy(chat_id: &str) -> bool {
+    ACTIVE_CHATS.lock().unwrap().contains_key(chat_id)
+}
+
+/// Runs `answer` once no other answer of the chat is running. A message sent meanwhile waits its turn (it answers
+/// the newest message then); only one waits, the others are already in the history it will read. Stop drops it.
+/// `changed` is called when the list of running answers changes (one starts, one ends, one more waits).
+pub async fn serialized<F: std::future::Future<Output = ()>>(chat_id: String, user_id: String, changed: impl Fn(), answer: F) {
+    let mut turn = begin(&chat_id, &user_id);
+    if turn.is_none() {
+        {
+            let mut m = ACTIVE_CHATS.lock().unwrap();
+            match m.get_mut(&chat_id) {
+                Some(a) if !a.waiting => a.waiting = true,
+                Some(_) => return,
+                None => {}
+            }
+        }
+        changed();
+        loop {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            if chat_stopped(&chat_id) {
+                changed();
+                return;
+            }
+            turn = begin(&chat_id, &user_id);
+            if turn.is_some() {
+                break;
+            }
+        }
+    }
+    changed();
+    answer.await;
+    drop(turn);
+    changed();
+}
+
+/// Is this message just a request to stop? ("stop", "please stop", "cancel", ...)
+pub fn is_stop_word(text: &str) -> bool {
+    let t = text.trim().trim_end_matches(|c: char| c.is_ascii_punctuation()).trim().to_lowercase();
+    matches!(
+        t.as_str(),
+        "stop" | "stop it" | "stop now" | "stop that" | "stop please" | "please stop" | "cancel" | "abort" | "halt" | "quit"
+            | "stoppen" | "stop maar" | "stop alsjeblieft" | "para" | "detente" | "alto"
+    )
+}
+
+/// Waits until the user presses Stop for this answer (a chat's own agent, or its task).
+async fn stop_wait(chat_id: &str, task_id: Option<&str>) {
+    loop {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let stopped = match task_id {
+            Some(t) => crate::taskrun::is_stopped(t),
+            None => chat_stopped(chat_id),
+        };
+        if stopped {
+            return;
+        }
+    }
+}
+
+/// Ends the chat's answer: no further step starts, a running step is cancelled, cards waiting for approval are declined.
+pub async fn stop_chat_now(s: &AppState, user_id: &str, chat_id: &str) -> ApiResult<()> {
+    STOPPED_CHATS.lock().unwrap().insert(chat_id.to_string());
+    let running: Vec<(String,)> = sqlx::query_as("SELECT id FROM pc_actions WHERE chat_id = ? AND state = 'running'")
+        .bind(chat_id)
+        .fetch_all(&s.db)
+        .await?;
+    for (action,) in running {
+        let _ = stop_action(s, user_id, &action).await;
+    }
+    let waiting: Vec<(String,)> = sqlx::query_as("SELECT id FROM pc_actions WHERE chat_id = ? AND state = 'pending'")
+        .bind(chat_id)
+        .fetch_all(&s.db)
+        .await?;
+    if !waiting.is_empty() {
+        for (action,) in waiting {
+            set_action(s, &action, "denied", "Stopped by you.").await;
+        }
+        changed(s, user_id);
+    }
+    Ok(())
 }
 
 /// POST /chats/{id}/stop: ends the chat's agent at its next step and stops a step that is running now.
@@ -123,14 +260,7 @@ pub async fn stop_chat(State(s): State<AppState>, Extension(u): Extension<User>,
     if crate::sharing::chat_editor(&s.db, &u.id, &id).await?.is_none() {
         return Err(ApiError::NotFound);
     }
-    STOPPED_CHATS.lock().unwrap().insert(id.clone());
-    let running: Vec<(String,)> = sqlx::query_as("SELECT id FROM pc_actions WHERE chat_id = ? AND state = 'running'")
-        .bind(&id)
-        .fetch_all(&s.db)
-        .await?;
-    for (action,) in running {
-        let _ = stop_action(&s, &u.id, &action).await;
-    }
+    stop_chat_now(&s, &u.id, &id).await?;
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -411,6 +541,8 @@ impl Agent {
         let Some(p) = s.provider(&self.role.provider_id) else {
             return Err(format!("The provider {} is not configured.", self.role.provider_id));
         };
+        // CHAT-09b: digests of attached files are made with the answering model (before the effort changes it).
+        let digester = crate::attach_digest::Digester::new(&p, &self.role, &self.user_id);
         let mut tools = tools::schema();
         // AGENT-SPAWN: a chat's agent may hand work on to a new chat or task (a task's may not).
         if self.task_id.is_none() && let Some(list) = tools.as_array_mut() {
@@ -463,7 +595,10 @@ impl Agent {
                 return Err("stopped by you".into());
             }
             let started = std::time::Instant::now();
-            let answer = llm::chat_with_tools_full(&s.http, &p, &model_id, &messages, &tools).await;
+            let answer = tokio::select! {
+                a = llm::chat_with_tools_full(&s.http, &p, &model_id, &messages, &tools) => a,
+                _ = stop_wait(&self.chat_id, self.task_id.as_deref()) => return Err("stopped by you".into()),
+            };
             let (msg, usage, err) = match answer {
                 Ok((m, u)) => (m, u, None),
                 Err(e) => {
@@ -563,7 +698,7 @@ impl Agent {
                         }
                     }
                     None if crate::chat_history::is_tool(name) => crate::chat_history::call(&s.db, &self.user_id, &self.chat_id, name, &args, budget).await,
-                    None if crate::attach_read::is_tool(name) => crate::attach_read::call(s, &self.chat_id, name, &args, budget, attach).await,
+                    None if crate::attach_read::is_tool(name) => crate::attach_read::call(s, &self.chat_id, name, &args, budget, attach, Some(&digester)).await,
                     None if crate::facts::is_tool(name) => crate::facts::call(s, &self.chat_id, name, &args).await,
                     None if name == steplog::READ => steplog::read(&s.db, &self.user_id, &self.chat_id, &args, budget).await,
                     None => "Unknown tool or wrong arguments.".to_string(),
@@ -746,6 +881,11 @@ async fn ask(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job: 
     let mut state = if preapproved { "covered".to_string() } else { "pending".to_string() };
     for _ in 0..if preapproved { 0 } else { WAIT_SECS } {
         tokio::time::sleep(Duration::from_secs(1)).await;
+        if run_id.is_none() && chat_stopped(chat_id) {
+            set_action(s, &id, "denied", "Stopped by you.").await;
+            changed(s, user_id);
+            return Err(STEP_STOPPED.into());
+        }
         let row: Option<(String,)> = sqlx::query_as("SELECT state FROM pc_actions WHERE id = ?")
             .bind(&id)
             .fetch_optional(&s.db)
@@ -825,6 +965,9 @@ async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job:
     let (mut state, mut result) = match access::queue_job(&s.db, machine_id, user_id, &tools::runner_job(job), None).await {
         Ok(job_id) => {
             RUNNING_JOBS.lock().unwrap().insert(id.clone(), (machine_id.to_string(), job_id.clone()));
+            if run_id.is_none() && chat_stopped(chat_id) {
+                let _ = stop_action(s, user_id, &id).await;
+            }
             let r = wait_job(s, &job_id).await;
             RUNNING_JOBS.lock().unwrap().remove(&id);
             job_row = Some(job_id);
@@ -1142,6 +1285,9 @@ fn needs_text(job: &Value) -> Option<String> {
     }
     Some(text)
 }
+
+#[cfg(test)]
+mod stop_tests;
 
 #[cfg(test)]
 mod tests {
