@@ -16,7 +16,8 @@
         "width": 1280,
         "height": 860,
         "minWidth": 380,
-        "minHeight": 500
+        "minHeight": 500,
+        "dragDropEnabled": false
       }
     ],
     "security": {
