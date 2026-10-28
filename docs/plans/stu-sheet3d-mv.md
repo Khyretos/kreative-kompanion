@@ -4,6 +4,7 @@ Before: the v3 sheet (oc-sheet-v3) drew all views in one SDXL pass from pose tem
 same way, the head grid repeated one head and the helmet column lost the helmet (Kees's reviews of 2026-10-19).
 
 Now: `oc-sheet-mv`, a refine step from one character picture.
+
 - `[pre]` (new in workflow.toml, `server/src/studio/pre.rs`): MV-Adapter SD2.1 (Apache-2.0) makes front, right, back
   and left views on its own ComfyUI app ("mv", port 8192, container `kompanion-mv` on soucouyant, created stopped by
   `~/.config/comfyui-rocm/mv-app.compose.yml`, runner `[gpu_apps] mv`). Kompanion stops the Studio ComfyUI through
