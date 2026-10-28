@@ -4,26 +4,44 @@
     "checked": true,
     "fixed": "436f7d5",
     "path": "studio/comfy-nodes/kk_trellis.py",
+    "reason": "The CPU texture VAE (about 1.8 GB) was only deleted after a successful decode; del vae now sits in the finally block.",
     "title": "Resource Leak",
-    "verdict": "bug",
-    "reason": "The CPU texture VAE (about 1.8 GB) was only deleted after a successful decode; del vae now sits in the finally block."
-  },
-  "8d3b0651968b": {
-    "by": "claude",
-    "checked": true,
-    "fixed": "",
-    "path": "server/src/studio/workflow.rs",
-    "title": "Hardcoded Test Data",
-    "verdict": "false_positive",
-    "reason": "The registry test asserts the shipped image-to-3d graph on purpose: the node names and the texture VAE file are what soucouyant's ComfyUI must provide, so a changed graph must fail the test."
+    "verdict": "bug"
   },
   "4cf9ba0cfbdf": {
     "by": "claude",
     "checked": true,
     "fixed": "939835d",
     "path": "studio/comfy-nodes/kk_trellis.py",
+    "reason": "del alone leaves freeing the 1.8 GB CPU VAE to the next collection; gc.collect() now runs in the finally block right after it.",
     "title": "Potential Resource Leak",
-    "verdict": "bug",
-    "reason": "del alone leaves freeing the 1.8 GB CPU VAE to the next collection; gc.collect() now runs in the finally block right after it."
+    "verdict": "bug"
+  },
+  "67b1b6ae6f81": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/studio/workflow.rs",
+    "reason": "The test pins the graph file that ships in this repo (studio/workflows), not the ComfyUI environment: it fails only when someone edits the graph. That is the point of it. Without these two custom nodes the 3D models come out with half of the colours as noise (3D-01), and the ordinary VaeDecodeTextureTrellis node would do exactly that again, so the test asserts that the graph uses the CPU texture decode and the fp32 shape VAE and that the stock node is gone. The model file name is the one the graph loads and the model list below it (with licences) checks against the same names.",
+    "title": "Hardcoded Test Data",
+    "verdict": "false_positive"
+  },
+  "8d3b0651968b": {
+    "by": "claude",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/studio/workflow.rs",
+    "reason": "The registry test asserts the shipped image-to-3d graph on purpose: the node names and the texture VAE file are what soucouyant's ComfyUI must provide, so a changed graph must fail the test.",
+    "title": "Hardcoded Test Data",
+    "verdict": "false_positive"
+  },
+  "d5784da44cfe": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "studio/comfy-nodes/kk_trellis.py",
+    "reason": "The finding asks for `del vae` followed by `gc.collect()` in the finally block, and that is what the code does (kk_trellis.py lines 91-92): `del vae` and `gc.collect()` run in the finally, so the 1.8 GB CPU copy is freed immediately, also when the decode fails. The comment next to them says so.",
+    "title": "Potential Resource Leak",
+    "verdict": "false_positive"
   }
 }
