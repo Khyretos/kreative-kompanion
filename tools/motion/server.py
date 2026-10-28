@@ -92,12 +92,13 @@ class Generator:
             "--time_steps",
             "10",
         ]
+        from os.path import join as pjoin
+
+        import gen_t2m as g
         import numpy as np
         import torch
-        import gen_t2m as g
         from options.eval_option import EvalT2MOptions
         from utils.get_opt import get_opt
-        from os.path import join as pjoin
 
         self.np, self.torch, self.g = np, torch, g
         opt = EvalT2MOptions().parse()
@@ -134,11 +135,11 @@ class Generator:
 
     def __call__(self, prompt, frames, seed):
         torch = self.torch
+        import torch.nn.functional as F
+        from torch.distributions.categorical import Categorical
         from utils.fixseed import fixseed
         from utils.motion_process import recover_from_ric
         from visualization.joints2bvh import Joint2BVHConvertor
-        import torch.nn.functional as F
-        from torch.distributions.categorical import Categorical
 
         with self.lock, torch.no_grad():
             fixseed(seed)
