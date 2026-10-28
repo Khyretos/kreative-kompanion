@@ -8,6 +8,7 @@ import type { KompanionApi, ServerEvent } from "./api/client";
 import type { AdminSettings, Effort, Project, ProjectSettingsChange, Role, Server, TaskKind, TaskState, ThemeChoice, SearchResult } from "./api/types";
 import { parseLinks } from "./views/overview";
 import { openSearch } from "./views/search";
+import { icon } from "./views/icons";
 import { renderMarkdown } from "./core/markdown";
 import * as deskNotify from "./core/desknotify";
 import * as webPush from "./core/webpush";
@@ -2634,17 +2635,27 @@ function wire(shell: HTMLElement): void {
     ev.preventDefault();
     addPicked(files);
   });
-  const wrap = $(".composer-wrap");
+  // DROP-ANYWHERE: a file dragged over the window shows a dashed drop square with an upload icon;
+  // dropping it anywhere attaches it (the browser would otherwise open the file and leave the chat).
   const hasFiles = (ev: DragEvent) => !!ev.dataTransfer && [...ev.dataTransfer.types].includes("Files");
+  const overlay = document.createElement("div");
+  overlay.className = "drop-overlay";
+  overlay.hidden = true;
+  overlay.setAttribute("aria-hidden", "true");
+  mount(overlay, html`<div class="drop-box">${icon("upload")}<span>Drop files to attach</span></div>`);
+  document.body.append(overlay);
   let dragDepth = 0;
-  wrap.addEventListener("dragenter", (ev) => { if (hasFiles(ev)) { dragDepth++; wrap.classList.add("drop-target"); } });
-  wrap.addEventListener("dragover", (ev) => { if (hasFiles(ev)) ev.preventDefault(); });
-  wrap.addEventListener("dragleave", (ev) => { if (hasFiles(ev) && --dragDepth <= 0) { dragDepth = 0; wrap.classList.remove("drop-target"); } });
-  wrap.addEventListener("drop", (ev) => {
-    if (!hasFiles(ev)) return;
+  const hideDrop = () => { dragDepth = 0; overlay.hidden = true; };
+  // A native file input handles its own drops (e.g. a logo picker): leave those alone.
+  const ownDrop = (ev: DragEvent) => !!(ev.target as HTMLElement | null)?.closest?.('input[type="file"]');
+  document.addEventListener("dragenter", (ev) => { if (hasFiles(ev) && !ownDrop(ev)) { dragDepth++; overlay.hidden = false; } });
+  document.addEventListener("dragover", (ev) => { if (hasFiles(ev) && !ownDrop(ev)) ev.preventDefault(); });
+  document.addEventListener("dragleave", (ev) => { if (hasFiles(ev) && --dragDepth <= 0) hideDrop(); });
+  document.addEventListener("dragend", hideDrop);
+  document.addEventListener("drop", (ev) => {
+    if (!hasFiles(ev) || ownDrop(ev)) return;
     ev.preventDefault();
-    dragDepth = 0;
-    wrap.classList.remove("drop-target");
+    hideDrop();
     addPicked([...(ev.dataTransfer?.files ?? [])]);
   });
 }
