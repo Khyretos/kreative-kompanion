@@ -3,6 +3,8 @@
 Before: the review gate (`tools/qwen/review_findings.py`) only ran inside auto-merge, so a PR looked mergeable (all CI green) while PR-Agent findings were still open.
 After: the workflow `review-gate` runs the gate for every open PR on each PR event and every 5 minutes (one shared concurrency group, a newer run cancels the waiting one), and posts the commit status `review-gate / gate` (success / pending / failure / error). The status is in `required` of `.forgejo/auto-merge.json`, so auto-merge waits for it.
 
+A PR that changes only files PR-Agent leaves out of a review (lockfiles such as `Cargo.lock`, binaries and images, `vendor/**`; the list in `tools/qwen/review_findings.py` copies PR-Agent's own `is_valid_file`) has nothing to review: PR-Agent logs "Empty diff" and writes no comment, so the gate used to stay pending for good. With no review comment at all and only such files changed, `review_findings.py` now exits 0 ("nothing to review"). One changed file PR-Agent does review (even a `.md`) makes the review due again. If the changed files cannot be read, the gate keeps waiting.
+
 Files: `tools/review_status.py` (status_for, sweep), `tools/review_status_io.py` (StatusClient, main), `tools/test_review_status.py`, `.forgejo/workflows/review-gate.yml`, `.forgejo/auto-merge.json`.
 
 Needs the secret AUTO_MERGE_TOKEN (already used by auto-merge); without it the job posts nothing. Branch protection ("required status checks") is a repo setting and not changed here: add `review-gate / gate` there to hide the merge button too.
