@@ -78,3 +78,16 @@ test.describe("Live markdown in the composer (CHAT-07)", () => {
     await expect(page.locator("#prompt")).toHaveValue("```js\nconst a = 1;");
   });
 });
+
+test.describe("The composer on a touch screen", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("is a plain textarea (no styled copy behind it), so a phone keyboard types without lag", async ({ page }) => {
+    await page.goto("/?demo");
+    await page.click("button.found-server");
+    await page.fill("#prompt", "# Plan\n- one **bold**");
+    await expect(page.locator(".lm-mirror")).toHaveCount(0);
+    await expect(page.locator("#prompt")).toHaveValue("# Plan\n- one **bold**");
+    const color = await page.locator("#prompt").evaluate((el) => getComputedStyle(el).color);
+    expect(color).not.toBe("rgba(0, 0, 0, 0)");
+  });
+});

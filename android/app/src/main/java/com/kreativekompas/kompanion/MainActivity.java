@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.os.Build.VERSION;
 import android.os.Bundle;
 import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -20,6 +21,10 @@ public final class MainActivity extends Activity {
     private static final int TIRAMISU = 33;
     /** Request code of the notification permission. */
     private static final int ASK_NOTIFICATIONS = 1;
+    /** Request code of the microphone permission. */
+    private static final int ASK_MICROPHONE = 2;
+    /** A page's microphone request waiting for the Android permission. */
+    private PermissionRequest waiting;
     /** Asks the page to handle back; it answers true when it did. */
     private static final String PAGE_BACK =
         "window.kompanionBack ? window.kompanionBack() : false";
@@ -73,7 +78,58 @@ public final class MainActivity extends Activity {
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(new WebClient(this, server));
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                askMicrophone(request);
+            }
+        });
+    }
+
+    /**
+     * The page asked for the microphone (voice messages): allow it for the
+     * server's own pages once Android has the permission, asking for that first.
+     *
+     * @param request the page's request
+     */
+    private void askMicrophone(final PermissionRequest request) {
+        final boolean onServer = request.getOrigin().toString()
+            .startsWith(server);
+        final boolean wantsOnlyAudio = request.getResources().length == 1
+            && PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                .equals(request.getResources()[0]);
+        if (!onServer || !wantsOnlyAudio) {
+            runOnUiThread(request::deny);
+        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+            == PackageManager.PERMISSION_GRANTED) {
+            runOnUiThread(() -> request.grant(request.getResources()));
+        } else {
+            runOnUiThread(() -> {
+                if (waiting != null) {
+                    waiting.deny();
+                }
+                waiting = request;
+                requestPermissions(
+                    new String[] {Manifest.permission.RECORD_AUDIO},
+                    ASK_MICROPHONE);
+            });
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(final int code,
+        final String[] permissions, final int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == ASK_MICROPHONE && waiting != null) {
+            final PermissionRequest request = waiting;
+            waiting = null;
+            if (results.length > 0
+                && results[0] == PackageManager.PERMISSION_GRANTED) {
+                request.grant(request.getResources());
+            } else {
+                request.deny();
+            }
+        }
     }
 
     /** Android 13 and later: ask once for the notification permission. */

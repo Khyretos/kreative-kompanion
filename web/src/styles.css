@@ -947,9 +947,9 @@ a.attach-chip:hover { border-color: var(--accent); }
    icon is the state (spinner, tick, cross), with the words in its tooltip. */
 /* The kind icon is a plain glyph in the card colour (no square behind it). */
 .step-ico { display: inline-grid; place-items: center; flex: none; color: var(--kind, var(--muted)); }
-.step-ico .icon { width: 1.1rem; height: 1.1rem; }
+.step-ico .icon { width: 0.9rem; height: 0.9rem; }
 .step-status { display: inline-grid; place-items: center; flex: none; color: var(--muted); cursor: help; }
-.step-status .icon { width: 1.1rem; height: 1.1rem; }
+.step-status .icon { width: 0.9rem; height: 0.9rem; }
 .step-status.done { color: var(--good); }
 .step-status.failed, .step-status.stopped { color: var(--bad); }
 .step-status.denied, .step-status.refused, .step-status.pending { color: var(--attn); }
@@ -1722,7 +1722,7 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 .act-step > details.act-card > summary { flex-wrap: nowrap; padding: 0.35rem 0.55rem; }
 .act-head { display: flex; align-items: center; gap: 0.45rem; min-width: 0; width: 100%; }
 .act-ico { display: inline-grid; place-items: center; flex: none; color: var(--kind, var(--muted)); }
-.act-ico .icon, .act-ico svg { width: 1.1rem; height: 1.1rem; }
+.act-ico .icon, .act-ico svg { width: 0.9rem; height: 0.9rem; }
 .act-step .act-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg-strong); }
 .act-step.is-open .act-text { white-space: normal; overflow-wrap: anywhere; }
 .act-step .chip { flex: none; font-size: 0.72rem; padding: 0 0.45rem; }
