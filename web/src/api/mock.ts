@@ -312,11 +312,7 @@ if ((globalThis as { __kkDemoBoard?: boolean }).__kkDemoBoard) {
 const providers: ModelProvider[] = [
   {
     id: "ovms", name: "OVMS on kireserver", kind: "openai-compatible", baseUrl: "https://ai.example.lan/v3", local: true,
-    models: [
-      { id: "qwen3.5-9b", contextTokens: 32768, contextSource: "detected", contextDetected: 32768, contextFrom: "the server's model list", tokensPerSecond: 38, toolCalls: true, jsonSchema: true, picturesSees: true, picturesSource: "guess" },
-      // An alias: the name says "coder", the model behind it (a Qwen3.5 with a vision encoder) sees pictures.
-      { id: "Coder", contextTokens: 60000, contextSource: "provider", toolCalls: true, jsonSchema: true, picturesSees: false, picturesSource: "guess" },
-    ],
+    models: [{ id: "qwen3.5-9b", contextTokens: 32768, contextSource: "detected", contextDetected: 32768, contextFrom: "the server's model list", tokensPerSecond: 38, toolCalls: true, jsonSchema: true, picturesSees: true, picturesSource: "guess" }],
   },
   {
     id: "deepseek", name: "DeepSeek", kind: "openai-compatible", baseUrl: "https://api.deepseek.com", local: false,

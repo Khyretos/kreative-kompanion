@@ -14,6 +14,10 @@ test.describe("Right pane and composer layout", () => {
       await page.click(`[data-action="tab"][data-tab="${tab}"]`);
       const head = page.locator("#right .pane-head");
       await expect(head).toBeVisible();
+      // The tab's content comes a moment after its header (the facts are fetched): measure the pane, not the old tab's list
+      // or the "nothing yet" line.
+      await expect(page.locator(`#right [role="tab"][data-tab="${tab}"]`)).toHaveAttribute("aria-selected", "true");
+      await expect(page.locator("#right .pane-head + .facts-empty")).toHaveCount(0);
       const m = await page.evaluate(() => {
         const h = document.querySelector("#right .pane-head") as HTMLElement;
         const body = h.nextElementSibling as HTMLElement;
