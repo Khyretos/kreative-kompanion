@@ -8,6 +8,15 @@
     "title": "Missing Error Handling",
     "verdict": "bug"
   },
+  "0f66eff4c241": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/chat_files.rs",
+    "reason": "Rust has no buffer overflow here, and the string is bounded anyway: `take(200)` is part of the same lazy iterator chain as the filter, so collect() never sees more than 200 characters. `ascii` and `encoded` are built from that name (at most 200 characters, 600 bytes encoded). The finding itself says a direct overflow is unlikely. Content-Disposition values are tested with ../../etc/pass\\\"wd;.zip, a name of dots only, control characters and non-ASCII (a_download_is_named_as_the_user_named_it).",
+    "title": "Possible Buffer Overflow",
+    "verdict": "false_positive"
+  },
   "20c7fd0b7208": {
     "by": "kompanion",
     "checked": true,
@@ -24,6 +33,24 @@
     "path": "web/src/views/conversation.ts",
     "reason": "Dropping the accept attribute adds no XSS path: renderSent builds its markup with the html`` tag, whose esc() turns & < > \" and ' into entities for every interpolated value (core/html.ts), so a name like <script>x</script>.txt is shown as text in the title, aria-label and download attributes. The CSP also requires Trusted Types.",
     "title": "Potential XSS Vector",
+    "verdict": "false_positive"
+  },
+  "549983f88bd4": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/attach_read.rs",
+    "reason": "std::fs::File and BufReader close the descriptor when they are dropped, on every path including errors; a Drop impl that closes it again would do nothing. Source::open returns the reader to its caller, which reads and drops it inside the same call (scan, read_page and the archive readers never store it). Same as 94335c36be5d.",
+    "title": "Resource Leak",
+    "verdict": "false_positive"
+  },
+  "56bff823bc85": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/chat_attach_web.rs",
+    "reason": "The two paths are in the same directory: receive writes its <uuid>.part file with chat_files::new_file(dir, chat_id, \\\"part\\\"), which is in the chat's own folder, and keep renames it to <uuid>.<ext> in that same folder (new_file(dir, chat_id, ...)). A rename inside one directory cannot cross filesystems. If a rename did fail, the .part file is removed by the error path of the upload and keep removes what it created.",
+    "title": "Possible Issue",
     "verdict": "false_positive"
   },
   "575e94a75694": {
@@ -60,6 +87,15 @@
     "path": "server/src/attach_read.rs",
     "reason": "std::fs::File closes when it is dropped, including on the error path, so there is no leak. Source::open returns the BufReader or the io error and holds nothing else.",
     "title": "Potential Resource Leak",
+    "verdict": "false_positive"
+  },
+  "ab9f40c49f92": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/attach_read_tests.rs",
+    "reason": "Same as d8811a7fb3ed and 20c7fd0b7208: a test that fails before its last line leaves its kk-read-<uuid> directory under the system temp dir, which the operating system clears; every test in this repo cleans up with remove_dir_all(&d).ok() at the end. A test that cannot create a temp directory has nothing to test and failing is the right outcome.",
+    "title": "Missing Error Handling",
     "verdict": "false_positive"
   },
   "ae172cc9f2b1": {
