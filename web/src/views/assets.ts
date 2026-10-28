@@ -6,6 +6,7 @@ import { GamesView } from "./games";
 import { openViewer, viewerKind, viewerLabel } from "../viewers";
 import type { AiMode, AssetDetail, Licence, AssetFacets, AssetFilter, AssetItem, AssetsApi, AssetsLive, AssetStatus, PreviewProgress, ScanProgress } from "../api/assets";
 import { icon } from "./icons";
+import { toastError } from "../core/toast";
 import { relTime } from "../core/time";
 
 const PAGE = 200; // items per request
@@ -90,12 +91,7 @@ export function bytes(n: number): string {
 }
 
 export function toast(message: string): void {
-  const t = document.createElement("div");
-  t.className = "toast";
-  t.setAttribute("role", "alert");
-  t.textContent = message;
-  document.body.append(t);
-  setTimeout(() => t.remove(), 6000);
+  toastError(message); // the shared stack: animated, closeable, bottom right
 }
 
 export class AssetsView {

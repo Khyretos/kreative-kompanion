@@ -11,12 +11,13 @@ import { activeChat, activeProject, type AppState } from "../state";
 import type { Effort, Message, Task } from "../api/types";
 import type { PcAction } from "../api/client";
 import { icon } from "./icons";
+import { fa } from "./faicons";
 import { contextChip } from "./contextmeter";
 import { tasksOverviewChip } from "./taskoverview";
 import { t, type Key } from "../core/i18n";
 import { stateLabel } from "./tasks";
 import { fromTool, renderOutput } from "../core/output";
-import { kindOf, styleOf, type CardStyle } from "../core/cardtypes";
+import { kindOf, styleOf, type CardKind, type CardStyle } from "../core/cardtypes";
 import { commandLang, commandText, RISK_LABEL, riskOf, spawnedRef, spawnOf } from "../core/commandcard";
 import { highlightHtml } from "../core/codeblocks";
 
@@ -40,6 +41,16 @@ const STEP_LABEL: Record<string, Key> = {
 };
 
 const BUSY = ["approved", "always", "granting", "running"];
+
+/** The icon of a step card: what the step does while it can still go well, how it ended otherwise. */
+const KIND_ICON: Record<CardKind, string> = { read: "file-lines", edit: "pen-to-square", run: "terminal", network: "globe", system: "gear", git: "code-branch" };
+function stepIcon(state: string, kind: CardKind, spawn: boolean): string {
+  if (BUSY.includes(state)) return "spinner";
+  if (state === "failed" || state === "stopped") return "circle-xmark";
+  if (state === "denied" || state === "refused") return "ban";
+  if (state === "pending") return "hourglass-half";
+  return spawn ? "share-nodes" : KIND_ICON[kind];
+}
 
 /** CMD-01: kept for callers; since COMPACT-UI every command card offers Explain (the click is the opt-in). */
 export function setExplainOn(_on: boolean): void {}
@@ -112,7 +123,7 @@ function renderStep(a: PcAction, machines: Record<string, string>): SafeHtml {
   const made = spawn && a.state === "done" ? spawnedRef(a.result) : undefined;
   const since = a.startedAt ?? a.createdAt;
   const took = !busy && a.endedAt ? elapsedText(since, Date.parse(a.endedAt)) : "";
-  const icn = busy ? "spark" : a.state === "done" ? "terminal" : "close";
+  const icn = stepIcon(a.state, kindOf(a.tool), !!spawn);
   const explaining = openExplains.has(a.id);
   const file = fileOf(a);
   if (file) stepFiles.set(a.id, file); else stepFiles.delete(a.id);
@@ -120,7 +131,7 @@ function renderStep(a: PcAction, machines: Record<string, string>): SafeHtml {
     <details class="step step-card ${a.state}" data-step="${a.id}" data-state="${a.state}" ${busy || openSteps.has(a.id) || explaining ? "open" : ""}>
       <summary data-action="step-toggle" data-id="${a.id}" title="${a.summary}">
         <span class="step-head">
-          ${icon(icn)}<span class="kind-tag" style="--kind:${kind.color}">${spawn ? t(spawn.kind === "task" ? "spawnTask" : "spawnChat") : kind.label}</span>
+          <span class="step-ico ${busy ? "busy" : a.state}">${fa(icn)}</span><span class="kind-tag" style="--kind:${kind.color}">${spawn ? t(spawn.kind === "task" ? "spawnTask" : "spawnChat") : kind.label}</span>
           ${a.state === "running" ? html`<span class="step-time elapsed" data-since="${since}">${elapsedText(since)}</span>` : took ? html`<span class="step-time" title="${t("cmdTook", { time: took })}">${took}</span>` : ""}
           <span class="step-tags">
             ${file ? html`<button class="step-explain-link step-open-link" type="button" data-action="artifact-step" data-id="${a.id}" title="${t("artFileOpen")}">${t("artOpen")}</button>` : ""}

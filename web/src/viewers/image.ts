@@ -49,12 +49,15 @@ export function mountImage(el: HTMLElement, url: string, alt: string): () => voi
   frames.append(cols, " × ", rows);
 
   let x = 0, y = 0, z = 1;
+  // True once the user zoomed or moved the picture: a resize of the window then leaves it where it is.
+  let touched = false;
   const w = () => img.naturalWidth || 1, h = () => img.naturalHeight || 1;
   const apply = () => {
     layer.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
     zoomOut.textContent = `${Math.round(z * 100)} %`;
   };
   const zoomAt = (factor: number, px: number, py: number) => {
+    touched = true;
     const nz = Math.min(32, Math.max(0.05, z * factor));
     x = px - ((px - x) / z) * nz;
     y = py - ((py - y) / z) * nz;
@@ -63,14 +66,16 @@ export function mountImage(el: HTMLElement, url: string, alt: string): () => voi
   };
   const fit = () => {
     const sw = stage.clientWidth, sh = stage.clientHeight;
-    z = Math.min(1, sw / w(), sh / h());
+    touched = false;
+    // The whole window is used: a small picture grows to fill the stage (up to 8x), a big one shrinks to it.
+    z = Math.min(8, sw / w(), sh / h());
     x = (sw - w() * z) / 2;
     y = (sh - h() * z) / 2;
     apply();
   };
   const centre = (factor: number) => zoomAt(factor, stage.clientWidth / 2, stage.clientHeight / 2);
   button("Fit", "Fit the picture (0)", fit);
-  button("1:1", "Actual pixels", () => { const sw = stage.clientWidth, sh = stage.clientHeight; z = 1; x = (sw - w()) / 2; y = (sh - h()) / 2; apply(); });
+  button("1:1", "Actual pixels", () => { touched = true; const sw = stage.clientWidth, sh = stage.clientHeight; z = 1; x = (sw - w()) / 2; y = (sh - h()) / 2; apply(); });
   button("−", "Zoom out (-)", () => centre(1 / 1.15));
   button("+", "Zoom in (+)", () => centre(1.15));
   tools.append(zoomOut, sizeOut, pixel, frames);
@@ -104,6 +109,18 @@ export function mountImage(el: HTMLElement, url: string, alt: string): () => voi
     stage.replaceChildren(make("p", "img-error", "This picture can't be shown in the browser."));
   }, { signal });
   img.src = url;
+  // A bigger or smaller window refits the picture, as long as the user has not zoomed or moved it.
+  const watch = new ResizeObserver(() => { if (!touched && img.naturalWidth > 0) fit(); });
+  watch.observe(stage);
+  signal.addEventListener("abort", () => watch.disconnect());
+  // Double click: the whole picture, or the real pixels where you clicked.
+  stage.addEventListener("dblclick", (e) => {
+    const fitZ = Math.min(8, stage.clientWidth / w(), stage.clientHeight / h());
+    if (Math.abs(z - fitZ) < 0.01) {
+      const r = stage.getBoundingClientRect();
+      zoomAt(1 / z, e.clientX - r.left, e.clientY - r.top);
+    } else fit();
+  }, { signal });
 
   stage.addEventListener("wheel", (e) => {
     e.preventDefault();
@@ -118,6 +135,7 @@ export function mountImage(el: HTMLElement, url: string, alt: string): () => voi
   }, { signal });
   stage.addEventListener("pointermove", (e) => {
     if (!drag || e.pointerId !== drag.id) return;
+    touched = true;
     x += e.clientX - drag.px;
     y += e.clientY - drag.py;
     drag.px = e.clientX;

@@ -6,6 +6,9 @@
 
 type Kid = Node | string;
 
+/** Longer than this (characters) the mirror shows the text without markdown styling. */
+const BIG = 8000;
+
 const span = (cls: string, ...kids: Kid[]): HTMLSpanElement => {
   const s = document.createElement("span");
   s.className = cls;
@@ -73,10 +76,19 @@ export function attachLiveMarkdown(ta: HTMLTextAreaElement): () => void {
   mirror.setAttribute("aria-hidden", "true");
   wrap.insertBefore(mirror, ta);
   wrap.classList.add("lm-wrap");
+  // Only a changed text is painted again (the input, autosize and resize paths all call this), and a very
+  // long text is shown plain: styling it on every key is what made typing slow.
+  let last: string | undefined;
   const sync = () => {
-    mirror.replaceChildren(liveMarkdown(ta.value));
-    mirror.style.width = `${ta.clientWidth}px`; // a scrollbar narrows the text; wrap the same
-    mirror.style.height = `${ta.clientHeight}px`;
+    const v = ta.value;
+    if (v !== last) {
+      last = v;
+      mirror.replaceChildren(v.length > BIG ? document.createTextNode(v.endsWith("\n") ? `${v} ` : v) : liveMarkdown(v));
+    }
+    const w = `${ta.clientWidth}px`; // a scrollbar narrows the text; wrap the same
+    const h = `${ta.clientHeight}px`;
+    if (mirror.style.width !== w) mirror.style.width = w;
+    if (mirror.style.height !== h) mirror.style.height = h;
     mirror.scrollTop = ta.scrollTop;
   };
   ta.addEventListener("input", sync);

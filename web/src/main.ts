@@ -10,6 +10,7 @@ import { parseLinks } from "./views/overview";
 import { openSearch } from "./views/search";
 import { renderAgents } from "./views/agents";
 import { icon } from "./views/icons";
+import { mountToast, toastError, toastOk } from "./core/toast";
 import { renderMarkdown } from "./core/markdown";
 import * as deskNotify from "./core/desknotify";
 import * as webPush from "./core/webpush";
@@ -298,6 +299,7 @@ function chatPc(chatId: string | undefined): string | undefined {
 async function openChat(chatId?: string): Promise<void> {
   const messages = chatId ? await api.listMessages(chatId) : [];
   // The computer picked for this chat comes back; a new chat starts from the last pick.
+  swapDraft?.(chatId ?? "");
   store.set({ activeChatId: chatId, messages, openTaskId: undefined, pane: "main", section: "chat", paneProjectId: undefined, pcMachineId: chatPc(chatId), chatContext: undefined, contextOpen: false });
   if (chatId) void api.chatContext(chatId).then((c) => { if (store.get().activeChatId === chatId) store.set({ chatContext: c }); }).catch(() => undefined);
   const prompt = document.getElementById("prompt") as HTMLTextAreaElement | null;
@@ -1037,6 +1039,14 @@ async function reload(): Promise<void> {
   store.set({ chats, tasks, messages });
 }
 
+/** A chat that is deleted or archived keeps no unsent text. */
+function forgetDraft(id: string): void {
+  try { localStorage.removeItem(`kk-draft:${id}`); } catch { /* storage off */ }
+}
+
+/** DRAFT-PER-CHAT: set by the composer; call it with the id of the chat about to open ("" for a new one). */
+let swapDraft: ((key: string) => void) | undefined;
+
 function wire(shell: HTMLElement): void {
   initResize($(".shell"));
   assetsApi = api instanceof MockApi ? new MockAssets() : new HttpAssets(api);
@@ -1184,10 +1194,13 @@ function wire(shell: HTMLElement): void {
       const ref = { id: el.dataset.id ?? "", layer: el.dataset.layer ?? "kompanion", file: el.dataset.file ?? "" };
       openSkillSheet(api, ref, el, showError, () => api.getCapabilities().then((capabilities) => store.set({ capabilities }), showError)).catch(showError);
     },
-    "new-chat": (el) => store.set({
-      activeChatId: undefined, messages: [], pane: "main", chatMenuId: undefined, section: "chat",
-      activeProjectId: el.dataset.project ?? undefined, pcMachineId: loadPcChoice(undefined),
-    }),
+    "new-chat": (el) => {
+      swapDraft?.("");
+      store.set({
+        activeChatId: undefined, messages: [], pane: "main", chatMenuId: undefined, section: "chat",
+        activeProjectId: el.dataset.project ?? undefined, pcMachineId: loadPcChoice(undefined),
+      });
+    },
     project: (el) => {
       const id = el.dataset.id ?? "";
       const s = store.get();
@@ -1806,6 +1819,9 @@ function wire(shell: HTMLElement): void {
     if ((ev.target as HTMLElement).closest("#voice-mic")) releaseAt = Date.now();
   });
   shell.addEventListener("change", async (ev) => {
+    // SAVED-TOAST: a Settings control that saves at once says so (the forms with a Save button say it themselves).
+    const changed = ev.target as HTMLElement;
+    if (changed.closest?.("#settings") && !changed.closest("form") && changed.id !== "desk-notify" && (changed as HTMLInputElement).type !== "file") toastOk("Saved");
     // PROV-UI: a preset fills the provider form; the key's place changes which field shows.
     const picked = ev.target as HTMLInputElement;
     if (picked.id === "prov-preset" || (picked.name === "keySource" && picked.closest("#provider-form"))) {
@@ -2494,7 +2510,9 @@ function wire(shell: HTMLElement): void {
     let effort: Effort | undefined;
     if (!chatId) {
       const label = text || files[0].file.name;
-      const title = label.length > 40 ? label.slice(0, 38) + "…" : label;
+      // The server keeps 120 characters; the header wraps and clips what does not fit.
+      const one = label.replace(/\s+/g, " ").trim();
+      const title = one.length > 120 ? one.slice(0, 118) + "…" : one;
       const chat = await api.createChat(title, store.get().activeProjectId);
       effort = store.get().draftEffort;
       // CHAT-01: tools picked before the chat existed.
@@ -2506,6 +2524,7 @@ function wire(shell: HTMLElement): void {
       // AUTO-01: automatic mode picked before the chat existed.
       const autoRun = !!store.get().draftAutoRun;
       if (autoRun) await api.updateChat(chat.id, { autoRun }).catch(showError);
+      draftKey = chat.id; // what is typed while the chat is created stays in the box
       store.set({ chats: [{ ...chat, effort, mcp, overseer, autoRun }, ...store.get().chats], activeChatId: chat.id, draftEffort: undefined, draftMcp: undefined, draftOverseer: undefined, draftAutoRun: undefined });
       chatId = chat.id;
       savePcChoice(chatId, store.get().pcMachineId);
@@ -2527,14 +2546,57 @@ function wire(shell: HTMLElement): void {
     releaseFiles(files);
     await api.send(chatId, text, store.get().pcMachineId, effort, attached).catch(showError);
   };
+  // INPUT-SPEED: the height is measured on an off-screen copy of the text. Setting the box to "auto" and back on
+  // every key made the browser lay out the whole message list twice per keystroke (slow, and the caret lagged).
+  const probe = document.createElement("div");
+  probe.className = "lm-probe";
+  probe.setAttribute("aria-hidden", "true");
+  prompt.parentElement!.append(probe);
   const autosize = () => {
-    prompt.style.height = "auto";
-    prompt.style.height = `${Math.min(prompt.scrollHeight, 200)}px`;
+    probe.style.width = `${prompt.clientWidth}px`;
+    probe.textContent = prompt.value.endsWith("\n") || prompt.value === "" ? `${prompt.value} ` : prompt.value;
+    const h = `${Math.min(probe.scrollHeight, 200)}px`;
+    if (prompt.style.height !== h) prompt.style.height = h;
     syncMirror();
   };
   const syncMirror = attachLiveMarkdown(prompt);
   form.addEventListener("submit", (ev) => { ev.preventDefault(); submit(); });
   prompt.addEventListener("input", autosize);
+  // DRAFT-PER-CHAT: every chat keeps its own unsent text and files; changing chat swaps them.
+  // The text also survives a reload (localStorage); files stay in memory only.
+  const drafts = new Map<string, { text: string; files: Pending[] }>();
+  const draftSlot = (key: string) => `kk-draft:${key}`;
+  let draftKey = store.get().activeChatId ?? "";
+  const stashDraft = () => {
+    if (prompt.value || pending.length) drafts.set(draftKey, { text: prompt.value, files: pending });
+    else drafts.delete(draftKey);
+    try {
+      if (prompt.value) localStorage.setItem(draftSlot(draftKey), prompt.value);
+      else localStorage.removeItem(draftSlot(draftKey));
+    } catch { /* storage off or full: the in-memory draft still works */ }
+  };
+  const loadDraft = () => {
+    const d = drafts.get(draftKey);
+    let text = d?.text ?? "";
+    if (!d) { try { text = localStorage.getItem(draftSlot(draftKey)) ?? ""; } catch { /* off */ } }
+    drafts.delete(draftKey);
+    try { localStorage.removeItem(draftSlot(draftKey)); } catch { /* off */ }
+    prompt.value = text;
+    pending = d?.files ?? [];
+    drawPending();
+    prompt.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  // The swap runs at once where the open chat changes (swapDraft), so text typed right after a switch lands in the
+  // right chat; the store listener below only catches a change that came some other way.
+  swapDraft = (key: string) => {
+    if (key === draftKey) return;
+    stashDraft();
+    draftKey = key;
+    loadDraft();
+  };
+  store.subscribe((st) => swapDraft?.(st.activeChatId ?? ""));
+  window.addEventListener("pagehide", stashDraft);
+  if (prompt.value === "") loadDraft();
   // SLASH: the command menu over the message box.
   const slashMenu = $("#slash-menu");
   let slashList: SlashCommand[] = [];
@@ -2709,6 +2771,7 @@ async function saveAdmin(form: HTMLFormElement): Promise<void> {
     const link = document.getElementById("theme-css") as HTMLLinkElement | null;
     if (link) link.href = `api/theme.css?v=${Date.now()}`;
     requestAnimationFrame(() => adminMessage("Saved."));
+    toastOk("Settings saved");
   } catch (e) {
     adminMessage(e instanceof Error ? e.message : String(e), true);
   }
@@ -2841,7 +2904,7 @@ async function archiveProject(id: string, on: boolean): Promise<void> {
     undo.textContent = "Undo";
     undo.addEventListener("click", () => void archiveProject(id, false));
     toast.append(text, undo);
-    document.body.append(toast);
+    mountToast(toast);
     archiveToast = toast;
     setTimeout(() => {
       toast.remove();
@@ -2864,7 +2927,7 @@ async function changeChat(id: string, change: { title?: string; pinned?: boolean
     chatMenuId: undefined,
     chats: before.flatMap((c) => (c.id !== id ? [c] : change.archived ? [] : [{ ...c, ...change }])),
   });
-  if (change.archived && store.get().activeChatId === id) store.set({ activeChatId: undefined, messages: [] });
+  if (change.archived && store.get().activeChatId === id) { swapDraft?.(""); forgetDraft(id); store.set({ activeChatId: undefined, messages: [] }); }
   try {
     await api.updateChat(id, change);
   } catch (e) {
@@ -2876,7 +2939,7 @@ async function changeChat(id: string, change: { title?: string; pinned?: boolean
 async function removeChat(id: string): Promise<void> {
   const before = store.get().chats;
   store.set({ chatMenuId: undefined, chats: before.filter((c) => c.id !== id) });
-  if (store.get().activeChatId === id) store.set({ activeChatId: undefined, messages: [] });
+  if (store.get().activeChatId === id) { swapDraft?.(""); forgetDraft(id); store.set({ activeChatId: undefined, messages: [] }); }
   try {
     await api.deleteChat(id);
   } catch (e) {
@@ -2980,7 +3043,7 @@ function factDeleteLater(id: string): void {
     store.set({ factsHidden: store.get().factsHidden.filter((x) => x !== id) });
   });
   toast.append(text, undo);
-  document.body.append(toast);
+  mountToast(toast);
   factPending = { id, toast, timer: window.setTimeout(factFlush, 6_000) };
 }
 function factFlush(): void {
@@ -3023,7 +3086,7 @@ function studioDeleteLater(ids: string[]): void {
     store.set({ studioHidden: store.get().studioHidden.filter((x) => !ids.includes(x)) });
   });
   toast.append(text, undo);
-  document.body.append(toast);
+  mountToast(toast);
   studioPending = { ids, toast, timer: window.setTimeout(studioFlush, 10_000) };
 }
 function studioFlush(): void {
@@ -3045,13 +3108,7 @@ function studioFlush(): void {
 window.addEventListener("pagehide", studioFlush);
 
 function showError(e: unknown): void {
-  const message = e instanceof Error ? e.message : String(e);
-  const toast = document.createElement("div");
-  toast.className = "toast";
-  toast.setAttribute("role", "alert");
-  toast.textContent = message;
-  document.body.append(toast);
-  setTimeout(() => toast.remove(), 6000);
+  toastError(e instanceof Error ? e.message : String(e));
 }
 
 /** PASTE-LOG: a paste this long (characters or lines) goes in as a text file. */
