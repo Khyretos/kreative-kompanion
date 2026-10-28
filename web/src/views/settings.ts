@@ -90,8 +90,8 @@ function cardSection(s: AppState): SafeHtml {
     <p class="muted small">Steps and approval cards get a header tinted with this colour and a coloured edge; the text stays bright, whatever colour you pick.</p>
     <ul class="card-kinds">${KINDS.map((k) => {
       const st = styleOf(k, s.cardStyle);
-      return html`<li>
-        <span class="kind-tag" style="--kind:${st.color}">${st.label}</span>
+      return html`<li style="--kind:${st.color}">
+        <span class="kind-tag">${st.label}</span>
         <label class="sr-only" for="card-label-${k}">Label for ${DEFAULT_STYLE[k].label}</label>
         <input id="card-label-${k}" data-kind="${k}" class="card-label" value="${st.label}" maxlength="30">
         <label class="sr-only" for="card-color-${k}">Colour for ${DEFAULT_STYLE[k].label}</label>
@@ -111,9 +111,17 @@ function voiceSection(s: AppState): SafeHtml {
     ${!s.voice.enabled ? html`<p class="muted small">Voice is off on this server.</p>` : html`
       <fieldset class="checks">
         <legend class="sr-only">Voice on this device</legend>
-        <label><input type="checkbox" id="voice-input" ${p.input ? "checked" : ""}> Talk with the microphone button</label>
+        <label><input type="checkbox" id="voice-input" ${p.input ? "checked" : ""}> Show the microphone button</label>
         <label><input type="checkbox" id="voice-read" ${p.readAloud ? "checked" : ""}> Read replies aloud</label>
+        <label><input type="checkbox" id="voice-autosend" ${p.autoSend ? "checked" : ""}> Send a recording as soon as it is written out (a voice note)</label>
       </fieldset>
+      <div class="field"><label for="voice-mic-device">Microphone</label>
+        <div class="row"><select id="voice-mic-device">
+          <option value="" ${p.mic ? "" : "selected"}>System default</option>
+          ${s.micDevices.map((d) => html`<option value="${d.id}" ${d.id === p.mic ? "selected" : ""}>${d.label}</option>`)}
+          ${p.mic && !s.micDevices.some((d) => d.id === p.mic) ? html`<option value="${p.mic}" selected>The microphone picked before</option>` : ""}
+        </select>
+        <button class="btn small" type="button" data-action="mic-list">Find microphones</button></div></div>
       <div class="field"><label for="voice-lang">I speak</label>
         <select id="voice-lang">${LANGS.map(([v, l]) => html`<option value="${v}" ${v === p.lang ? "selected" : ""}>${l}</option>`)}</select></div>
       <div class="field"><label for="voice-voice">Reading voice</label>
