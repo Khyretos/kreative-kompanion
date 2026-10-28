@@ -4,6 +4,16 @@
 @import "./views/cards.css";
 @import "./views/search.css";
 @import "./views/artifact.css";
+
+/* FONTS: Fira Code (code, with its ligatures) and the Nerd Fonts symbols (file, folder and git glyphs, also those a
+   command prints). Both are files of the app itself. The symbols file is big, so unicode-range makes the browser
+   fetch it only when a private-use character is really drawn. */
+@font-face { font-family: "Fira Code"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/fira-code-400.woff2") format("woff2"); }
+@font-face { font-family: "Fira Code"; font-style: normal; font-weight: 700; font-display: swap; src: url("./fonts/fira-code-700.woff2") format("woff2"); }
+@font-face {
+  font-family: "Symbols Nerd Font"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/symbols-nerd.woff2") format("woff2");
+  unicode-range: U+E000-F8FF, U+F0000-FFFFD, U+23FB-23FE, U+2665, U+2B58;
+}
 /* Kreative Kompanion, Kompas Night (dark, default) and Kompas Day (light).
    Layout: three panes. Projects | orchestrator chat | tasks. On narrow screens
    the side panes slide over the chat. Colours from the Kreative Kompas palette v1.2. */
@@ -35,8 +45,8 @@
   --scrim: rgb(12 9 23 / 0.6);
   --danger-text: #ffb3bf; /* Deny/Stop text: 7:1 or more on the card surfaces */
 
-  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Menlo, monospace;
+  --font: "Inter", "Symbols Nerd Font", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; /* the symbols face must come before system-ui: on Linux that one keeps private-use characters and draws empty boxes */
+  --mono: "Fira Code", "Symbols Nerd Font", "JetBrains Mono", ui-monospace, "Cascadia Code", Menlo, monospace;
   --radius: 8px;
   --left-w: 17rem;
   --right-w: 22rem;
@@ -135,6 +145,20 @@ h1, h2, h3, h4 { margin: 0; line-height: 1.25; text-wrap: balance; }
 p { margin: 0; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
 code, pre { font-family: var(--mono); font-size: 0.86em; }
+/* Fira Code joins -> != => and friends into one symbol (Settings, Appearance turns that off) and slashes its zero. */
+code, pre, samp, kbd { font-variant-ligatures: var(--code-lig, normal); font-variant-numeric: slashed-zero; }
+html[data-ligatures="off"] { --code-lig: none; }
+/* The Settings switch: a checkbox and a sentence that wraps (it must never widen the page on a phone). */
+.ligatures-pick { display: flex; align-items: flex-start; gap: 0.5rem; margin-top: 0.6rem; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.ligatures-pick input { margin-top: 0.15rem; }
+/* A Nerd Font glyph in front of a name, drawn by CSS from data-nf so the text itself (copy, search, screen readers)
+   stays plain. Browsers without alt text in "content" read the glyph out as nothing useful, which is why the 2nd rule exists. */
+.nf-ico::before {
+  content: attr(data-nf); content: attr(data-nf) / "";
+  font-family: "Symbols Nerd Font"; font-style: normal; font-weight: 400; font-variant-ligatures: none;
+  display: inline-block; margin-right: 0.4em; line-height: 1; color: var(--nf-color, var(--accent));
+}
+.nf-ico[data-nf=""]::before { content: none; }
 a { color: var(--link); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; padding: 0; text-align: inherit; }

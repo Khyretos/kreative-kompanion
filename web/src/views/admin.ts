@@ -3,7 +3,7 @@
 import { t } from "../core/i18n";
 import { html, type SafeHtml } from "../core/html";
 import type { SmtpFromEnv, AdminSettings } from "../api/types";
-import { CODE_THEMES, getCodeTheme } from "../core/codeblocks";
+import { CODE_THEMES, getCodeTheme, getLigatures } from "../core/codeblocks";
 
 export function renderAdmin(a: AdminSettings, smtpPasswordSet: boolean, theme: "system" | "light" | "dark", isAdmin: boolean, smtpFromEnv?: SmtpFromEnv | null): SafeHtml {
   return html`
@@ -29,6 +29,8 @@ export function renderAdmin(a: AdminSettings, smtpPasswordSet: boolean, theme: "
           ${Object.entries(CODE_THEMES).map(([k, v]) => html`<option value="${k}" ${getCodeTheme() === k ? "selected" : ""}>${v}</option>`)}
         </select>
       </label>
+      <label class="ligatures-pick"><input type="checkbox" id="code-ligatures" ${getLigatures() ? "checked" : ""}>
+        Joined symbols in code (Fira Code ligatures: -&gt; =&gt; != &gt;=)</label>
       ${isAdmin ? html`
         <form id="admin-form" class="admin-form">
           <h3 class="label">General</h3>

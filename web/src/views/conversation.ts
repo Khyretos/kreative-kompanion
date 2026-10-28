@@ -12,6 +12,7 @@ import type { Effort, Message, Task } from "../api/types";
 import type { PcAction } from "../api/client";
 import { icon } from "./icons";
 import { fa } from "./faicons";
+import { fileGlyph, NF } from "./nerd";
 import { contextChip } from "./contextmeter";
 import { tasksOverviewChip } from "./taskoverview";
 import { t, type Key } from "../core/i18n";
@@ -82,9 +83,9 @@ function stepLine(a: PcAction): SafeHtml {
   const path = typeof tool.path === "string" ? tool.path : "";
   if (name === "shell") {
     const cwd = typeof tool.cwd === "string" ? tool.cwd : "";
-    return html`${cwd ? html`<span class="step-cwd" title="${cwd}">${shortPath(cwd)} $</span> ` : ""}${highlightHtml(String(tool.command ?? ""), "bash")}`;
+    return html`${cwd ? html`<span class="step-cwd nf-ico" data-nf="${NF.folder}" title="${cwd}">${shortPath(cwd)} $</span> ` : ""}${highlightHtml(String(tool.command ?? ""), "bash")}`;
   }
-  if (path) return html`<span class="step-path" title="${path}">${shortPath(path)}</span>`;
+  if (path) return html`<span class="step-path nf-ico" data-nf="${fileGlyph(path)}" title="${path}">${shortPath(path)}</span>`;
   const command = commandText(a.tool);
   return command ? highlightHtml(command, commandLang(a.tool)) : codeSpans(a.summary);
 }

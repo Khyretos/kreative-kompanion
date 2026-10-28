@@ -6,6 +6,7 @@ import { html, type SafeHtml } from "../core/html";
 import { relTime } from "../core/time";
 import type { Project, ProjectLink, ProjectOverview } from "../api/types";
 import { icon } from "./icons";
+import { NF } from "./nerd";
 
 export type SectionName = "where" | "access" | "build" | "activity" | "ai" | "settings";
 
@@ -166,14 +167,14 @@ function where(v: OverviewView): SafeHtml {
 
   const m = w.machine;
   const git = w.git
-    ? html`<p class="ov-git">${icon("code")}<span>${w.git.remote} · ${w.git.branch}</span></p>`
+    ? html`<p class="ov-git nf-ico" data-nf="${NF.branch}"><span>${w.git.remote} · ${w.git.branch}</span></p>`
     : w.gitState === "reading" ? html`<p class="muted">Reading the git remote…</p>`
     : w.gitState === "unknown" ? html`<p class="muted">Git remote unknown while the computer is offline.</p>` : "";
   return html`
     ${m
       ? html`<p class="ov-machine"><span class="dot ${m.online ? "ok" : "off"}" aria-hidden="true"></span>${m.name}${m.os ? ` · ${m.os}` : ""}${m.online ? "" : " · offline"}</p>`
       : html`<p class="muted">No computer yet. Pick one in Settings.</p>`}
-    ${w.folder ? html`<p class="ov-folder-row"><code class="ov-folder">${w.folder}</code><button class="icon-btn" type="button" data-action="copy-folder" data-folder="${w.folder}" aria-label="Copy the folder">${icon("copy")}</button></p>` : ""}
+    ${w.folder ? html`<p class="ov-folder-row"><code class="ov-folder nf-ico" data-nf="${NF.folder}">${w.folder}</code><button class="icon-btn" type="button" data-action="copy-folder" data-folder="${w.folder}" aria-label="Copy the folder">${icon("copy")}</button></p>` : ""}
     ${git}
     ${v.o.links.length ? html`<p class="ov-links">${v.o.links.map((l) => html`<a class="chip" href="${l.url}" target="_blank" rel="noopener noreferrer">${icon("link")}${l.label}</a>`)}</p>` : ""}`;
 }
