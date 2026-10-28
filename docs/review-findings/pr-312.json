@@ -1,0 +1,20 @@
+{
+  "3ef3cb19d66b": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/pcagent/mod.rs",
+    "reason": "`begin` checks and inserts under one hold of the ACTIVE_CHATS mutex, so two answers can never run for one chat, whatever the interleaving. In `serialized` the `chat_stopped` check and the following `begin` are two synchronous statements with no `.await` between them; the loop yields only in its 400 ms sleep. `stop_wait` polls the flag every 300 ms inside the `tokio::select!` of each step and of the model call, so a Stop does not wait for the call to end. The only window left is a Stop landing between those two statements: the waiting message is then answered as if it had been sent right after the Stop, which is correct. Covered by stop_tests.rs: one_answer_runs_at_a_time_and_only_one_waits and stop_drops_the_message_that_was_waiting.",
+    "title": "Race Condition in Stop Logic",
+    "verdict": "false_positive"
+  },
+  "672f3a0eaf24": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/pcagent/mod.rs",
+    "reason": "No lock is held when `begin` is called, so nothing is taken twice. `begin` takes ACTIVE_CHATS and releases it when it returns. The block in `serialized` that sets the waiting flag takes the mutex in its own scope and ends before the loop, and that block never calls `begin`. The mutex is a std Mutex held only for a few synchronous lines (no `.await` while it is held), so contention cannot block a thread indefinitely.",
+    "title": "Potential Deadlock",
+    "verdict": "false_positive"
+  }
+}
