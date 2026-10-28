@@ -2,7 +2,13 @@
 // Add, edit in place and delete (with Undo); search over names and values; flagged facts first.
 import { html, type SafeHtml } from "../core/html";
 import { relTime } from "../core/time";
+import { highlightHtml } from "../core/codeblocks";
+import { markdownHtml } from "../core/markdown";
+import { peekOf, shapeLabel, shapeOf, type Shape } from "../core/factformat";
+import { styleOf, textOn, type CardKind } from "../core/cardtypes";
 import type { Fact, FactKind, FactsView } from "../api/types";
+import { currentCardStyle } from "./conversation";
+import { fa } from "./faicons";
 import { icon } from "./icons";
 
 export const KINDS: { id: FactKind; label: string }[] = [
@@ -31,9 +37,36 @@ function kindSelect(name: string, current: FactKind, id: string): SafeHtml {
   return html`<select name="${name}" id="${id}" aria-label="Kind">${KINDS.map((k) => html`<option value="${k.id}" ${k.id === current ? "selected" : ""}>${k.label}</option>`)}</select>`;
 }
 
-function valueView(f: Fact): SafeHtml {
-  if (f.kind === "url" && /^https?:\/\//i.test(f.value)) return html`<a class="fact-value" href="${f.value}" target="_blank" rel="noopener noreferrer">${f.value}</a>`;
-  return html`<span class="fact-value${f.kind === "path" || f.kind === "other" ? " mono" : ""}">${f.value}</span>`;
+/** Facts the user opened (a card is closed until it is clicked; a re-draw keeps what was opened). */
+export const openFacts = new Set<string>();
+
+/** The icon and the colour of a card by the kind of fact; the colours are the command cards' own. */
+const KIND_LOOK: Record<FactKind, { icon: string; card: CardKind }> = {
+  text: { icon: "comment", card: "read" },
+  path: { icon: "folder", card: "edit" },
+  url: { icon: "globe", card: "network" },
+  location: { icon: "thumbtack", card: "system" },
+  other: { icon: "box", card: "git" },
+};
+
+/** The whole value, drawn as what it is: a link, a path, highlighted code, Markdown or plain words. */
+function bodyView(f: Fact, shape: Shape): SafeHtml {
+  switch (shape.type) {
+    case "link": return html`<a class="fact-full" href="${shape.url}" target="_blank" rel="noopener noreferrer">${shape.url}</a>`;
+    case "path": return html`<code class="fact-full fact-code">${f.value}</code>`;
+    case "code": return html`<pre class="fact-full fact-code hljs"><code>${highlightHtml(shape.text, shape.lang)}</code></pre>`;
+    case "markdown": return html`<div class="fact-full fact-md">${markdownHtml(f.value)}</div>`;
+    default: return html`<div class="fact-full fact-plain">${f.value}</div>`;
+  }
+}
+
+/** The first line, shown while the card is closed (a link stays a link you can click). */
+function peekView(f: Fact, shape: Shape): SafeHtml {
+  const { line, more } = peekOf(f.value, shape);
+  const rest = more ? html`<span class="fact-more">+${more} ${more === 1 ? "line" : "lines"}</span>` : "";
+  if (shape.type === "link") return html`<a class="fact-value" href="${shape.url}" target="_blank" rel="noopener noreferrer">${shape.url}</a>`;
+  const mono = shape.type === "code" || shape.type === "path";
+  return html`<span class="fact-value${mono ? " mono" : ""}">${line}</span>${rest}`;
 }
 
 function row(f: Fact, canEdit: boolean, editing: boolean): SafeHtml {
@@ -42,7 +75,7 @@ function row(f: Fact, canEdit: boolean, editing: boolean): SafeHtml {
       <label class="sr-only" for="fact-key-${f.id}">Name</label>
       <input name="key" id="fact-key-${f.id}" value="${f.key}" maxlength="80" required>
       <label class="sr-only" for="fact-value-${f.id}">Value</label>
-      <textarea name="value" id="fact-value-${f.id}" rows="2" maxlength="2000" required>${f.value}</textarea>
+      <textarea name="value" id="fact-value-${f.id}" rows="6" maxlength="2000" required spellcheck="false">${f.value}</textarea>
       <div class="fact-actions">${kindSelect("kind", f.kind, `fact-kind-${f.id}`)}
         <button class="btn small primary" type="submit">Save</button>
         <button class="btn small" type="button" data-action="fact-cancel">Cancel</button></div>
@@ -50,17 +83,36 @@ function row(f: Fact, canEdit: boolean, editing: boolean): SafeHtml {
   }
   const who = f.source === "user" ? "you" : "Kompanion";
   const kind = KINDS.find((k) => k.id === f.kind)?.label ?? f.kind;
-  return html`<li class="fact${f.flaggedAt ? " flagged" : ""}" data-id="${f.id}">
-    <div class="fact-main">
-      <span class="fact-key">${f.key}</span>
-      ${valueView(f)}
-      <span class="fact-meta">${f.flaggedAt ? html`<span class="chip fact-flag" title="A step found this path missing: check it and edit it">${icon("alert")} May be out of date</span>` : ""}
+  const shape = shapeOf(f.value, f.kind);
+  const look = KIND_LOOK[f.kind] ?? KIND_LOOK.other;
+  const color = styleOf(look.card, currentCardStyle()).color;
+  // "Other" says nothing about the contents: its icon follows what the value is (a command or code, a document).
+  const glyph = f.kind !== "other" ? look.icon : shape.type === "code" ? "terminal" : shape.type === "markdown" ? "file-lines" : look.icon;
+  const open = openFacts.has(f.id);
+  return html`<li class="fact fact-card${f.flaggedAt ? " flagged" : ""}${open ? " is-open" : ""}" data-id="${f.id}">
+    <details class="fact-details" ${open ? "open" : ""}>
+      <summary data-action="fact-toggle" data-id="${f.id}" title="${f.key}">
+        <span class="fact-head">
+          <span class="fact-ico" style="--kind:${color};--kind-fg:${textOn(color)}">${fa(glyph)}</span>
+          <span class="fact-key">${f.key}</span>
+          <span class="fact-tags">
+            ${f.flaggedAt ? html`<span class="fact-alert" aria-hidden="true" title="May be out of date">${icon("alert")}</span>` : ""}
+            ${canEdit ? html`<span class="fact-buttons">
+              <button class="icon-btn" type="button" data-action="fact-edit" data-id="${f.id}" aria-label="Edit ${f.key}" title="Edit">${icon("edit")}</button>
+              <button class="icon-btn" type="button" data-action="fact-delete" data-id="${f.id}" aria-label="Delete ${f.key}" title="Delete">${icon("trash")}</button>
+            </span>` : ""}
+          </span>
+        </span>
+      </summary>
+      ${bodyView(f, shape)}
+    </details>
+    <div class="fact-peek" data-action="fact-toggle" data-id="${f.id}">${peekView(f, shape)}</div>
+    <div class="fact-foot">
+      <span class="fact-meta">${f.flaggedAt ? html`<span class="fact-flag" title="A step found this path missing: check it and edit it">${icon("alert")} May be out of date</span>` : ""}
         <span class="chip fact-kind">${kind}</span> Set by ${who} · ${relTime(f.updatedAt)}</span>
+      <span class="fact-foot-tools"><span class="fact-shape">${shapeLabel(shape)}</span>
+        <button class="icon-btn fact-copy" type="button" data-action="fact-copy" data-id="${f.id}" aria-label="Copy ${f.key}" title="Copy">${icon("copy")}</button></span>
     </div>
-    ${canEdit ? html`<div class="fact-buttons">
-      <button class="icon-btn" type="button" data-action="fact-edit" data-id="${f.id}" aria-label="Edit ${f.key}" title="Edit">${icon("edit")}</button>
-      <button class="icon-btn" type="button" data-action="fact-delete" data-id="${f.id}" aria-label="Delete ${f.key}" title="Delete">${icon("trash")}</button>
-    </div>` : ""}
   </li>`;
 }
 
