@@ -1480,3 +1480,21 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 .slash-hint { color: var(--muted); font-size: 0.85rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slash-item[aria-selected="true"], .slash-item:hover { background: var(--accent-soft); }
 .slash-empty { padding: 0.4rem 0.55rem; margin: 0; }
+
+/* PANE-FIX: the right pane's header never shrinks; Activity and Facts scroll like Tasks, Machines and Access do. */
+.right > .pane-head { flex: none; }
+.facts-pane, .activity-pane { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; }
+.activity-pane { padding-bottom: 0.75rem; }
+/* The Facts fields look like the Access ones. */
+.facts-search, .fact-add input, .fact-edit input, .fact-edit textarea, form.member-add input {
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.4rem 0.6rem; color: var(--fg); font: inherit;
+}
+.facts-search:focus, .fact-add input:focus, .fact-edit input:focus, .fact-edit textarea:focus, form.member-add input:focus { outline: none; border-color: var(--accent); }
+.fact-actions select { padding: 0.4rem 0.6rem; font: inherit; }
+/* Tasks: the add-a-person row takes its own line, the field gets the room and the role picker stays small. */
+form.member-add { flex: 1 1 100%; }
+form.member-add input { flex: 1 1 8rem; }
+form.member-add select { width: auto; padding: 0.4rem 0.6rem; }
+/* Chat: the computer picker and the approval cards line up with the message box (same width, centred). */
+.pc-pick, .pc-actions { width: min(46rem, 100%); margin-inline: auto; }
+.pc-pick { margin-bottom: 0.4rem; }
