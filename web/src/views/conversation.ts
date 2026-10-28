@@ -1,6 +1,7 @@
 // Middle pane: the conversation with the project's orchestrator.
-import { html, type SafeHtml } from "../core/html";
+import { codeSpans, html, type SafeHtml } from "../core/html";
 import { renderMarkdown } from "../core/markdown";
+import { langOfPath, type Artifact } from "../core/artifact";
 import { linkSources, renderSources, splitSources } from "../core/sources";
 import { renderOverseer, splitOverseer } from "../core/overseer";
 import { splitFiles } from "../core/attachments";
@@ -74,7 +75,7 @@ function stepLine(a: PcAction): SafeHtml {
   }
   if (path) return html`<span class="step-path" title="${path}">${shortPath(path)}</span>`;
   const command = commandText(a.tool);
-  return command ? highlightHtml(command, commandLang(a.tool)) : html`${a.summary}`;
+  return command ? highlightHtml(command, commandLang(a.tool)) : codeSpans(a.summary);
 }
 
 /** A long path as its last three parts ("…/runner/src/proc.rs"); the full one is in the title. */
@@ -82,6 +83,21 @@ export function shortPath(p: string): string {
   if (p.length <= 28) return p;
   const parts = p.split("/").filter(Boolean);
   return parts.length > 3 ? `…/${parts.slice(-3).join("/")}` : p;
+}
+
+/** ARTIFACTS: the file a step wrote or read, for its Open link (kept while the chat shows it). */
+const stepFiles = new Map<string, Artifact>();
+export const stepArtifact = (id: string): Artifact | undefined => stepFiles.get(id);
+
+function fileOf(a: PcAction): Artifact | undefined {
+  const tool = a.tool ?? {};
+  const path = typeof tool.path === "string" ? tool.path : "";
+  if (!path) return undefined;
+  if (tool.tool === "write_file" && typeof tool.content === "string" && tool.append !== true && typeof tool.offset !== "number") {
+    return { title: path, lang: langOfPath(path), text: tool.content };
+  }
+  if (tool.tool === "read_file" && a.state === "done" && a.result) return { title: path, lang: langOfPath(path), text: a.result };
+  return undefined;
 }
 
 /** CMD-01 / COMPACT-UI: a step as a card: one header row (icon, type and time on the left; Explain,
@@ -98,6 +114,8 @@ function renderStep(a: PcAction, machines: Record<string, string>): SafeHtml {
   const took = !busy && a.endedAt ? elapsedText(since, Date.parse(a.endedAt)) : "";
   const icn = busy ? "spark" : a.state === "done" ? "terminal" : "close";
   const explaining = openExplains.has(a.id);
+  const file = fileOf(a);
+  if (file) stepFiles.set(a.id, file); else stepFiles.delete(a.id);
   return html`
     <details class="step step-card ${a.state}" data-step="${a.id}" data-state="${a.state}" ${busy || openSteps.has(a.id) || explaining ? "open" : ""}>
       <summary data-action="step-toggle" data-id="${a.id}" title="${a.summary}">
@@ -105,6 +123,7 @@ function renderStep(a: PcAction, machines: Record<string, string>): SafeHtml {
           ${icon(icn)}<span class="kind-tag" style="--kind:${kind.color}">${spawn ? t(spawn.kind === "task" ? "spawnTask" : "spawnChat") : kind.label}</span>
           ${a.state === "running" ? html`<span class="step-time elapsed" data-since="${since}">${elapsedText(since)}</span>` : took ? html`<span class="step-time" title="${t("cmdTook", { time: took })}">${took}</span>` : ""}
           <span class="step-tags">
+            ${file ? html`<button class="step-explain-link step-open-link" type="button" data-action="artifact-step" data-id="${a.id}" title="${t("artFileOpen")}">${t("artOpen")}</button>` : ""}
             ${command && !spawn ? html`<button class="step-explain-link" type="button" data-action="explain-toggle" data-id="${a.id}" aria-expanded="${explaining ? "true" : "false"}">${t("explainShort")}</button>` : ""}
             ${risk ? html`<span class="risk-tag risk-${risk}" title="${t("riskTip")}">${t(RISK_LABEL[risk])}</span>` : ""}
             <span class="chip ${a.state}">${STEP_LABEL[a.state] ? t(STEP_LABEL[a.state]) : a.state}</span>
@@ -450,9 +469,19 @@ export function toolsChip(s: AppState): SafeHtml {
 export function composer(): SafeHtml {
   return html`
     <div class="attach-row" id="attach-row" aria-live="polite"></div>
+    <div class="slash-menu" id="slash-menu" role="listbox" aria-label="Commands" hidden></div>
     <form class="composer" id="composer">
       <input type="file" id="attach-input" multiple hidden accept="image/png,image/jpeg,image/webp,.pdf,.txt,.md,.markdown,.csv,.json,.toml,.yaml,.yml,.xml,.html,.htm,.log,.ini,.cfg,.sql,.sh,.css,.rs,.py,.ts,.tsx,.js,.jsx,.gd,.c,.h,.cpp,.hpp,.java,.go,.rb,.kt,.cs">
-      <button class="btn attach" type="button" data-action="attach-pick" aria-label="Attach files">${icon("paperclip")}</button>
+      <input type="file" id="attach-camera" hidden accept="image/*" capture="environment">
+      <span class="attach-wrap">
+        <button class="btn attach" type="button" id="attach-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="attach-menu" aria-label="Add to the message">${icon("paperclip")}</button>
+        <span class="attach-menu" id="attach-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-attach="files">${icon("file")}<span>Files or pictures</span></button>
+          <button type="button" role="menuitem" data-attach="camera">${icon("camera")}<span>Take a photo</span></button>
+          <button type="button" role="menuitem" data-attach="screenshot">${icon("screen")}<span>Screenshot of a window or screen</span></button>
+          <button type="button" role="menuitem" data-attach="clipboard">${icon("clipboard")}<span>Paste from the clipboard</span></button>
+        </span>
+      </span>
       <label class="sr-only" for="prompt">Message</label>
       <div class="prompt-box"><textarea id="prompt" rows="1" placeholder="Ask, plan, or hand over a task…"></textarea></div>
       <button class="btn mic" type="button" id="voice-mic" data-action="voice-mic" aria-label="Speak" aria-pressed="false" hidden>${icon("mic")}</button>
