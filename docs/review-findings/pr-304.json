@@ -1,0 +1,191 @@
+{
+  "0475acd2bdbb": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "6dc3ebcbbaa8d21419e94a6e79111bb3dc87db29",
+    "path": "server/src/chat_files.rs",
+    "reason": "Not exploitable: every caller passes a fixed extension (png, jpg, webp, txt, bin, part), never a client value, and path_for only serves a whitelist of extensions with a UUID name. But save_bytes and new_file trusted their callers; both now refuse any extension outside that list (test: the_extension_of_a_stored_file_is_one_of_the_known_ones).",
+    "title": "Missing Error Handling",
+    "verdict": "bug"
+  },
+  "0f66eff4c241": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/chat_files.rs",
+    "reason": "Rust has no buffer overflow here, and the string is bounded anyway: `take(200)` is part of the same lazy iterator chain as the filter, so collect() never sees more than 200 characters. `ascii` and `encoded` are built from that name (at most 200 characters, 600 bytes encoded). The finding itself says a direct overflow is unlikely. Content-Disposition values are tested with ../../etc/pass\\\"wd;.zip, a name of dots only, control characters and non-ASCII (a_download_is_named_as_the_user_named_it).",
+    "title": "Possible Buffer Overflow",
+    "verdict": "false_positive"
+  },
+  "20c7fd0b7208": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/attach_read_tests.rs",
+    "reason": "Same as d8811a7fb3ed: a test that panics before its last line leaves its kk-read-<uuid> directory under the system temp dir, which the operating system clears. Every test in this repo cleans up with remove_dir_all(&d).ok() at the end, and a guard type would add code to test files only. The finding itself says the directories only accumulate over time.",
+    "title": "Missing Error Handling",
+    "verdict": "false_positive"
+  },
+  "21ce75d12825": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "web/src/views/conversation.ts",
+    "reason": "Dropping the accept attribute adds no XSS path: renderSent builds its markup with the html`` tag, whose esc() turns & < > \" and ' into entities for every interpolated value (core/html.ts), so a name like <script>x</script>.txt is shown as text in the title, aria-label and download attributes. The CSP also requires Trusted Types.",
+    "title": "Potential XSS Vector",
+    "verdict": "false_positive"
+  },
+  "549983f88bd4": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/attach_read.rs",
+    "reason": "std::fs::File and BufReader close the descriptor when they are dropped, on every path including errors; a Drop impl that closes it again would do nothing. Source::open returns the reader to its caller, which reads and drops it inside the same call (scan, read_page and the archive readers never store it). Same as 94335c36be5d.",
+    "title": "Resource Leak",
+    "verdict": "false_positive"
+  },
+  "56bff823bc85": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/chat_attach_web.rs",
+    "reason": "The two paths are in the same directory: receive writes its <uuid>.part file with chat_files::new_file(dir, chat_id, \\\"part\\\"), which is in the chat's own folder, and keep renames it to <uuid>.<ext> in that same folder (new_file(dir, chat_id, ...)). A rename inside one directory cannot cross filesystems. If a rename did fail, the .part file is removed by the error path of the upload and keep removes what it created.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  },
+  "575e94a75694": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/chat_attach_web.rs",
+    "reason": "The limit the finding asks for exists: kind_of_upload sends a PDF or web page over MAX_EXTRACT (256 MB) to kind file, and keep() handles kind file (rename to <uuid>.bin plus a text view) before it reaches text_of, so text_of only ever reads a PDF or web page of at most 256 MB. This was fixed in 6dc3ebc for finding d91c6a68fe34; the test an_upload_is_kept_by_its_extension_and_content covers 256 MB + 1 as a file. The >2GB example in the finding therefore never reaches the read.",
+    "title": "Potential Memory Exhaustion",
+    "verdict": "false_positive"
+  },
+  "8c5481c15c19": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/chat_attach_web.rs",
+    "reason": "The cited lines are text_of, which is only called for kind text. A file of kind file is deliberately not read as text: it is renamed to <uuid>.bin and gets its own text view (attach_docs::view), which describes a binary instead of failing. Whether an unknown extension is text is decided once, from its first 8 KB, in kind_of_upload (test an_upload_is_kept_by_its_extension_and_content).",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  },
+  "93dc40392420": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/chat_attach_web.rs",
+    "reason": "receive wraps the whole write loop in one async block and removes the .part file on any error from it: a body stream error, a write error, flush or the size limit. Test an_upload_is_streamed_to_disk_and_only_the_users_setting_limits_it checks that a refused upload leaves nothing in the chat folder. A .part file is also never served (path_for refuses the extension).",
+    "title": "Missing Error Handling",
+    "verdict": "false_positive"
+  },
+  "94335c36be5d": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/attach_read.rs",
+    "reason": "std::fs::File closes when it is dropped, including on the error path, so there is no leak. Source::open returns the BufReader or the io error and holds nothing else.",
+    "title": "Potential Resource Leak",
+    "verdict": "false_positive"
+  },
+  "ab9f40c49f92": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/attach_read_tests.rs",
+    "reason": "Same as d8811a7fb3ed and 20c7fd0b7208: a test that fails before its last line leaves its kk-read-<uuid> directory under the system temp dir, which the operating system clears; every test in this repo cleans up with remove_dir_all(&d).ok() at the end. A test that cannot create a temp directory has nothing to test and failing is the right outcome.",
+    "title": "Missing Error Handling",
+    "verdict": "false_positive"
+  },
+  "ae172cc9f2b1": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/attach_read.rs",
+    "reason": "Every call of re() passes a string literal (r\\\"...\\\") that is compiled once inside a LazyLock, and the tests exercise each of them, so a bad pattern fails the first test run, not a user request. An expect on a pattern that is fixed at compile time is the standard way to write this in Rust (it is what regex's own docs do); returning an error would add a path that can never run. The finding also cites attach_read.rs 22-24, which is a constant, not the re helper.",
+    "title": "Missing Error Handling in Regex",
+    "verdict": "false_positive"
+  },
+  "b60a9f178b47": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/chat_attach_web.rs",
+    "reason": "tokio::fs::write opens the file, writes it and closes it before it returns, on success and on failure, so no handle is left open. The remove_file after a failed write is the cleanup: the attachment is reported as failed to the client (who can send the file again), so the renamed .bin must not stay behind. The finding's second point, that the content is lost, is exactly that intended outcome.",
+    "title": "Possible Resource Leak",
+    "verdict": "false_positive"
+  },
+  "ca68bdc3d179": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/attach_read.rs",
+    "reason": "When the callback returns false, emit returns false and scan returns Ok(n) at once; the carry logic after the loop is not reached, so n is the number of lines handed to the callback, which is what the doc says (\\\"Returns the lines seen\\\"). The callers that need a total (overview, the line count of a file, the missing-line check) pass a callback that always returns true, so they scan to the end; the callers that stop early (read_page, split_parts, lines_in) use the line numbers they were given, not the return value.",
+    "title": "Potential Logic Error in Line Counting",
+    "verdict": "false_positive"
+  },
+  "d8811a7fb3ed": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/attach_read_tests.rs",
+    "reason": "A test that panics before its last line leaves its directory under the system temp dir, named kk-read-<uuid>, which the operating system clears. Every test in this repo cleans up the same way (remove_dir_all(&d).ok() at the end), and a guard type for it would add code to test files only. The finding itself calls it a minor concern for unit tests.",
+    "title": "Missing Error Handling",
+    "verdict": "false_positive"
+  },
+  "d91c6a68fe34": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "6dc3ebcbbaa8d21419e94a6e79111bb3dc87db29",
+    "path": "server/src/chat_attach_web.rs",
+    "reason": "True for a PDF or web page, which is read whole to extract its text (pdftotext takes the bytes), so with no size limit a multi-GB PDF would cost that much memory. Plain text is never read whole: it is renamed and read in parts. A PDF or web page over 256 MB is now kept as a file instead (kind_of_upload, test an_upload_is_kept_by_its_extension_and_content).",
+    "title": "Missing Error Handling",
+    "verdict": "bug"
+  },
+  "da85fed55aaa": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "87bf78797dcdef46994cc4b6fe9795983c5d81b6",
+    "path": "server/src/chat_attach_web.rs",
+    "reason": "The reviewer's claim is wrong in two parts: the original is not lost (it was renamed to <uuid>.bin and stays), and attach_docs::view cannot fail (every error inside it becomes text in the view; a panicked worker falls back to a plain description). But the write of the view file can fail, for example on a full disk, and then the renamed .bin stayed behind with no attachment pointing at it. keep now removes it when that write fails.",
+    "title": "Possible Resource Leak",
+    "verdict": "bug"
+  },
+  "e469f93d034e": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "web/src/views/attach.ts",
+    "reason": "The client-side name is never used as a path. The server keeps only the last path component of ?name= (rsplit on / and \\) for display, stores the bytes under a generated <uuid>.<ext>, and serves them through path_for, which requires a UUID name and a known extension. A download name goes through disposition(), which drops path parts, control characters and quotes.",
+    "title": "Potential Security Issue",
+    "verdict": "false_positive"
+  },
+  "e4795914ab81": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "87bf78797dcdef46994cc4b6fe9795983c5d81b6",
+    "path": "server/src/attach_read.rs",
+    "reason": "The mechanism described is not real: a line ends only at b'\\\\n' (CRLF included), so U+2028 and U+2029 are ordinary characters inside a line and the `ended` test cannot miss them; a multi-byte character split by a chunk is kept for the next chunk (test a_long_line_is_split_so_line_numbers_always_work). But checking the chunk boundary found a real off-by-one: a line of exactly 64 KiB, whose newline arrives alone in the next chunk, was counted with one extra blank line. scan now knows when a line continues from an earlier chunk (test a_newline_at_a_chunk_boundary_is_not_a_blank_line_and_only_newline_ends_a_line, which also covers CRLF and U+2028/2029).",
+    "title": "Incorrect Line Numbering for Multi-byte UTF-8",
+    "verdict": "bug"
+  },
+  "f0d7788c5dfe": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/chat_attach.rs",
+    "reason": "Text is defined here as UTF-8 without NUL bytes in the first 8 KB, which is what a text reader can show; the model gets what it can read and nothing breaks if a file is oddly written. Known binary formats never take this path: a name with a reader (docx, zip, ...) stays a file, and a file with NUL bytes is binary. Test text_is_told_from_binary_by_content.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  },
+  "fe6620fc3b84": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/chat_files.rs",
+    "reason": "The filename in Content-Disposition is never a filesystem path on the server: the file is read from the generated UUID path. disposition() keeps only the last component after / and \\, drops control characters, quotes, ; and %, so a double-encoded %2e%2e cannot appear, and the UTF-8 form is percent-encoded. Test a_download_is_named_as_the_user_named_it covers ../../etc/pass\"wd;.zip. A name of dots only now falls back to the stored name as well.",
+    "title": "Possible Security Issue",
+    "verdict": "false_positive"
+  }
+}

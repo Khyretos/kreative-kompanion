@@ -4,6 +4,7 @@ import { AUDIO_TYPES } from "./http";
 import type { AccessEvent, GrantView } from "../views/access";
 import type { KompanionApi, Lesson, ServerEvent } from "./client";
 import type { PcAction } from "./client";
+import { kindOf } from "../core/attachments";
 import type { DevSettings, TaskState, AdminSettings, DaySummary, MachineStats, Chat, Fact, FactKind, FactsView, Message, ModelProvider, Project, RoleAssignment, SearchResult, Server, Task, ChatContext } from "./types";
 
 const hoursFromNow = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
@@ -318,6 +319,7 @@ const providers: ModelProvider[] = [
 
 const overseerPrefs = { name: "Loquendo", interject: true };
 let demoMaxSteps = 10; // AUTO-01
+let demoMaxUploadMb = 0; // CHAT-09
 let demoExplain: import("./types").ExplainPrefs = { on: false, verbose: false }; // CMD-01
 const demoNotify: import("./types").NotificationPrefs = { email: "kees@example.com", onNeedsInput: true, onFailed: true, onDone: false, dailySummary: false,
   onApproval: true, mailOn: true, pushOn: true, quietFrom: "", quietTo: "", tzOffset: 0 }; // NOTIFY
@@ -454,7 +456,7 @@ export class MockApi implements KompanionApi {
   }
   async status() {
     const off = (globalThis as { __kkDemoFeatures?: Partial<import("./types").Features> }).__kkDemoFeatures ?? {};
-    return { name: "Kreative Kompanion (demo)", machineName: "kireserver", mcp: ["Web", "Stack Overflow", "Developer docs", "History", "Memory"], overseer: { ...overseerPrefs }, maxSteps: demoMaxSteps, explain: { ...demoExplain }, mcpInfo: { "Stack Overflow": "3.5 million answered programming questions", "Developer docs": "Indexed developer documentation" }, version: "0.1.0", setupNeeded: false, user: "Kees", admin: true, adult: !!(globalThis as { __kkDemoAdult?: boolean }).__kkDemoAdult, theme: "system" as const,
+    return { name: "Kreative Kompanion (demo)", machineName: "kireserver", mcp: ["Web", "Stack Overflow", "Developer docs", "History", "Memory"], maxUploadMb: demoMaxUploadMb, overseer: { ...overseerPrefs }, maxSteps: demoMaxSteps, explain: { ...demoExplain }, mcpInfo: { "Stack Overflow": "3.5 million answered programming questions", "Developer docs": "Indexed developer documentation" }, version: "0.1.0", setupNeeded: false, user: "Kees", admin: true, adult: !!(globalThis as { __kkDemoAdult?: boolean }).__kkDemoAdult, theme: "system" as const,
       features: { assets: true, gpus: true, voice: true, windshift: true, ...off } };
   }
   async setup() {}
@@ -463,6 +465,7 @@ export class MockApi implements KompanionApi {
   async setMachinesRefresh() {}
   async setGpuPins() {}
   async setMaxSteps(n: number) { demoMaxSteps = n; }
+  async setMaxUploadMb(n: number) { demoMaxUploadMb = n; }
   async setExplainPrefs(p: import("./types").ExplainPrefs) { demoExplain = { ...p }; }
   // PROV-UI: providers added in Settings (checked like the server) and new projects.
   async listCustomProviders() { return structuredClone({ providers: demoCustom, secretDirs: ["/run/secrets", "/data/secrets"] }); }
@@ -1243,8 +1246,8 @@ export class MockApi implements KompanionApi {
     step("done", "resolving dependencies...\ninstalling htop...\nexit: 0", 600);
   }
   async attach(_chatId: string, file: File) {
-    const kind = /\.(png|jpe?g|webp)$/i.test(file.name) ? "image" : "text";
-    return { name: file.name, file: `${id("f")}.${kind === "image" ? "png" : "txt"}`, kind } as import("../core/attachments").Attached;
+    const kind = kindOf(file.name);
+    return { name: file.name, file: `${id("f")}.${kind === "image" ? "png" : kind === "file" ? "bin" : "txt"}`, kind } as import("../core/attachments").Attached;
   }
   async send(chatId: string, text: string, machineId?: string, _effort?: unknown, attachments: import("../core/attachments").Attached[] = []) {
     if (attachments.length) text += "\n\n:::files\n" + JSON.stringify(attachments);

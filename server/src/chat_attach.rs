@@ -27,12 +27,27 @@ pub fn split(text: &str) -> (String, Vec<Attached>) {
     (text.to_string(), vec![])
 }
 
-pub fn kind_for(name: &str) -> Option<&'static str> {
+/// What a file is kept as, by its extension: "image", "text" (read by the model) or "file" (anything else, only stored and
+/// downloaded; upload turns an unknown extension into "text" when the content reads as text).
+pub fn kind_for(name: &str) -> &'static str {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_lowercase());
-    match ext.as_deref()? {
-        "png" | "jpg" | "jpeg" | "webp" => Some("image"),
-        "pdf" | "md" | "markdown" | "txt" | "text" | "rst" | "csv" | "json" | "toml" | "yaml" | "yml" | "xml" | "html" | "htm" | "log" | "ini" | "cfg" | "sql" | "sh" | "css" | "rs" | "py" | "ts" | "tsx" | "js" | "jsx" | "gd" | "c" | "h" | "cpp" | "hpp" | "java" | "go" | "rb" | "kt" | "cs" => Some("text"),
-        _ => None,
+    match ext.as_deref() {
+        Some("png" | "jpg" | "jpeg" | "webp") => "image",
+        Some("pdf" | "md" | "markdown" | "txt" | "text" | "rst" | "csv" | "json" | "toml" | "yaml" | "yml" | "xml" | "html" | "htm" | "log" | "ini" | "cfg" | "sql" | "sh" | "css" | "rs" | "py" | "ts" | "tsx" | "js" | "jsx" | "gd" | "c" | "h" | "cpp" | "hpp" | "java" | "go" | "rb" | "kt" | "cs") => "text",
+        _ => "file",
+    }
+}
+
+/// Bytes of the start of a file that tell text from binary.
+pub const SNIFF: usize = 8192;
+
+/// Whether the start of a file is UTF-8 text without NUL bytes (an unknown extension such as .lua or .tscn that holds text).
+/// `cut` is true when `head` is only the start: a character cut in half at its end is then not a sign of binary data.
+pub fn looks_like_text(head: &[u8], cut: bool) -> bool {
+    if head.contains(&0) { return false }
+    match std::str::from_utf8(head) {
+        Ok(_) => true,
+        Err(e) => cut && e.error_len().is_none(),
     }
 }
 
