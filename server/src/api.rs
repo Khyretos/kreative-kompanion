@@ -300,6 +300,14 @@ pub async fn send(
         return Ok(StatusCode::ACCEPTED);
     }
 
+    // STOP-01: "stop" written while the chat is working ends it; it is not a new question.
+    if b.attachments.is_empty() && crate::pcagent::chat_busy(&chat_id) && crate::pcagent::is_stop_word(&text) {
+        crate::pcagent::stop_chat_now(&s, &u.id, &chat_id).await?;
+        let m = insert_message(&s, &chat_id, "orchestrator", "Stopped. Nothing more runs until you write again.").await?;
+        s.bus.send_many(&to, Event::Message { message: m });
+        return Ok(StatusCode::ACCEPTED);
+    }
+
     start_answer(&s, &u, &owner_id, &chat_id, &to, b.machine_id).await?;
     Ok(StatusCode::ACCEPTED)
 }
@@ -334,10 +342,12 @@ async fn start_answer(s: &AppState, u: &User, owner_id: &str, chat_id: &str, to:
         let Some((machine_name,)) = machine else { return Err(ApiError::NotFound) };
         // PC-SYNC: the chat remembers the computer it was last used with.
         sqlx::query("UPDATE chats SET machine_id = ? WHERE id = ?").bind(&machine_id).bind(chat_id).execute(&s.db).await?;
-        tokio::spawn(crate::pcagent::run(s.clone(), u.id.clone(), chat_id.to_string(), machine_id, machine_name, role));
+        let (s2, owner) = (s.clone(), owner_id.to_string());
+        tokio::spawn(crate::pcagent::serialized(chat_id.to_string(), owner.clone(), move || crate::pcagent::agents_changed(&s2, &owner), crate::pcagent::run(s.clone(), u.id.clone(), chat_id.to_string(), machine_id, machine_name, role)));
         return Ok(());
     }
-    tokio::spawn(answer(s.clone(), owner_id.to_string(), chat_id.to_string(), role, owner_id == u.id));
+    let (s2, owner) = (s.clone(), owner_id.to_string());
+    tokio::spawn(crate::pcagent::serialized(chat_id.to_string(), owner.clone(), move || crate::pcagent::agents_changed(&s2, &owner), answer(s.clone(), owner_id.to_string(), chat_id.to_string(), role, owner_id == u.id)));
     Ok(())
 }
 
@@ -437,6 +447,7 @@ pub(crate) async fn insert_message(
 
 /// `tools`: the chat's MCP tools only run for the owner (PROJECT-SHARING: an editor's message is answered without them).
 pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: RoleAssignment, tools: bool) {
+    crate::pcagent::clear_stop(&chat_id); // a Stop from an earlier answer doesn't count
     let to = match crate::sharing::chat_audience(&s.db, &chat_id).await {
         Ok(to) => to,
         Err(e) => {
@@ -644,7 +655,17 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
             Err(e) => error = Some(format!("{e:#}")),
             Ok(stream) => {
                 tokio::pin!(stream);
-                while let Some(chunk) = stream.next().await {
+                loop {
+                    // STOP-01: Stop ends the reply; what was written so far stays.
+                    if crate::pcagent::chat_stopped(&chat_id) {
+                        text.push_str("\n\n_(stopped by you)_");
+                        break;
+                    }
+                    let chunk = match tokio::time::timeout(std::time::Duration::from_millis(300), stream.next()).await {
+                        Err(_) => continue,
+                        Ok(None) => break,
+                        Ok(Some(c)) => c,
+                    };
                     match chunk {
                         Ok(Chunk::Text(t)) => {
                             text.push_str(&t);

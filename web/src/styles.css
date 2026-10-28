@@ -270,7 +270,7 @@ input[type="url"]:focus, select:focus, textarea:focus { outline: none; border-co
 .dot.ok { background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 25%, transparent); }
 .new-chat { width: 100%; justify-content: flex-start; }
 .nav { flex: 1; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 0.5rem; margin: 0 -0.25rem; padding: 0 0.25rem; }
-.nav .label { padding: 0.75rem 0.5rem 0.25rem; }
+.nav .label { display: flex; align-items: center; gap: 0.4rem; padding: 0.75rem 0.5rem 0.25rem; }
 @media (max-height: 640px) { .left { overflow-y: auto; } .nav { flex: none; overflow-y: visible; } }
 .projects, .loose { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 .project-head {
@@ -350,9 +350,9 @@ input[type="url"]:focus, select:focus, textarea:focus { outline: none; border-co
 .member-remove { width: 1.5rem; height: 1.5rem; flex: none; }
 @media (max-width: 760px), (hover: none) { .member-remove { width: 2.75rem; height: 2.75rem; } }
 /* One row: name, role, Add (it wraps only when the pane is narrower than that). */
-form.member-add { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; flex: 1 1 13rem; min-width: 0; }
-form.member-add input { flex: 1 1 5rem; width: auto; min-width: 0; font: inherit; }
-form.member-add select { flex: 0 0 auto; width: auto; font: inherit; }
+form.member-add { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; flex: 1 1 100%; min-width: 0; }
+form.member-add input { flex: 1 1 8rem; width: auto; min-width: 0; font: inherit; }
+form.member-add select { flex: 0 0 auto; width: auto; padding: 0.4rem 0.6rem; font: inherit; }
 form.member-add .member-error:empty { display: none; }
 .member-error { flex: 1 1 100%; font-size: 0.85rem; }
 .ov-desc { margin: 0; color: var(--fg); }
@@ -510,11 +510,10 @@ li.task.dragging { opacity: 0.5; }
 }
 .conv-title { flex: 1; min-width: 0; display: grid; }
 .conv-title h1 { font-size: 1.05rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.messages { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 1.5rem 1.25rem; display: flex; flex-direction: column; gap: 1.5rem; }
+.messages { flex: 1; overflow: hidden auto; padding: 1.5rem 1.25rem; display: flex; flex-direction: column; gap: 1.5rem; }
 .msg { width: min(46rem, 100%); margin-inline: auto; display: grid; gap: 0.35rem; }
 /* A long word, link or wide picture wraps or scales inside the message; it never widens the list (no sideways bar). */
 .msg > * { min-width: 0; max-width: 100%; }
-.msg .body { overflow-wrap: anywhere; }
 .msg header { display: flex; gap: 0.6rem; align-items: center; font-size: 0.8rem; }
 .msg .who { font-weight: 650; }
 /* MSG-ACT: Copy, Edit and resend, Regenerate under a message: quiet until the message is hovered
@@ -982,8 +981,7 @@ input[type="radio"] { flex: none; width: 1.2rem; height: 1.2rem; margin: 0; acce
 }
 :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"]), textarea):focus { outline: none; border-color: var(--accent); }
 :where(input, textarea)::placeholder { color: var(--muted); }
-/* Sidebar headers carry an icon; the top bar's buttons sit closer together on a desktop. */
-.nav .label { display: flex; align-items: center; gap: 0.4rem; }
+/* Sidebar headers carry an icon (the .nav .label rule above lays them out); the top bar's buttons sit closer together on a desktop. */
 .nav .label .icon { width: 0.95rem; height: 0.95rem; color: var(--accent); }
 @media (min-width: 761px) {
   .conv-head { gap: 0.5rem; padding-right: 0.75rem; }
@@ -993,6 +991,7 @@ input[type="radio"] { flex: none; width: 1.2rem; height: 1.2rem; margin: 0; acce
 
 /* Demo mode (opened as a file or with ?demo): make it obvious the data is made up. */
 body.demo::before {
+  pointer-events: none; /* the banner never takes a click from what sits under it */
   content: "Demo: example data, not your server";
   position: fixed; inset: auto 0 0 0; z-index: 100; padding: 0.25rem 1rem;
   text-align: center; font-size: 0.8rem; font-weight: 600;
@@ -1387,7 +1386,7 @@ button[aria-busy="true"]::after {
 .fact-add, .fact-edit { display: grid; gap: 0.35rem; }
 .fact-add input, .fact-edit input, .fact-edit textarea { width: 100%; min-width: 0; }
 .fact-actions { display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; }
-.fact-actions select { flex: 1 1 6rem; min-width: 0; }
+.fact-actions select { flex: 1 1 6rem; min-width: 0; padding: 0.4rem 0.6rem; font: inherit; }
 .facts-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
 .fact { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .fact.flagged { border-left: 3px solid var(--attn); }
@@ -1548,7 +1547,7 @@ select option:checked { background: var(--brand); color: var(--on-brand); }
 .attach-img:hover .attach-zoom, .attach-img:focus-visible .attach-zoom { opacity: 1; }
 @media (hover: none) { .attach-zoom { opacity: 1; } }
 .msg .body figure.media img { cursor: zoom-in; }
-dialog.lightbox { width: calc(100vw - 1.5rem); height: calc(100dvh - 1.5rem); max-width: none; max-height: none; place-items: stretch; align-items: stretch; padding: 0.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--fg); display: flex; flex-direction: column; gap: 0.5rem; }
+dialog.lightbox { width: calc(100vw - 1.5rem); height: calc(100dvh - 1.5rem); max-width: none; max-height: none; place-items: stretch; padding: 0.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--fg); display: flex; flex-direction: column; gap: 0.5rem; }
 dialog.lightbox:not([open]) { display: none; }
 dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 .lightbox-bar { display: flex; align-items: center; gap: 0.5rem; }
@@ -1579,3 +1578,34 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 /* The cursor sits where the text is drawn: the field and its coloured copy shape every glyph the same way
    (kerning and ligatures across the copy's spans are what moved the cursor off by a character). */
 .prompt-box textarea, .lm-mirror { font-kerning: none; font-variant-ligatures: none; font-feature-settings: "liga" 0, "clig" 0, "calt" 0; text-rendering: optimizeSpeed; tab-size: 4; }
+
+/* PANE-FIX: the right pane's header never shrinks; Activity and Facts scroll like Tasks, Machines and Access do. */
+.right > .pane-head { flex: none; }
+.facts-pane, .activity-pane { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; }
+.activity-pane { padding-bottom: 0.75rem; }
+/* The Facts fields look like the Access ones. */
+.facts-search, .fact-add input, .fact-edit input, .fact-edit textarea, form.member-add input {
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.4rem 0.6rem; color: var(--fg); font: inherit;
+}
+.facts-search:focus, .fact-add input:focus, .fact-edit input:focus, .fact-edit textarea:focus, form.member-add input:focus { outline: none; border-color: var(--accent); }
+/* Tasks: the add-a-person row (form.member-add above) takes its own line, the field gets the room and the role picker stays small. */
+/* Chat: the computer picker and the approval cards line up with the message box (same width, centred). */
+.pc-pick, .pc-actions { width: min(46rem, 100%); margin-inline: auto; }
+
+/* AGENTS-01: the Agents tab: one card per agent working now. */
+.agents-pane { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0.75rem; display: grid; align-content: start; gap: 0.6rem; }
+.agents-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.agents-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.agent-card { display: grid; gap: 0.3rem; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-left: 3px solid var(--link); border-radius: var(--radius); background: var(--surface-2); min-width: 0; }
+.agent-card.state-approval { border-left-color: var(--attn); }
+.agent-card.state-stopping { border-left-color: var(--muted); opacity: 0.75; }
+.agent-top { display: flex; align-items: center; gap: 0.5rem; }
+.agent-kind { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.agent-kind .icon { width: 0.95rem; height: 0.95rem; }
+.agent-state { font-size: 0.72rem; }
+.agent-top .elapsed { margin-left: auto; font-variant-numeric: tabular-nums; }
+.agent-title { font-weight: 600; color: var(--fg-strong); overflow-wrap: anywhere; }
+.agent-title .linklike { font: inherit; text-align: left; }
+.agent-step { overflow-wrap: anywhere; font-family: var(--mono); font-size: 0.78rem; max-height: 4.5rem; overflow: hidden; }
+.agent-actions { display: flex; justify-content: flex-end; }
+.agent-actions .icon { width: 0.8rem; height: 0.8rem; }

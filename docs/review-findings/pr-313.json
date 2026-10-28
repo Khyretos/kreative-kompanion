@@ -1,0 +1,20 @@
+{
+  "4a4044cd7784": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "web/src/views/agents.ts",
+    "reason": "Both cases are already handled. An empty or missing `a.step` renders as \"Thinking…\" in the muted style (`${a.step || \"Thinking…\"}`, `${a.step ? \"\" : \"muted\"}`). `elapsedText` cannot throw on a bad or missing `since`: `Date.parse` gives NaN, `Math.max(0, NaN)` stays NaN, and the function returns \"\" for NaN.",
+    "title": "Missing Error Handling",
+    "verdict": "false_positive"
+  },
+  "edf4b3837bc7": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "",
+    "path": "server/src/pcagent/mod.rs",
+    "reason": "The check and the insert in `begin` happen under one hold of the mutex, so two simultaneous messages cannot both start an answer. The waiting flag is set under a second hold: if the running answer ended in between, the `None => {}` arm sends the message to the loop, which calls `begin` again; if another message set the flag first, `Some(_) => return` drops this one, because its text is already in the history the waiting answer will read. No state is left inconsistent. Covered by stop_tests.rs (one_answer_runs_at_a_time_and_only_one_waits, stop_drops_the_message_that_was_waiting).",
+    "title": "Potential Race Condition",
+    "verdict": "false_positive"
+  }
+}
