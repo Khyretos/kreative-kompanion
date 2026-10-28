@@ -45,7 +45,7 @@ const STEP_LABEL: Record<string, Key> = {
 
 
 /** The left icon of a step card: what kind of step it is. It does not change with the step's state (that is the status on the right). */
-const KIND_ICON: Record<CardKind, string> = { read: "file-lines", edit: "pen-to-square", run: "terminal", network: "globe", system: "gear", git: "code-branch" };
+export const KIND_ICON: Record<CardKind, string> = { read: "file-lines", edit: "pen-to-square", run: "terminal", network: "globe", system: "gear", git: "code-branch" };
 function kindIcon(kind: CardKind, spawn: boolean): string {
   return spawn ? "share-nodes" : KIND_ICON[kind];
 }

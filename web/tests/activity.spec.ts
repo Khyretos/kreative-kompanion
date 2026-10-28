@@ -50,4 +50,30 @@ test.describe("Activity tab demo", () => {
     await card.locator("summary").click();
     await expect(card.locator("figure.output.diff")).toBeVisible();
   });
+
+  test("a step is a card like a fact: header, body and footer, and it opens and closes", async ({ page }) => {
+    await page.click('[data-action="tab"][data-tab="activity"]');
+    const card = page.locator(".act-step", { hasText: "Edit hyprland.lua" }).first();
+    await expect(card.locator("summary .act-ico")).toBeVisible();
+    await expect(card.locator(".act-foot")).toContainText("soucouyant");
+    await expect(card.locator(".act-foot .act-kind")).toBeVisible();
+    // The icon is a plain glyph in the card colour: no square behind it.
+    const ico = await card.locator(".act-ico").evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color }));
+    expect(ico.bg).toBe("rgba(0, 0, 0, 0)");
+    // Closed: the first line of the output; the whole output is hidden.
+    await expect(card.locator(".act-peek")).toBeVisible();
+    await expect(card.locator("figure.output")).toBeHidden();
+    // Open: the whole output, no peek; the footer stays.
+    await card.locator("summary").click();
+    await expect(card.locator("figure.output")).toBeVisible();
+    await expect(card.locator(".act-peek")).toBeHidden();
+    await expect(card.locator(".act-foot")).toBeVisible();
+    // Open again to minimise: back to the peek.
+    await card.locator("summary").click();
+    await expect(card.locator("figure.output")).toBeHidden();
+    await expect(card.locator(".act-peek")).toBeVisible();
+    // The peek opens it too.
+    await card.locator(".act-peek").click();
+    await expect(card.locator("figure.output")).toBeVisible();
+  });
 });
