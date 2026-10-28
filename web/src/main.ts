@@ -2794,7 +2794,12 @@ function applyComposerAccess(s: AppState): void {
   const note = form.querySelector<HTMLElement>(".composer-readonly");
   if (note) note.hidden = !readOnly;
   const stopBtn = document.getElementById("stop-chat");
-  if (stopBtn) stopBtn.hidden = !s.messages.some((m) => m.streaming);
+  // STOP-01: Stop shows whenever the chat is working: a reply streaming, a step running or waiting for approval,
+  // or the last message is still the user's (the model is thinking). Before, only a streaming reply showed it.
+  const working = s.messages.some((m) => m.streaming)
+    || s.pcActions.some((a) => a.state === "pending" || a.state === "granting" || a.state === "running")
+    || (s.messages.length > 0 && s.messages[s.messages.length - 1].author === "user");
+  if (stopBtn) stopBtn.hidden = !working;
 }
 
 // PROJ-ARCHIVE: the project leaves (or rejoins) the list in the same frame, then the server is told;
