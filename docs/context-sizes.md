@@ -22,6 +22,7 @@ Per provider and model, the first of these that exists:
    | Ollama | `GET /api/ps`, else `POST /api/show` | the loaded context, else `num_ctx`, else Ollama's default 4096 (not the model's maximum) |
    | LM Studio | `GET /api/v0/models` | `loaded_context_length` of a loaded model |
    | Anthropic | `GET /v1/models/{id}` | `max_input_tokens` |
+
 5. **Known by name**: common cloud models (Claude, GPT, Gemini, DeepSeek, Grok, Mistral).
 
 Refusal messages that are understood: OpenAI, vLLM, DeepSeek ("maximum context length is N"), Mistral, Anthropic
