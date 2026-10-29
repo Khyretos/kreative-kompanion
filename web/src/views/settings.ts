@@ -7,6 +7,8 @@ import { EFFORT_LABELS } from "./tasks";
 import { pageHead } from "./pagehead";
 import { renderAdmin } from "./admin";
 import { DEFAULT_STYLE, KINDS, styleOf } from "../core/cardtypes";
+import { fa } from "./faicons";
+import { KIND_ICON } from "./conversation";
 import { enabled as deskNotifyOn } from "../core/desknotify";
 import { t } from "../core/i18n";
 
@@ -103,6 +105,7 @@ function cardSection(s: AppState): SafeHtml {
     <ul class="card-kinds">${KINDS.map((k) => {
       const st = styleOf(k, s.cardStyle);
       return html`<li style="--kind:${st.color}">
+        <span class="kind-ico" aria-hidden="true">${fa(KIND_ICON[k])}</span>
         <span class="kind-tag">${st.label}</span>
         <label class="sr-only" for="card-label-${k}">Label for ${DEFAULT_STYLE[k].label}</label>
         <input id="card-label-${k}" data-kind="${k}" class="card-label" value="${st.label}" maxlength="30">

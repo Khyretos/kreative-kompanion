@@ -72,3 +72,16 @@ for (const width of [390, 1280]) {
     expect((await card.boundingBox())!.height).toBeLessThan(140);
   });
 }
+
+test("Settings shows each card type's icon in front of its colour", async ({ page }) => {
+  await page.goto("/?demo");
+  await page.click("button.found-server");
+  await page.click('[data-action="settings"]');
+  const rows = page.locator(".card-kinds li");
+  await expect(rows.first()).toBeVisible();
+  const n = await rows.count();
+  expect(n).toBeGreaterThan(3);
+  await expect(page.locator(".card-kinds li .kind-ico svg")).toHaveCount(n);
+  const box = await page.locator(".card-kinds li .kind-ico svg").first().boundingBox();
+  expect(box!.width).toBeLessThan(18);
+});

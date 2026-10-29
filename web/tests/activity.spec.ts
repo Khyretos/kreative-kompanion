@@ -22,7 +22,7 @@ test.describe("Activity tab demo", () => {
     await expect(card.locator(".act-grant")).toContainText("allowed once · 10 min · removed after");
 
     // There is no separate card whose text is just the one-step grant
-    await expect(page.locator(".act-grant-card", { hasText: "one step" })).toHaveCount(0);
+    await expect(page.locator(".act-note", { hasText: "one step" })).toHaveCount(0);
 
     await page.screenshot({ path: "test-results/activity-1280.png" });
   });
@@ -30,8 +30,23 @@ test.describe("Activity tab demo", () => {
   test("the standalone always-allow grant has its own compact card", async ({ page }) => {
     await page.click('[data-action="tab"][data-tab="activity"]');
     
-    // .act-grant-card with text "always allow" is visible
-    await expect(page.locator(".act-grant-card", { hasText: "always allow" })).toBeVisible();
+    await expect(page.locator(".act-note", { hasText: "always allow" })).toBeVisible();
+  });
+
+  test("a refused entry is a card like a step: header, dark body, footer", async ({ page }) => {
+    await page.click('[data-action="tab"][data-tab="activity"]');
+    const card = page.locator(".act-note.refused", { hasText: "kk-engine" });
+    await expect(card).toBeVisible();
+    await expect(card.locator(".act-head .act-ico")).toBeVisible();
+    await expect(card.locator(".act-head .act-text")).toContainText("Refused /media/development/Software/kk-engine");
+    await expect(card.locator(".act-head .chip.refused")).toHaveText("Refused");
+    await expect(card.locator(".act-peek")).toHaveText("shell");
+    await expect(card.locator(".act-foot")).toContainText("soucouyant");
+    await expect(card.locator(".act-foot time")).toBeVisible();
+    // The body is the same dark strip as a step's.
+    const peek = await card.locator(".act-peek").evaluate((el) => getComputedStyle(el).backgroundColor);
+    const stepPeek = await page.locator(".act-step:not(.act-note) .act-peek").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(peek).toBe(stepPeek);
   });
 
   test("failed only hides the done step", async ({ page }) => {

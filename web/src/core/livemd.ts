@@ -94,6 +94,9 @@ export function liveMarkdown(src: string): DocumentFragment {
 
 /** Puts a mirror behind the textarea; returns a function that re-syncs it (call after setting .value). */
 export function attachLiveMarkdown(ta: HTMLTextAreaElement): () => void {
+  // A phone keyboard composes text in place and the transparent-text mirror made typing slow and laggy there:
+  // on a touch screen the box stays a plain textarea (no styling, nothing to keep in sync).
+  if (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) return () => {};
   const wrap = ta.parentElement!;
   const mirror = document.createElement("div");
   mirror.className = "lm-mirror";

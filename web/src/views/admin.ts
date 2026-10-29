@@ -4,7 +4,7 @@ import { t } from "../core/i18n";
 import { html, type SafeHtml } from "../core/html";
 import type { SmtpFromEnv, AdminSettings } from "../api/types";
 import { CODE_THEMES, getCodeTheme, getLigatures } from "../core/codeblocks";
-import { zoomLevel } from "../core/zoom";
+import { getZoomNote, zoomLevel } from "../core/zoom";
 
 export function renderAdmin(a: AdminSettings, smtpPasswordSet: boolean, theme: "system" | "light" | "dark", isAdmin: boolean, smtpFromEnv?: SmtpFromEnv | null): SafeHtml {
   return html`
@@ -39,6 +39,8 @@ export function renderAdmin(a: AdminSettings, smtpPasswordSet: boolean, theme: "
         <button class="btn small" type="button" data-action="zoom-in" aria-label="Bigger" title="Bigger (Ctrl and plus)">+</button>
         <button class="btn small" type="button" data-action="zoom-reset" title="Back to 100% (Ctrl and 0)">Reset</button>
         <small class="muted">Ctrl and scroll, or Ctrl and plus / minus, does the same anywhere in the app.</small>
+        <label class="zoom-note-pick"><input type="checkbox" id="zoom-note" ${getZoomNote() ? "checked" : ""}>
+          Show the size (for example 115%) in a short note when zooming</label>
       </div>
       ${isAdmin ? html`
         <form id="admin-form" class="admin-form">

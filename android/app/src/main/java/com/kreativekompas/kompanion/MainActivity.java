@@ -1,13 +1,10 @@
 package com.kreativekompas.kompanion;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.os.Build.VERSION;
 import android.os.Bundle;
 import android.webkit.CookieManager;
-import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.window.OnBackInvokedDispatcher;
@@ -18,8 +15,6 @@ import android.window.OnBackInvokedDispatcher;
 public final class MainActivity extends Activity {
     /** Android 13 (API 33): notification permission and back callbacks. */
     private static final int TIRAMISU = 33;
-    /** Request code of the notification permission. */
-    private static final int ASK_NOTIFICATIONS = 1;
     /** Asks the page to handle back; it answers true when it did. */
     private static final String PAGE_BACK =
         "window.kompanionBack ? window.kompanionBack() : false";
@@ -28,6 +23,8 @@ public final class MainActivity extends Activity {
     private WebView web;
     /** The chosen server's URL (client mode, Server). */
     private String server;
+    /** The notification and microphone permissions. */
+    private Permissions permissions;
 
     /** Created by Android. */
     public MainActivity() {
@@ -48,13 +45,14 @@ public final class MainActivity extends Activity {
             }
             server = Server.url(this);
             web = findViewById(R.id.web);
+            permissions = new Permissions(this, server);
             setUpWebView();
             if (state == null) {
                 web.loadUrl(startUrl(getIntent()));
             } else {
                 web.restoreState(state);
             }
-            askForNotifications();
+            permissions.notifications();
             SettingsActivity.showOnceForMaker(this);
             Distributors.choose(this);
         } else {
@@ -73,18 +71,7 @@ public final class MainActivity extends Activity {
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(web, false);
         web.setWebViewClient(new WebClient(this, server));
-        web.setWebChromeClient(new WebChromeClient());
-    }
-
-    /** Android 13 and later: ask once for the notification permission. */
-    private void askForNotifications() {
-        if (VERSION.SDK_INT >= TIRAMISU
-            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(
-                new String[] {Manifest.permission.POST_NOTIFICATIONS},
-                ASK_NOTIFICATIONS);
-        }
+        web.setWebChromeClient(permissions);
     }
 
     /**
@@ -119,6 +106,13 @@ public final class MainActivity extends Activity {
             url = null;
         }
         return url;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(final int code,
+            final String[] asked, final int[] results) {
+        super.onRequestPermissionsResult(code, asked, results);
+        permissions.result(code, results);
     }
 
     @Override

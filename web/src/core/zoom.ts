@@ -5,6 +5,7 @@
 import { toastOk } from "./toast";
 
 const KEY = "kk-zoom";
+const NOTE_KEY = "kk-zoom-note";
 /** The sizes Ctrl+plus and Ctrl+minus walk through (1 = 100%). */
 export const STEPS = [0.75, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2];
 
@@ -19,6 +20,15 @@ export function nextStep(current: number, dir: 1 | -1): number {
 export function clean(raw: unknown): number {
   const n = typeof raw === "string" ? Number(raw) : typeof raw === "number" ? raw : NaN;
   return Number.isFinite(n) && n >= STEPS[0]! && n <= STEPS[STEPS.length - 1]! ? n : 1;
+}
+
+/** Whether zooming says the new size in a note (on unless turned off in Settings > Appearance). */
+export function getZoomNote(): boolean {
+  try { return localStorage.getItem(NOTE_KEY) !== "off"; } catch { return true; }
+}
+
+export function setZoomNote(on: boolean): void {
+  try { if (on) localStorage.removeItem(NOTE_KEY); else localStorage.setItem(NOTE_KEY, "off"); } catch { /* private window: this tab only */ }
 }
 
 let current = 1;
@@ -36,7 +46,7 @@ function apply(f: number): void {
 export function setZoom(f: number, say = true): void {
   apply(f);
   try { if (f === 1) localStorage.removeItem(KEY); else localStorage.setItem(KEY, String(f)); } catch { /* private window: this tab only */ }
-  if (say) toastOk(`Text size ${Math.round(f * 100)}%`, 1200);
+  if (say && getZoomNote()) toastOk(`Text size ${Math.round(f * 100)}%`, 1800);
 }
 
 export function zoomBy(dir: 1 | -1): void {

@@ -115,12 +115,22 @@ export function card(it: ActivityItem): SafeHtml {
     it.kind === "grant" ? "Allowed" : it.kind === "revoke" ? "Removed" : "Refused";
   const mainText = it.target ?? it.text;
 
-  return html`<div class="act-card act-grant-card ${it.kind}">
-    ${icon("pin")}
-    <span>${actionText} ${mainText}</span>
-    <span class="muted small">${it.detail ?? ""}</span>
-    <span class="muted small">${it.machine}</span>
-    <time datetime="${it.at}" title="${timeTitle}">${ago(it.at)}</time>
+  // A grant, a removed grant or a refusal is the same card as a step: header (icon, what, chip), dark body (the detail; for
+  // a refusal the tool that was refused), footer (kind, computer, when). It is a note, so it does not fold.
+  const kindLabel = it.kind === "grant" ? "Grant" : it.kind === "revoke" ? "Revoked" : "Refused";
+  return html`<div class="act-step act-note ${it.kind}" data-id="${stepKey(it)}">
+    <div class="act-note-head">
+      <span class="act-head">
+        <span class="act-ico">${icon("pin")}</span>
+        <span class="act-text">${actionText} ${mainText}</span>
+        <span class="chip ${it.kind}">${actionText}</span>
+      </span>
+    </div>
+    <div class="act-peek act-static"><span class="act-peek-line${it.detail ? "" : " act-none"}">${it.detail ?? "No details."}</span></div>
+    <div class="act-foot">
+      <span class="chip act-kind">${kindLabel}</span>
+      <span class="act-foot-meta">${it.machine} · <time datetime="${it.at}" title="${timeTitle}">${ago(it.at)}</time></span>
+    </div>
   </div>`;
 }
 
