@@ -369,6 +369,19 @@ mod tests {
         }
     }
 
+    #[test]
+    fn local_servers_name_the_queue_and_the_backend() {
+        let mut local = provider(ProviderKind::OpenaiCompatible);
+        local.local = true;
+        let too_big = reqwest::StatusCode::PAYLOAD_TOO_LARGE;
+        let down = reqwest::StatusCode::SERVICE_UNAVAILABLE;
+        assert_eq!(failure(&local, too_big, "{\"error\":\"Request too large for the shared GPU: over 1 MB.\"}", 1),
+                   "P answered 413 (request too large for the GPU queue): Request too large for the shared GPU: over 1 MB.");
+        assert_eq!(failure(&local, down, "", 3), "P answered 503 (the model backend is down) (after 3 tries)");
+        let cloud = provider(ProviderKind::OpenaiCompatible);
+        assert_eq!(failure(&cloud, too_big, "", 1), "P answered 413 (the request was too big)");
+    }
+
     fn msgs() -> Vec<ChatMessage> {
         let m = |role: &str, content: &str| ChatMessage {
             role: role.into(),
