@@ -37,13 +37,18 @@ jobs:
             -v kompanion-cargo-registry:/usr/local/cargo/registry \
             -v kompanion-target-server:/cache/target \
             rust:1-alpine sh -eu <<'BUILD'
-          apk add --no-cache -q git musl-dev
+          apk add --no-cache -q git musl-dev mold cargo-nextest
+          # mold links the test binaries; nextest runs every test in its own
+          # process, in parallel across the binaries. Doctests stay on cargo
+          # test (nextest can't run them); server and runner are binaries, so
+          # only machine-stats has any.
+          export RUSTFLAGS="-C link-arg=-fuse-ld=mold"
           # Start the target dir over when it passes 8 GB, so the cache can't fill the disk.
           [ "$(du -sm /cache/target | cut -f1)" -lt 8000 ] || rm -rf /cache/target/*
           mkdir /src && cd /src && git init -q .
           git -c http.extraHeader="Authorization: token $TOKEN" fetch -q --depth 1 "$REPO_URL" "$SHA" && git checkout -q FETCH_HEAD
-          (cd machine-stats && cargo test)
-          (cd server && cargo test --locked)
+          (cd machine-stats && cargo nextest run && cargo test --doc)
+          (cd server && cargo nextest run --locked)
           BUILD
 
   skills:
@@ -88,7 +93,9 @@ jobs:
 
   web-live:
     # Browser tests in demo mode: every page updates without a reload.
-    runs-on: ubuntu-latest
+    # linux-big (Kees, 2026-10-31): kireserver or soucouyant; on the WSL worker
+    # this job took 17 minutes against 2.5 on kireserver (21-day medians).
+    runs-on: linux-big
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble
     steps:
@@ -117,12 +124,14 @@ jobs:
             -v kompanion-cargo-registry:/usr/local/cargo/registry \
             -v kompanion-target-runner:/cache/target \
             rust:1-alpine sh -eu <<'BUILD'
-          apk add --no-cache -q git musl-dev
+          apk add --no-cache -q git musl-dev mold cargo-nextest
+          # mold and nextest as in the server job (the runner is a binary: no doctests).
+          export RUSTFLAGS="-C link-arg=-fuse-ld=mold"
           # Start the target dir over when it passes 8 GB, so the cache can't fill the disk.
           [ "$(du -sm /cache/target | cut -f1)" -lt 8000 ] || rm -rf /cache/target/*
           mkdir /src && cd /src && git init -q .
           git -c http.extraHeader="Authorization: token $TOKEN" fetch -q --depth 1 "$REPO_URL" "$SHA" && git checkout -q FETCH_HEAD
-          cd runner && cargo test && cargo build --release
+          cd runner && cargo nextest run && cargo build --release
           # (The job token can't write packages; the binary for PCs is copied by hand.)
           ls -l /cache/target/release/kompanion-runner && sha256sum /cache/target/release/kompanion-runner
           BUILD
