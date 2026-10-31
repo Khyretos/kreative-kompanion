@@ -623,11 +623,17 @@ pub fn readable_error(body: &str) -> String {
     flat.chars().take(200).collect()
 }
 
-/// The message of a JSON error body: {"error": "..."} or {"error": {"message": "..."}}.
+/// The message of a JSON error body: {"error": "..."} or {"error": {"message": "..."}}. Numbers next to
+/// the message stay, as "(n_ctx: 4096)": context detection learns the window from them (llama.cpp).
 fn json_error_text(body: &str) -> Option<String> {
     let v: Value = serde_json::from_str(body.trim()).ok()?;
     let e = &v["error"];
-    e.as_str().or_else(|| e["message"].as_str()).or_else(|| v["message"].as_str()).map(str::to_string)
+    let message = e.as_str().or_else(|| e["message"].as_str()).or_else(|| v["message"].as_str())?;
+    let numbers: Vec<String> = e.as_object().into_iter().flatten()
+        .filter(|(k, n)| n.is_number() && k.as_str() != "code")
+        .map(|(k, n)| format!("{k}: {n}"))
+        .collect();
+    Some(if numbers.is_empty() { message.to_string() } else { format!("{message} ({})", numbers.join(", ")) })
 }
 
 /// OVMS wraps its reason as "Mediapipe execution failed. MP status - X: CalculatorGraph::Run() failed:
@@ -708,7 +714,7 @@ mod retry_tests {
         let p = flaky(429, 9, calls.clone()).await;
         let e = ask(&p).await.unwrap_err().to_string();
         assert_eq!(calls.load(Ordering::SeqCst), 3);
-        assert_eq!(e, "Fake answered 429 (too many requests, or the credit ran out) (after 3 tries): {\"error\":{\"message\":\"busy, try later\"}}");
+        assert_eq!(e, "Fake answered 429 (too many requests, or the credit ran out) (after 3 tries): busy, try later");
     }
 
     #[tokio::test]

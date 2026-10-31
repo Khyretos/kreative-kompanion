@@ -57,6 +57,10 @@ fn a_refusal_names_the_limit() {
     assert_eq!(limit_in("prompt is too long: 213000 tokens > 200000 maximum", 0), Some(200_000));
     assert_eq!(limit_in("The input token count (1200000) exceeds the maximum number of tokens allowed (1048576).", 0), Some(1_048_576));
     assert_eq!(limit_in(r#"{"error":{"code":400,"message":"the request exceeds the available context size","type":"exceed_context_size_error","n_prompt_tokens":5000,"n_ctx":4096}}"#, 0), Some(4_096));
+    // The same refusal as the readable error line the chat gets (llm::readable_error keeps the numbers).
+    let line = crate::llm::readable_error(r#"{"error":{"code":400,"message":"the request exceeds the available context size","type":"exceed_context_size_error","n_prompt_tokens":5000,"n_ctx":4096}}"#);
+    assert_eq!(line, "the request exceeds the available context size (n_prompt_tokens: 5000, n_ctx: 4096)");
+    assert_eq!(limit_in(&line, 0), Some(4_096));
     // Not about length, or not believable.
     assert_eq!(limit_in("Coder answered 500 (the service had a problem): the model is busy or out of GPU memory", 5_000), None);
     assert_eq!(limit_in("maximum context length is 12 tokens", 0), None);
