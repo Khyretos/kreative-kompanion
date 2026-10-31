@@ -78,16 +78,16 @@ public final class Permissions extends WebChromeClient {
      * @param results the answers, in the order asked
      */
     public void result(final int code, final int[] results) {
-        if (code == ASK_MICROPHONE) {
-            final PermissionRequest request = waiting.getAndSet(null);
-            if (request != null) {
-                final boolean yes = results.length > 0
-                    && results[0] == PackageManager.PERMISSION_GRANTED;
-                if (yes) {
-                    request.grant(request.getResources());
-                } else {
-                    request.deny();
-                }
+        // Only our microphone question takes the waiting request; any other code leaves it.
+        final PermissionRequest request = code == ASK_MICROPHONE
+            ? waiting.getAndSet(null) : null;
+        if (request != null) {
+            final boolean yes = results.length > 0
+                && results[0] == PackageManager.PERMISSION_GRANTED;
+            if (yes) {
+                request.grant(request.getResources());
+            } else {
+                request.deny();
             }
         }
     }
