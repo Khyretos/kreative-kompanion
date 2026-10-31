@@ -132,7 +132,7 @@ pub fn limit_in(text: &str, chars: usize) -> Option<i64> {
             r"(\d+) maximum context length",                    // Mistral
             r"> (\d+) maximum",                                 // Anthropic: "prompt is too long: 213000 tokens > 200000 maximum"
             r"maximum number of tokens allowed \((\d+)\)",      // Gemini
-            r#""n_ctx"\s*:\s*(\d+)"#,                           // llama.cpp: exceed_context_size_error
+            r#""?n_ctx"?\s*:\s*(\d+)"#,                         // llama.cpp: exceed_context_size_error (raw, or as llm::readable_error words it)
             r"context (?:window|size) (?:of|is) (\d+)",         // LM Studio and others
         ].iter().map(|p| Regex::new(p).expect("regex")).collect()
     });

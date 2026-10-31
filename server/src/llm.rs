@@ -369,6 +369,19 @@ mod tests {
         }
     }
 
+    #[test]
+    fn local_servers_name_the_queue_and_the_backend() {
+        let mut local = provider(ProviderKind::OpenaiCompatible);
+        local.local = true;
+        let too_big = reqwest::StatusCode::PAYLOAD_TOO_LARGE;
+        let down = reqwest::StatusCode::SERVICE_UNAVAILABLE;
+        assert_eq!(failure(&local, too_big, "{\"error\":\"Request too large for the shared GPU: over 1 MB.\"}", 1),
+                   "P answered 413 (request too large for the GPU queue): Request too large for the shared GPU: over 1 MB.");
+        assert_eq!(failure(&local, down, "", 3), "P answered 503 (the model backend is down) (after 3 tries)");
+        let cloud = provider(ProviderKind::OpenaiCompatible);
+        assert_eq!(failure(&cloud, too_big, "", 1), "P answered 413 (the request was too big)");
+    }
+
     fn msgs() -> Vec<ChatMessage> {
         let m = |role: &str, content: &str| ChatMessage {
             role: role.into(),
@@ -546,12 +559,23 @@ pub(crate) fn status_meaning(status: reqwest::StatusCode) -> &'static str {
     }
 }
 
+/// The same for a local model server (OVMS behind ovms-queue): 413 is the queue's size guard and
+/// 503 means the queue has no backend, so those say what really happened there.
+fn local_status_meaning(status: reqwest::StatusCode) -> &'static str {
+    match status.as_u16() {
+        413 => "request too large for the GPU queue",
+        502 | 503 => "the model backend is down",
+        _ => status_meaning(status),
+    }
+}
+
 /// A failed answer as one readable line: who, the status and what it means, the provider's own reason.
 pub(crate) fn failure(p: &ProviderConfig, status: reqwest::StatusCode, body: &str, tries: usize) -> String {
     let after = if tries > 1 { format!(" (after {tries} tries)") } else { String::new() };
     let reason = readable_error(body);
     let reason = if reason.is_empty() { String::new() } else { format!(": {reason}") };
-    format!("{} answered {} ({}){after}{reason}", p.name, status.as_u16(), status_meaning(status))
+    let meaning = if p.local { local_status_meaning(status) } else { status_meaning(status) };
+    format!("{} answered {} ({meaning}){after}{reason}", p.name, status.as_u16())
 }
 
 /// Sends a request built by `req`, and again after a short wait (up to three tries in all) when the
@@ -580,18 +604,46 @@ pub(crate) async fn send_retrying(p: &ProviderConfig, req: impl Fn() -> reqwest:
     }
 }
 
-/// A short, readable reason from an error body: never raw HTML, never more
-/// than 200 characters, and a plain word for known OVMS GPU failures.
+/// A short, readable reason from an error body: never raw HTML, never more than 200 characters.
+/// "Out of GPU memory" only when OVMS says so (CL_OUT_OF_RESOURCES); any other OVMS failure keeps
+/// OVMS's own words, without the Mediapipe/Calculator wrapping. Before, every LLMExecutor error
+/// read as "busy or out of GPU memory", which sent people looking for memory problems that were
+/// really a size-guard refusal or a bad request.
 pub fn readable_error(body: &str) -> String {
     let lower = body.to_lowercase();
     if lower.contains("<html") || lower.contains("<!doctype") {
         return "an error page instead of an answer".into();
     }
-    if lower.contains("cl_out_of_resources") || lower.contains("intel_gpu") || lower.contains("llmexecutor") {
-        return "the model is busy or out of GPU memory".into();
+    if lower.contains("cl_out_of_resources") {
+        return "the GPU ran out of memory (OVMS: CL_OUT_OF_RESOURCES)".into();
     }
-    let flat: String = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = json_error_text(body).unwrap_or_else(|| body.to_string());
+    let text = ovms_reason(&text).unwrap_or(text);
+    let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     flat.chars().take(200).collect()
+}
+
+/// The message of a JSON error body: {"error": "..."} or {"error": {"message": "..."}}. Numbers next to
+/// the message stay, as "(n_ctx: 4096)": context detection learns the window from them (llama.cpp).
+fn json_error_text(body: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(body.trim()).ok()?;
+    let e = &v["error"];
+    let message = e.as_str().or_else(|| e["message"].as_str()).or_else(|| v["message"].as_str())?;
+    let numbers: Vec<String> = e.as_object().into_iter().flatten()
+        .filter(|(k, n)| n.is_number() && k.as_str() != "code")
+        .map(|(k, n)| format!("{k}: {n}"))
+        .collect();
+    Some(if numbers.is_empty() { message.to_string() } else { format!("{message} ({})", numbers.join(", ")) })
+}
+
+/// OVMS wraps its reason as "Mediapipe execution failed. MP status - X: CalculatorGraph::Run() failed:
+/// Calculator::Process() for node "LLMExecutor" failed: <reason>": keep "OVMS: <reason>".
+fn ovms_reason(text: &str) -> Option<String> {
+    if !text.contains("Mediapipe") && !text.contains("LLMExecutor") {
+        return None;
+    }
+    let reason = text.rsplit("failed:").next()?.trim();
+    Some(if reason.is_empty() { "OVMS failed without a reason".into() } else { format!("OVMS: {reason}") })
 }
 
 #[cfg(test)]
@@ -601,8 +653,24 @@ mod readable_tests {
     #[test]
     fn hides_html_and_gpu_noise() {
         assert_eq!(readable_error("<html><body><h1>504 Gateway Time-out</h1></body></html>"), "an error page instead of an answer");
-        assert_eq!(readable_error("{\"error\":\"Mediapipe ... LLMExecutor ... intel_gpu\"}"), "the model is busy or out of GPU memory");
         assert_eq!(readable_error("bad\n  key"), "bad key");
+    }
+
+    #[test]
+    fn out_of_gpu_memory_only_when_ovms_says_so() {
+        let oom = "{\"error\":\"Mediapipe execution failed. MP status - INVALID_ARGUMENT: CalculatorGraph::Run() failed: \\nCalculator::Process() for node \\\"LLMExecutor\\\" failed: Exception from src/inference/src/cpp/infer_request.cpp:224:\\n[GPU] CL_OUT_OF_RESOURCES exception.\"}";
+        assert_eq!(readable_error(oom), "the GPU ran out of memory (OVMS: CL_OUT_OF_RESOURCES)");
+        let other = "{\"error\":\"Mediapipe execution failed. MP status - INVALID_ARGUMENT: CalculatorGraph::Run() failed: Calculator::Process() for node \\\"LLMExecutor\\\" failed: Prompt is longer than the cache size\"}";
+        assert_eq!(readable_error(other), "OVMS: Prompt is longer than the cache size");
+        assert!(!readable_error(other).contains("memory"));
+    }
+
+    #[test]
+    fn keeps_the_servers_own_words() {
+        assert_eq!(readable_error("{\"error\":\"Request too large for the shared GPU: over 1 MB. Split it into smaller requests.\"}"),
+                   "Request too large for the shared GPU: over 1 MB. Split it into smaller requests.");
+        assert_eq!(readable_error("{\"error\":{\"message\":\"model not found\",\"type\":\"x\"}}"), "model not found");
+        assert_eq!(readable_error(&"x".repeat(500)).len(), 200);
     }
 }
 
@@ -646,7 +714,7 @@ mod retry_tests {
         let p = flaky(429, 9, calls.clone()).await;
         let e = ask(&p).await.unwrap_err().to_string();
         assert_eq!(calls.load(Ordering::SeqCst), 3);
-        assert_eq!(e, "Fake answered 429 (too many requests, or the credit ran out) (after 3 tries): {\"error\":{\"message\":\"busy, try later\"}}");
+        assert_eq!(e, "Fake answered 429 (too many requests, or the credit ran out) (after 3 tries): busy, try later");
     }
 
     #[tokio::test]
