@@ -228,6 +228,8 @@ const cache = new Map<string, MessageView>();
 
 /** What a message's reactions look like, so a message is drawn again only when they changed. */
 const reactionKey = (r: Reaction[]): string => r.map((x) => `${x.emoji}:${x.count}:${x.mine ? 1 : 0}`).join("|");
+/** What a message shows of its tasks: a running task's progress ticks must not redraw the message (and its step cards). */
+const taskKey = (ts: Task[]): string => ts.map((x) => `${x.id}:${x.state}:${x.title}`).join("|");
 
 export function messageViews(s: AppState): MessageView[] {
   const machines = Object.fromEntries(s.machines.map((m) => [m.id, m.name]));
@@ -262,7 +264,7 @@ export function messageViews(s: AppState): MessageView[] {
     const steps = byMsg.get(m.id) ?? [];
     const reactions = s.reactions[m.id] ?? [];
     const old = cache.get(m.id);
-    if (old && old.m === m && old.last === last && reactionKey(old.reactions) === reactionKey(reactions) && old.tasks.length === tasks.length && old.tasks.every((t, i) => t === tasks[i]) && old.steps.length === steps.length && old.steps.every((s, i) => s === steps[i])) return old;
+    if (old && old.m === m && old.last === last && reactionKey(old.reactions) === reactionKey(reactions) && taskKey(old.tasks) === taskKey(tasks) &&old.steps.length === steps.length && old.steps.every((s, i) => s === steps[i])) return old;
     const view = { id: m.id, m, tasks, steps, machines, last, reactions };
     cache.set(m.id, view);
     return view;

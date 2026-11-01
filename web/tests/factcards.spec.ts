@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { settled } from "./settled";
 
 // FACT-CARD: a fact is a card like a command: header (icon, name, edit, delete), a dark body (the first line while it
 // is closed, the whole value formatted as what it is when opened) and a footer (kind, who and when, format, copy).
@@ -143,7 +144,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await openBlenderFacts(page, 390);
     for (const name of ["Export script", "Redeploy", "Render settings", "Scene config"]) await open(page, name);
-    await page.waitForFunction(() => document.getAnimations().length === 0);
+    await settled(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     for (const name of ["Export script", "Redeploy", "Render settings"]) {
       const box = (await card(page, name).boundingBox())!;

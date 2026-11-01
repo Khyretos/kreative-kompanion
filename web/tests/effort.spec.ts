@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { settled } from "./settled";
 
 test.describe("Effort chip", () => {
   test.beforeEach(async ({ page }) => {
@@ -133,9 +134,10 @@ test.describe("Effort chip", () => {
         await page.setViewportSize({ width, height: 844 });
         // The demo banner covers the composer on a phone; wait for the side panel to slide away.
         await page.addStyleTag({ content: "body.demo::before{display:none!important}" });
+        await settled(page);
         await page.waitForFunction(() => {
           const chip = document.querySelector(".effort-chip");
-          return !!chip && document.getAnimations().length === 0 && chip.getBoundingClientRect().x >= 0;
+          return !!chip && chip.getBoundingClientRect().x >= 0;
         });
         await page.click("button.effort-chip");
         await page.click(".effort-menu .effort-model");

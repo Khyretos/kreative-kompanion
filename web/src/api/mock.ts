@@ -1341,6 +1341,9 @@ export class MockApi implements KompanionApi {
   }
   async send(chatId: string, text: string, machineId?: string, _effort?: unknown, attachments: import("../core/attachments").Attached[] = []) {
     if (attachments.length) text += "\n\n:::files\n" + JSON.stringify(attachments);
+    // Steps that belong under the answer are announced once the answer is there: shown earlier, they sat
+    // under the question for half a second and then moved, which drew every step card again.
+    let afterReply: (() => void) | undefined;
     if (machineId && /long step/i.test(text)) {
       // Demo of a long command (20 s) that can be stopped.
       const a = { id: id("a"), chatId, machineId, summary: "Run `cargo build` in /home/kees/projects/kk-engine", tool: { tool: "shell", cwd: "/home/kees/projects/kk-engine", command: "cargo build" },
@@ -1361,7 +1364,7 @@ export class MockApi implements KompanionApi {
         createdAt: new Date(t0 + k).toISOString(), startedAt: new Date(t0 - 60_000 + k * 10_000).toISOString(), endedAt: new Date(t0 - 60_000 + k * 10_000 + secs * 1000).toISOString() } as PcAction & { chatId: string }));
       actions.push({ id: id("a"), chatId, machineId, summary: "Build and test", tool: { tool: "shell", cwd: "/home/kees/projects/kk-engine", command: "cmake --build build -j && ctest --test-dir build --output-on-failure" },
         state: "running", result: null, createdAt: new Date(t0 + 3).toISOString(), startedAt: new Date(Date.now() - 12_000).toISOString() } as PcAction & { chatId: string });
-      setTimeout(() => this.emit({ type: "changed", what: "actions" }), 100);
+      afterReply = () => this.emit({ type: "changed", what: "actions" });
     } else if (machineId && /hand this on as a task/i.test(text)) {
       // AGENT-SPAWN: the model asks to add a task to this chat's project.
       actions.push({ id: id("a"), chatId, machineId, summary: "Add the task \"Write the battle rules\"",
@@ -1448,6 +1451,7 @@ export class MockApi implements KompanionApi {
     messages.push(reply);
     await wait(500);
     this.emit({ type: "message", message: structuredClone(reply) });
+    afterReply?.();
 
     const full = /artifact demo/i.test(text) ? ARTIFACT_REPLY : replies[this.replyIndex++ % replies.length];
     for (const word of full.split(/(?<=\s)/)) {

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { settled } from "./settled";
 
 // CMD-01 / COMPACT-UI: a step is a compact card: one header row (icon, type, time; Explain, risk,
 // state), then the command as bash-highlighted code, three lines until opened.
@@ -9,7 +10,7 @@ async function cards(page: Page, scheme: "light" | "dark" = "dark", width = 1280
   await page.click("button.found-server");
   if (width < 768) {
     await page.addStyleTag({ content: "body.demo::before{display:none!important}" });
-    await page.waitForFunction(() => document.getAnimations().filter((a) => !(a as CSSAnimation).animationName?.startsWith("tov-pulse")).length === 0);
+    await settled(page);
   }
   await page.selectOption("#pc-machine", { label: "soucouyant" });
   await page.fill("#prompt", "show me command cards");
