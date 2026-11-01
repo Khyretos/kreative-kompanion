@@ -322,6 +322,7 @@ let messageList: KeyedList<MessageView> | undefined;
 
 let firstRender = true;
 let lastPcKey = "";
+let lastHeader = "";
 
 /** True when any of these state fields changed since the last render. */
 const changed = (s: AppState, prev: AppState, keys: (keyof AppState)[]) => firstRender || keys.some((k) => s[k] !== prev[k]);
@@ -398,10 +399,16 @@ function render(s: AppState, prev: AppState): void {
   // CTX-01: the context meter lives in the header too.
   // (A title being edited keeps its field: a message or a context update must not redraw it under the cursor.)
   if (changed(s, prev, ["chats", "projects", "activeChatId", "activeProjectId", "messages", "roles", "tasks", "chatContext", "contextOpen", "compacting", "contextSummaryOpen", "tasksOverviewOpen", "editingTitle"]) && !(s.editingTitle && prev.editingTitle && s.activeChatId === prev.activeChatId)) {
-    // The chip keeps focus when the header is drawn again (it has an id; mount does not keep it).
-    const chipFocused = document.activeElement?.id === "ov-chip";
-    mount($("#conv-head"), renderHeader(s));
-    if (chipFocused) document.getElementById("ov-chip")?.focus();
+    // Only a header that looks different is drawn again: a running task's progress tick changes
+    // "tasks" every second or so, and replacing the same header each time redrew the meter mid-read.
+    const head = renderHeader(s);
+    if (head.value !== lastHeader) {
+      lastHeader = head.value;
+      // The chip keeps focus when the header is drawn again (it has an id; mount does not keep it).
+      const chipFocused = document.activeElement?.id === "ov-chip";
+      mount($("#conv-head"), head);
+      if (chipFocused) document.getElementById("ov-chip")?.focus();
+    }
   }
   if (s.editingTitle && !prev.editingTitle) {
     const input = document.querySelector<HTMLInputElement>("#conv-head form.title-edit input");

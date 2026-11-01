@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { settled } from "./settled";
 
 // FACTS: the Facts tab: project facts and chat facts in two groups, add, edit in place, delete with
 // Undo, search, the flagged chip first; all without a reload; 44 px targets at 390 px in both themes.
@@ -87,7 +88,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await openFacts(page);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForFunction(() => document.getAnimations().length === 0);
+    await settled(page);
     await expect(group(page, "project")).toBeVisible();
     for (const b of await page.locator(".fact-buttons .icon-btn").all()) {
       const box = (await b.boundingBox())!;
@@ -114,7 +115,7 @@ test("Remember facts is a Tools menu entry that turns on per chat", async ({ pag
 test("at 390 px the five tabs stay on one line with the close button", async ({ page }) => {
   await openFacts(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForFunction(() => document.getAnimations().length === 0);
+  await settled(page);
   const head = page.locator(".right .pane-head");
   const close = head.locator('[data-action="pane"][data-pane="main"]');
   await expect(close).toBeVisible();

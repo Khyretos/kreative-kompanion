@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { settled } from "./settled";
 
 test.describe("Effort chip", () => {
   test.beforeEach(async ({ page }) => {
@@ -132,13 +133,11 @@ test.describe("Effort chip", () => {
         // As in the phone test above: load wide, then narrow (a phone load opens the sidebar first).
         await page.setViewportSize({ width, height: 844 });
         // The demo banner covers the composer on a phone; wait for the side panel to slide away.
-        // Only the slide counts: a running demo task pulses forever and its progress bar eases on
-        // every tick, so "no animations at all" waited for that task to finish (about 15 s of 20).
         await page.addStyleTag({ content: "body.demo::before{display:none!important}" });
+        await settled(page);
         await page.waitForFunction(() => {
           const chip = document.querySelector(".effort-chip");
-          const sliding = document.getAnimations().some((a) => a instanceof CSSTransition && a.transitionProperty === "transform");
-          return !!chip && !sliding && chip.getBoundingClientRect().x >= 0;
+          return !!chip && chip.getBoundingClientRect().x >= 0;
         });
         await page.click("button.effort-chip");
         await page.click(".effort-menu .effort-model");
