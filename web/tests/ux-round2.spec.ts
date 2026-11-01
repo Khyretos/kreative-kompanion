@@ -363,6 +363,19 @@ test.describe("step cards", () => {
     // The icon is the same one before and after a state change: the left icon of the running card.
     await expect(page.locator('#messages details.step-card[data-state="running"] .step-ico svg.fa')).toHaveCount(1);
   });
+
+  test("a running task's progress does not draw the message and its step cards again", async ({ page }) => {
+    await openDemo(page);
+    await page.selectOption("#pc-machine", { label: "soucouyant" });
+    await page.fill("#prompt", "show me command cards");
+    await page.press("#prompt", "Enter");
+    await expect(page.locator("#messages details.step-card")).toHaveCount(4);
+    await expect(page.locator("#msg-list .caret")).toHaveCount(0, { timeout: 15_000 });
+    // The demo's running tasks tick every 1.2 s; before, each tick replaced the whole reply.
+    await page.locator("#messages details.step-card").first().evaluate((e) => { (window as unknown as { kept: Element }).kept = e; });
+    await page.waitForTimeout(3_000);
+    expect(await page.evaluate(() => (window as unknown as { kept: Element }).kept.isConnected)).toBe(true);
+  });
 });
 
 test.describe("chat title", () => {

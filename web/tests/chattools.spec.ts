@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { settled } from "./settled";
 
 // CHAT-01: a chat turns MCP tool servers on (Tools menu next to the effort chip); new chats keep the pick.
 test("the Tools menu turns tool servers on for a new chat and keeps them after the first message", async ({ page }) => {
@@ -73,7 +74,8 @@ for (const scheme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addStyleTag({ content: "body.demo::before{display:none!important}" });
     // Wait for the phone layout to settle (the side panel slides away), as the context meter test does.
-    await page.waitForFunction(() => document.getAnimations().length === 0 && document.querySelector(".composer-hint")!.getBoundingClientRect().x >= 0);
+    await settled(page);
+    await page.waitForFunction(() => document.querySelector(".composer-hint")!.getBoundingClientRect().x >= 0);
     await page.locator(".tools-chip").click();
     const box = (await page.locator(".tools-menu").boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);

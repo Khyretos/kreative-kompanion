@@ -322,6 +322,7 @@ let messageList: KeyedList<MessageView> | undefined;
 
 let firstRender = true;
 let lastPcKey = "";
+let lastHeader = "";
 
 /** True when any of these state fields changed since the last render. */
 const changed = (s: AppState, prev: AppState, keys: (keyof AppState)[]) => firstRender || keys.some((k) => s[k] !== prev[k]);
@@ -398,10 +399,16 @@ function render(s: AppState, prev: AppState): void {
   // CTX-01: the context meter lives in the header too.
   // (A title being edited keeps its field: a message or a context update must not redraw it under the cursor.)
   if (changed(s, prev, ["chats", "projects", "activeChatId", "activeProjectId", "messages", "roles", "tasks", "chatContext", "contextOpen", "compacting", "contextSummaryOpen", "tasksOverviewOpen", "editingTitle"]) && !(s.editingTitle && prev.editingTitle && s.activeChatId === prev.activeChatId)) {
-    // The chip keeps focus when the header is drawn again (it has an id; mount does not keep it).
-    const chipFocused = document.activeElement?.id === "ov-chip";
-    mount($("#conv-head"), renderHeader(s));
-    if (chipFocused) document.getElementById("ov-chip")?.focus();
+    // Only a header that looks different is drawn again: a running task's progress tick changes
+    // "tasks" every second or so, and replacing the same header each time redrew the meter mid-read.
+    const head = renderHeader(s);
+    if (head.value !== lastHeader) {
+      lastHeader = head.value;
+      // The chip keeps focus when the header is drawn again (it has an id; mount does not keep it).
+      const chipFocused = document.activeElement?.id === "ov-chip";
+      mount($("#conv-head"), head);
+      if (chipFocused) document.getElementById("ov-chip")?.focus();
+    }
   }
   if (s.editingTitle && !prev.editingTitle) {
     const input = document.querySelector<HTMLInputElement>("#conv-head form.title-edit input");
@@ -471,9 +478,6 @@ function render(s: AppState, prev: AppState): void {
   // Never rebuild the task editor under the user's hands; only when it opens or closes.
   const editing = s.rightTab === "tasks" && s.editingTaskId && s.editingTaskId === prev.editingTaskId && !firstRender;
   // The open task's W2 runs (for its report): loaded when it opens and when tasks change.
-  if (s.rightTab === "activity" && prev.rightTab !== "activity") {
-    api.weeklyCosts().then((weeklyCosts) => store.set({ weeklyCosts }), () => undefined);
-  }
   if (s.openTaskId && (s.openTaskId !== prev.openTaskId || s.tasks !== prev.tasks)) {
     const id = s.openTaskId;
     api.taskRuns(id).then((runs) => { if (store.get().openTaskId === id) store.set({ taskRuns: { taskId: id, runs } }); }, () => undefined);
@@ -1037,7 +1041,11 @@ function refetch(what: string): void {
         for (const id of Object.keys(store.get().overviews)) void loadOverview(id);
       }
       if (what === "project-assets") for (const id of Object.keys(store.get().projectAssets)) void loadProjectAssets(id);
-      if ((what === "access" || what === "actions") && s.rightTab === "activity") store.set({ activity: await api.listActivity() });
+      if ((what === "access" || what === "actions") && s.rightTab === "activity") {
+        // Only a real change draws the tab again (as with the chat's steps below).
+        const activity = await api.listActivity();
+        if (JSON.stringify(activity) !== JSON.stringify(store.get().activity)) store.set({ activity });
+      }
       else if (what === "actions" && s.activeChatId) {
         // Only a real change replaces the list: equal data as new objects would
         // re-render the chat and close a step the user just opened.
@@ -1880,7 +1888,12 @@ function wire(shell: HTMLElement): void {
     tab: (el) => {
       store.set({ rightTab: el.dataset.tab as AppState["rightTab"], openTaskId: undefined });
       if (el.dataset.tab === "access") void loadAccess();
-      if (el.dataset.tab === "activity") void api.listActivity().then((activity) => store.set({ activity }), showError);
+      // The list and the week's costs arrive in one update: each on its own drew the whole tab again
+      // while its cards were being read or clicked.
+      if (el.dataset.tab === "activity") {
+        void Promise.all([api.listActivity(), api.weeklyCosts().catch(() => store.get().weeklyCosts)])
+          .then(([activity, weeklyCosts]) => store.set({ activity, weeklyCosts }), showError);
+      }
       if (el.dataset.tab === "agents") void loadAgents();
     },
     // AGENTS-01: Stop one agent (a chat's answer, or a task), or all of them.

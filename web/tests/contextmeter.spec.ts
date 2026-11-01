@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { settled } from "./settled";
 
 // CTX-01: the context meter in the chat's top bar: a ring with the share of the model's window, a
 // warning near the limit, the summary of the older messages and "Summarise now", all without a reload.
@@ -68,7 +69,8 @@ for (const scheme of ["light", "dark"] as const) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addStyleTag({ content: "body.demo::before{display:none!important}" });
     // Wait for the phone layout to settle (the side panel slides away).
-    await page.waitForFunction(() => document.getAnimations().length === 0 && document.querySelector(".composer-hint")!.getBoundingClientRect().x >= 0);
+    await settled(page);
+    await page.waitForFunction(() => document.querySelector(".composer-hint")!.getBoundingClientRect().x >= 0);
     const chip = page.locator(".ctx-chip");
     await expect(chip).toBeVisible();
     expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -110,6 +112,9 @@ test("the meter is in the top bar next to an icon-only Export, and a full chat s
   await expect(exp).toHaveText("");
   await expect(page.locator(".composer-hint .ctx-chip")).toHaveCount(0);
   const hueOf = () => page.locator(".ctx-arc").evaluate((el) => getComputedStyle(el).stroke);
+  // The usage arrives a moment after the chat opens and redraws the chip: read the arc after it,
+  // as below for the other two chats (before, a busy CI read a chip being replaced: "").
+  await expect(page.locator(".ctx-chip")).toHaveAttribute("data-level", "warn");
   const orange = await hueOf();
   await page.locator('#left [data-action="open-chat"]', { hasText: "Renderer performance" }).click();
   await expect(page.locator(".ctx-chip")).toHaveAttribute("data-level", "ok");

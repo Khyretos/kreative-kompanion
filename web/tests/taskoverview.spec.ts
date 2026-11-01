@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { settled } from "./settled";
 
 // TASK-OVERVIEW: the top bar's running-tasks chip, its panel, and a task's live trace.
 async function open(page: Page, scheme: "light" | "dark" = "dark", width = 1280): Promise<void> {
@@ -64,7 +65,7 @@ test("a task that starts shows up at once, without a reload", async ({ page }) =
 
 test("on a phone, pulling the top bar down opens the panel and pushing it up closes it", async ({ page }) => {
   await open(page, "dark", 390);
-  await page.waitForFunction(() => document.getAnimations().filter((a) => !(a as CSSAnimation).animationName?.startsWith("tov-pulse")).length === 0);
+  await settled(page);
   const pull = async (selector: string, from: number, to: number) => {
     await page.locator(selector).first().dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 200, clientY: from }] });
     await page.locator(selector).first().dispatchEvent("touchmove", { touches: [{ identifier: 1, clientX: 200, clientY: to }] });
@@ -118,7 +119,7 @@ for (const scheme of ["light", "dark"] as const) {
   for (const width of [1280, 390]) {
     test(`the panel and its trace fit and read well at ${width} px (${scheme})`, async ({ page }) => {
       await open(page, scheme, width);
-      await page.waitForFunction(() => document.getAnimations().filter((a) => !(a as CSSAnimation).animationName?.startsWith("tov-pulse")).length === 0);
+      await settled(page);
       await page.click("#ov-chip");
       await page.locator(".tasks-overview .tov-row").first().click();
       await expect(page.locator(".tasks-overview .trace-call")).toHaveCount(2);
