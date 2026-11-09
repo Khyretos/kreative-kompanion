@@ -104,7 +104,7 @@ jobs:
     needs: [build]
     runs-on: ubuntu-latest
     container:
-      image: node:22-alpine
+      image: node:26-alpine
     steps:
       - name: Tools for the release action
         run: apk add --no-cache -q bash curl jq

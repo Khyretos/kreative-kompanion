@@ -15,7 +15,7 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     container:
-      image: node:22-bookworm
+      image: node:26-bookworm
     steps:
       - uses: https://code.forgejo.org/actions/checkout@v4
       - name: Build tools (WebKitGTK, Rust)
