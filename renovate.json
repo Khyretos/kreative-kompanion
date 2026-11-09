@@ -1,21 +1,15 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "local>khyretos/renovate"
-  ],
+  "extends": ["local>khyretos/renovate"],
   "packageRules": [
     {
       "description": "sqlx 0.9 links libsqlite3-sys >=0.30.1 <0.38 (only one sqlite3 may be linked); move it together with sqlx.",
-      "matchPackageNames": [
-        "libsqlite3-sys"
-      ],
+      "matchPackageNames": ["libsqlite3-sys"],
       "allowedVersions": "<0.38"
     },
     {
       "description": "TypeScript 7 (the native compiler) fails the web typecheck in the fresh-install build (Renovate #352, 2026-11-09); typescript-eslint also supports <6.1 only. Lift when both are ready.",
-      "matchPackageNames": [
-        "typescript"
-      ],
+      "matchPackageNames": ["typescript"],
       "allowedVersions": "<6.1"
     },
     {
