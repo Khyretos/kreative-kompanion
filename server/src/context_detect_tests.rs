@@ -82,19 +82,19 @@ fn the_queue_guards_estimate_is_scaled_by_how_the_prompt_measured_against_it() {
 async fn detect_reads_what_each_kind_of_server_offers() {
     // vLLM-like: the model list has it.
     let base = serve(Router::new().route("/v1/models", get(|| async { Json(json!({ "data": [{ "id": "m", "max_model_len": 32768 }] })) }))).await;
-    let f = detect(&reqwest::Client::new(), &provider(&format!("{base}/v1"), "openai-compatible"), "m").await.unwrap();
+    let f = detect(&crate::http().build().expect("http client"), &provider(&format!("{base}/v1"), "openai-compatible"), "m").await.unwrap();
     assert_eq!((f.tokens, f.from.as_str()), (32_768, "the server's model list"));
     // llama.cpp: /props, found next to the /v1 base.
     let base = serve(Router::new()
         .route("/v1/models", get(|| async { Json(json!({ "data": [{ "id": "m" }] })) }))
         .route("/props", get(|| async { Json(json!({ "default_generation_settings": { "n_ctx": 8192 } })) }))).await;
-    let f = detect(&reqwest::Client::new(), &provider(&format!("{base}/v1"), "openai-compatible"), "m").await.unwrap();
+    let f = detect(&crate::http().build().expect("http client"), &provider(&format!("{base}/v1"), "openai-compatible"), "m").await.unwrap();
     assert_eq!((f.tokens, f.from.as_str()), (8_192, "llama.cpp (/props)"));
     // Ollama: loaded now, else /api/show (a POST that loads nothing).
     let base = serve(Router::new()
         .route("/v1/models", get(|| async { Json(json!({ "data": [{ "id": "q" }] })) }))
         .route("/api/ps", get(|| async { Json(json!({ "models": [{ "name": "q:latest", "context_length": 32768 }] })) }))).await;
-    let f = detect(&reqwest::Client::new(), &provider(&format!("{base}/v1"), "openai-compatible"), "q").await.unwrap();
+    let f = detect(&crate::http().build().expect("http client"), &provider(&format!("{base}/v1"), "openai-compatible"), "q").await.unwrap();
     assert_eq!((f.tokens, f.from.as_str()), (32_768, "Ollama (loaded now)"));
     let base = serve(Router::new()
         .route("/v1/models", get(|| async { Json(json!({ "data": [{ "id": "q" }] })) }))
@@ -103,11 +103,11 @@ async fn detect_reads_what_each_kind_of_server_offers() {
             assert_eq!(b["model"], "q");
             Json(json!({ "model_info": {}, "parameters": "num_ctx 12288" }))
         }))).await;
-    let f = detect(&reqwest::Client::new(), &provider(&format!("{base}/v1"), "openai-compatible"), "q").await.unwrap();
+    let f = detect(&crate::http().build().expect("http client"), &provider(&format!("{base}/v1"), "openai-compatible"), "q").await.unwrap();
     assert_eq!(f.tokens, 12_288);
     // Anthropic.
     let base = serve(Router::new().route("/v1/models/claude-x", get(|| async { Json(json!({ "max_input_tokens": 200000 })) }))).await;
-    let f = detect(&reqwest::Client::new(), &provider(&base, "anthropic"), "claude-x").await.unwrap();
+    let f = detect(&crate::http().build().expect("http client"), &provider(&base, "anthropic"), "claude-x").await.unwrap();
     assert_eq!((f.tokens, f.from.as_str()), (200_000, "the Anthropic API"));
 }
 
@@ -119,7 +119,7 @@ async fn a_server_with_nothing_to_say_gives_nothing_and_never_gets_a_chat() {
     let base = serve(Router::new()
         .route("/v3/models", get(|| async { Json(json!({ "data": [{ "id": "Coder", "owned_by": "OVMS" }] })) }))
         .route("/v3/chat/completions", post(move || async move { counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst); "no" }))).await;
-    let c = reqwest::Client::new();
+    let c = crate::http().build().expect("http client");
     assert_eq!(detect(&c, &provider(&format!("{base}/v3"), "openai-compatible"), "Coder").await, None);
     assert_eq!(detect(&c, &provider("http://127.0.0.1:9/v1", "openai-compatible"), "m").await, None, "a server that is down");
     assert_eq!(detect(&c, &provider(&format!("{base}/v3"), "openai-compatible"), "a b").await, None, "a name that is not an id");

@@ -332,14 +332,14 @@ mod tests {
             let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
             axum::serve(listener, app).await.unwrap();
         });
-        wait_up(&reqwest::Client::new(), &format!("http://{addr}"), Duration::from_secs(10)).await.unwrap();
+        wait_up(&crate::http().build().expect("http client"), &format!("http://{addr}"), Duration::from_secs(10)).await.unwrap();
     }
 
     #[tokio::test]
     async fn gives_up_on_an_app_that_never_starts() {
         let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
         let t = std::time::Instant::now();
-        let e = wait_up(&reqwest::Client::new(), &format!("http://{addr}"), Duration::from_millis(1500)).await.unwrap_err().to_string();
+        let e = wait_up(&crate::http().build().expect("http client"), &format!("http://{addr}"), Duration::from_millis(1500)).await.unwrap_err().to_string();
         assert!(e.contains("did not start within 1 s"), "{e}");
         assert!(t.elapsed() < Duration::from_secs(5));
     }
@@ -363,7 +363,7 @@ mod tests {
     async fn a_busy_app_answers() {
         let url = fake_app(300, 200, true).await;
         let k = kind_of("sfx").unwrap();
-        let a = request(&reqwest::Client::new(), &url, k, &json!({}), Duration::from_millis(900)).await.unwrap();
+        let a = request(&crate::http().build().expect("http client"), &url, k, &json!({}), Duration::from_millis(900)).await.unwrap();
         assert_eq!(a.get("file").and_then(Value::as_str), Some("a.ogg"));
     }
 
@@ -372,7 +372,7 @@ mod tests {
         let url = fake_app(10_000, 200, false).await;
         let k = kind_of("sfx").unwrap();
         let t = std::time::Instant::now();
-        let e = request(&reqwest::Client::new(), &url, k, &json!({}), Duration::from_millis(900)).await.unwrap_err().to_string();
+        let e = request(&crate::http().build().expect("http client"), &url, k, &json!({}), Duration::from_millis(900)).await.unwrap_err().to_string();
         assert!(e.contains("no progress"), "{e}");
         assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
     }
@@ -381,7 +381,7 @@ mod tests {
     async fn an_app_error_is_reported() {
         let url = fake_app(0, 500, true).await;
         let k = kind_of("sfx").unwrap();
-        let e = request(&reqwest::Client::new(), &url, k, &json!({}), Duration::from_millis(900)).await.unwrap_err().to_string();
+        let e = request(&crate::http().build().expect("http client"), &url, k, &json!({}), Duration::from_millis(900)).await.unwrap_err().to_string();
         assert!(e.contains("moss-sfx answered 500"), "{e}");
     }
 }

@@ -176,7 +176,7 @@ pub async fn read_page(url: &str, allow_private: bool) -> Result<String> {
         }
 
         // Connect to exactly the address that was checked (no second DNS answer).
-        let client = reqwest::Client::builder()
+        let client = crate::http()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(15))
             .resolve(&host, addr)

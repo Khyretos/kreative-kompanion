@@ -40,7 +40,7 @@ fn png() -> std::path::PathBuf {
 async fn check_posts_the_picture_and_reads_the_verdict() {
     let (url, got) = fake(200, json!({"ok": false, "score": 2, "issues": ["back: face seen (head facing the wrong way)", "left: 3 hands"], "cells": []})).await;
     let views = vec!["front".to_string(), "left".to_string(), "right".to_string()];
-    let v = check(&reqwest::Client::new(), &url, &png(), &views, None).await.unwrap();
+    let v = check(&crate::http().build().expect("http client"), &url, &png(), &views, None).await.unwrap();
     assert!(!v.ok);
     assert_eq!(v.score, 2);
     assert_eq!(v.issues, vec!["back: face seen (head facing the wrong way)".to_string(), "left: 3 hands".to_string()]);
@@ -51,7 +51,7 @@ async fn check_posts_the_picture_and_reads_the_verdict() {
 #[tokio::test]
 async fn no_face_views_sends_no_query() {
     let (url, got) = fake(200, json!({"ok": true, "score": 0, "issues": []})).await;
-    let v = check(&reqwest::Client::new(), &url, &png(), &[], None).await.unwrap();
+    let v = check(&crate::http().build().expect("http client"), &url, &png(), &[], None).await.unwrap();
     assert!(v.ok);
     assert!(got.query.lock().unwrap().is_empty());
 }
@@ -61,19 +61,19 @@ async fn the_layout_goes_with_the_face_views() {
     // STU-SHEET3D: the v3 sheet's cells are not four equal columns; the checker needs its layout.
     let (url, got) = fake(200, json!({"ok": true, "score": 0, "issues": []})).await;
     let views = vec!["front".to_string()];
-    check(&reqwest::Client::new(), &url, &png(), &views, Some("oc-v3")).await.unwrap();
+    check(&crate::http().build().expect("http client"), &url, &png(), &views, Some("oc-v3")).await.unwrap();
     let q = got.query.lock().unwrap().clone();
     assert_eq!(q.get("face_views").map(String::as_str), Some("front"));
     assert_eq!(q.get("layout").map(String::as_str), Some("oc-v3"));
     let (url, got) = fake(200, json!({"ok": true, "score": 0, "issues": []})).await;
-    check(&reqwest::Client::new(), &url, &png(), &[], Some("oc-v3")).await.unwrap();
+    check(&crate::http().build().expect("http client"), &url, &png(), &[], Some("oc-v3")).await.unwrap();
     assert_eq!(got.query.lock().unwrap().get("layout").map(String::as_str), Some("oc-v3"));
 }
 
 #[tokio::test]
 async fn a_checker_error_is_an_error() {
     let (url, _) = fake(500, json!({"error": "model missing"})).await;
-    let e = check(&reqwest::Client::new(), &url, &png(), &[], None).await.unwrap_err();
+    let e = check(&crate::http().build().expect("http client"), &url, &png(), &[], None).await.unwrap_err();
     assert!(e.to_string().contains("model missing"), "{e}");
 }
 
@@ -189,7 +189,7 @@ async fn a_failing_sheet_is_rerolled_until_it_passes() {
     let dir = out_dir("pass");
     let mut g = json!({"7": {"inputs": {"seed": 11}}, "9": {"inputs": {"seed": 12}}});
     let mut used = used_with_seed();
-    let files = run_checked(&reqwest::Client::new(), Some(url.as_str()), &checked_wf(), &url, &mut g, &dir, "run1", &mut used).await.unwrap();
+    let files = run_checked(&crate::http().build().expect("http client"), Some(url.as_str()), &checked_wf(), &url, &mut g, &dir, "run1", &mut used).await.unwrap();
     let seeds = f.seeds.lock().unwrap().clone();
     assert_eq!(seeds.len(), 3);
     assert_eq!(seeds[0], 11);
@@ -207,7 +207,7 @@ async fn after_three_retries_the_best_try_is_kept() {
     let dir = out_dir("best");
     let mut g = json!({"7": {"inputs": {"seed": 11}}, "9": {"inputs": {"seed": 12}}});
     let mut used = used_with_seed();
-    let files = run_checked(&reqwest::Client::new(), Some(url.as_str()), &checked_wf(), &url, &mut g, &dir, "run2", &mut used).await.unwrap();
+    let files = run_checked(&crate::http().build().expect("http client"), Some(url.as_str()), &checked_wf(), &url, &mut g, &dir, "run2", &mut used).await.unwrap();
     let seeds = f.seeds.lock().unwrap().clone();
     assert_eq!(seeds.len(), 4);
     assert_eq!(used["seed"], json!(seeds[1]));
@@ -224,9 +224,9 @@ async fn a_helmet_pair_and_a_missing_checker_are_not_checked() {
     let mut g = json!({"7": {"inputs": {"seed": 11}}, "9": {"inputs": {"seed": 12}}});
     let mut used = used_with_seed();
     used.insert("pair".into(), json!("p-1"));
-    run_checked(&reqwest::Client::new(), Some(url.as_str()), &wf, &url, &mut g, &out_dir("pair"), "run3", &mut used).await.unwrap();
+    run_checked(&crate::http().build().expect("http client"), Some(url.as_str()), &wf, &url, &mut g, &out_dir("pair"), "run3", &mut used).await.unwrap();
     let mut used2 = used_with_seed();
-    run_checked(&reqwest::Client::new(), None, &wf, &url, &mut g, &out_dir("none"), "run4", &mut used2).await.unwrap();
+    run_checked(&crate::http().build().expect("http client"), None, &wf, &url, &mut g, &out_dir("none"), "run4", &mut used2).await.unwrap();
     assert_eq!(f.seeds.lock().unwrap().len(), 2);
     assert!(used.get("check").is_none());
     assert!(used2.get("check").is_none());
@@ -239,7 +239,7 @@ async fn a_checker_error_keeps_the_first_picture() {
     let dir = out_dir("err");
     let mut g = json!({"7": {"inputs": {"seed": 11}}, "9": {"inputs": {"seed": 12}}});
     let mut used = used_with_seed();
-    let files = run_checked(&reqwest::Client::new(), Some(url.as_str()), &checked_wf(), &url, &mut g, &dir, "run5", &mut used).await.unwrap();
+    let files = run_checked(&crate::http().build().expect("http client"), Some(url.as_str()), &checked_wf(), &url, &mut g, &dir, "run5", &mut used).await.unwrap();
     assert_eq!(f.seeds.lock().unwrap().len(), 1);
     assert_eq!(files.len(), 1);
     assert!(used["check"]["error"].as_str().unwrap().contains("no models"));
@@ -251,7 +251,7 @@ async fn a_failed_retry_keeps_the_best_try_so_far() {
     let dir = out_dir("retryfail");
     let mut g = json!({"7": {"inputs": {"seed": 11}}, "9": {"inputs": {"seed": 12}}});
     let mut used = used_with_seed();
-    let files = run_checked(&reqwest::Client::new(), Some(url.as_str()), &checked_wf(), &url, &mut g, &dir, "run6", &mut used).await.unwrap();
+    let files = run_checked(&crate::http().build().expect("http client"), Some(url.as_str()), &checked_wf(), &url, &mut g, &dir, "run6", &mut used).await.unwrap();
     let seeds = f.seeds.lock().unwrap().clone();
     assert_eq!(seeds.len(), 2);
     assert_eq!(used["seed"], json!(seeds[1]));

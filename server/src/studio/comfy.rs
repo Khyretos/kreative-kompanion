@@ -488,7 +488,7 @@ mod tests {
         let url = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(axum::serve(listener, app).into_future());
 
-        let name = upload(&reqwest::Client::new(), &url, b"PNGDATA".to_vec(), "r1.png").await.unwrap();
+        let name = upload(&crate::http().build().expect("http client"), &url, b"PNGDATA".to_vec(), "r1.png").await.unwrap();
         assert_eq!(name, "kompanion/r1.png");
 
         let bad_app = Router::new().route("/system_stats", get(|| async { "{}" }));
@@ -496,7 +496,7 @@ mod tests {
         let url2 = format!("http://{}", bad_listener.local_addr().unwrap());
         tokio::spawn(axum::serve(bad_listener, bad_app).into_future());
 
-        assert!(upload(&reqwest::Client::new(), &url2, vec![1], "r2.png").await.unwrap_err().to_string().contains("ComfyUI refused the photo"));
+        assert!(upload(&crate::http().build().expect("http client"), &url2, vec![1], "r2.png").await.unwrap_err().to_string().contains("ComfyUI refused the photo"));
     }
 
     /// BUG-02: a prompt ComfyUI lost (not in its queue, no history) fails after the stall.

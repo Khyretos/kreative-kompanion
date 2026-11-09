@@ -17,6 +17,7 @@ futures = "0.3"
 openidconnect = { version = "4", default-features = false, features = ["reqwest", "rustls-tls", "timing-resistant-secret-traits"] }
 rand = "0.10"
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls-no-provider", "multipart", "query"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }   # ring for reqwest, installed in crate::http()
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"

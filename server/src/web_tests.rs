@@ -52,7 +52,7 @@ async fn searches_through_searxng() {
         {"title": "Second", "url": "https://example.org/2", "content": "More"}
     ]}).to_string();
     let base = stub("application/json", body).await;
-    let text = web_search(&reqwest::Client::new(), &base, "rust release").await.unwrap();
+    let text = web_search(&crate::http().build().expect("http client"), &base, "rust release").await.unwrap();
     assert_eq!(text, "1. Rust 1.90 released\nhttps://blog.rust-lang.org/x\nThe Rust team is happy...\n\n2. Second\nhttps://example.org/2\nMore");
 }
 

@@ -176,7 +176,7 @@ pub fn notify(db: SqlitePool, user_id: String, payload: String) {
             Err(e) => return tracing::warn!("web push key: {e:#}"),
         };
         let subject = crate::notify::PUBLIC_URL.get().cloned().filter(|u| u.starts_with("https://")).unwrap_or_else(|| "mailto:kompanion@kreative-kompas.com".into());
-        let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build().unwrap_or_default();
+        let client = crate::http().timeout(std::time::Duration::from_secs(10)).build().unwrap_or_default();
         for (endpoint, p256dh, auth) in subs {
             if !endpoint_allowed(&endpoint) {
                 continue;

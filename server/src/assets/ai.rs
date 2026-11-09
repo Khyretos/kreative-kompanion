@@ -227,7 +227,7 @@ impl Ai {
     /// An OVMS stand-in for tests (chat and embeddings at the same URL).
     #[cfg(test)]
     pub fn fake(url: &str) -> Self {
-        Ai { http: reqwest::Client::new(), chat_url: url.into(), embed_url: url.into(), key: None, model: "Fake".into(), embed_model: "Fake".into(), rerank_model: "Fake".into(), audio_model: "Fake".into() }
+        Ai { http: crate::http().build().expect("http client"), chat_url: url.into(), embed_url: url.into(), key: None, model: "Fake".into(), embed_model: "Fake".into(), rerank_model: "Fake".into(), audio_model: "Fake".into() }
     }
 
     fn auth(&self, r: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
@@ -903,7 +903,7 @@ mod tests {
             sqlx::query("INSERT INTO asset (id, pack_id, container, path, name, ext, size, category, rule, duration_s) VALUES (?, 1, 'Medieval Vol. 2.zip', ?, ?, 'x', 10, ?, 'test', 95.0)")
                 .bind(id).bind(path).bind(path.rsplit('/').next().unwrap()).bind(cat).execute(&db).await.unwrap();
         }
-        let ai = Ai { http: reqwest::Client::new(), chat_url: url.clone(), embed_url: url, key: None, model: "Fake".into(), embed_model: "Fake".into(), rerank_model: "Fake".into(), audio_model: "Fake".into() };
+        let ai = Ai { http: crate::http().build().expect("http client"), chat_url: url.clone(), embed_url: url, key: None, model: "Fake".into(), embed_model: "Fake".into(), rerank_model: "Fake".into(), audio_model: "Fake".into() };
         let bus = Bus::new();
         let dir = std::env::temp_dir();
         assert_eq!(step(&db, &bus, &ai, &dir).await.unwrap(), 2, "the two sounds go in one batch");
