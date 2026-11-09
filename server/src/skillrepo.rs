@@ -85,7 +85,7 @@ impl Forge {
             base: base.to_string(),
             token: token.to_string(),
             branch: branch.to_string(),
-            client: Client::new(),
+            client: crate::http().build().expect("http client"),
         }
     }
 
