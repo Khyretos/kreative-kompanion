@@ -1,7 +1,7 @@
 # REL-01: the desktop app for Linux: a plain binary (tar.gz), an AppImage and a .deb.
 # Built on Debian 12 so the binary runs on older glibc systems too.
 # Used by .forgejo/workflows/release.yml (see release/README.md).
-FROM node:22-bookworm
+FROM node:26-bookworm
 RUN apt-get update -qq && \
     apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
         librsvg2-dev libxdo-dev libssl-dev patchelf file curl build-essential >/dev/null && \

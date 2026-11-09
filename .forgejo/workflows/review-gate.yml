@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
-      image: node:22 # has python3 and git
+      image: node:26 # has python3 and git
     env:
       FORGEJO_API: ${{ github.server_url }}/api/v1
       REPO: ${{ github.repository }}

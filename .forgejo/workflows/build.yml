@@ -55,7 +55,7 @@ jobs:
     # SK-01: every skill file has a header, model notes only hold model quirks, the loader works.
     runs-on: ubuntu-latest
     container:
-      image: node:22 # has python3 too; checkout needs Node
+      image: node:26 # has python3 too; checkout needs Node
     steps:
       - uses: https://code.forgejo.org/actions/checkout@v4
       - name: Skill headers and loader
@@ -80,7 +80,7 @@ jobs:
   web:
     runs-on: ubuntu-latest
     container:
-      image: node:22
+      image: node:26
     steps:
       - uses: https://code.forgejo.org/actions/checkout@v4
       - name: Typecheck and build the web app
