@@ -3,7 +3,7 @@
 # The app itself is FOSS.
 # Build with android/build.sh.
 
-FROM eclipse-temurin:21-jdk-noble
+FROM eclipse-temurin:25-jdk-noble
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends unzip curl ca-certificates && \
