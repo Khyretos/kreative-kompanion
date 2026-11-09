@@ -10,7 +10,7 @@ FROM rust:1.85-bookworm AS rcodesign
 RUN cargo install --locked apple-codesign --version 0.29.0
 
 # Same Ubuntu as the osxcross image: its tools need that glibc.
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update -qq && \
     apt-get install -y -qq --no-install-recommends clang lld zip curl ca-certificates >/dev/null && \
