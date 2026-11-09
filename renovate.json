@@ -17,6 +17,15 @@
         "typescript"
       ],
       "allowedVersions": "<6.1"
+    },
+    {
+      "description": "The Playwright CI image and @playwright/test must be the same version (the image carries the matching browsers): one PR for both. #333 and #334 failed apart (all 456 e2e tests: browser executable missing / page never loaded).",
+      "matchPackageNames": [
+        "mcr.microsoft.com/playwright",
+        "@playwright/test",
+        "playwright"
+      ],
+      "groupName": "playwright"
     }
   ]
 }
