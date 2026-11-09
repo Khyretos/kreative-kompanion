@@ -24,7 +24,7 @@ jobs:
       REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       SHA: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Fetch the gate tag
