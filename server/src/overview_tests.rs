@@ -129,7 +129,7 @@ async fn db() -> SqlitePool {
          ('a3', 't2', 'worker', 'ovms', 'old-model', 'step', '{{}}', '', 9, 9, 1000, '{old}', 'r2')"),
         "INSERT INTO chats (id, project_id, title, updated_at, user_id) VALUES ('c1', 'prog', 'Ideas', '2026-10-04T00:00:00Z', 'u1')".into(),
     ] {
-        sqlx::query(&q).execute(&db).await.unwrap_or_else(|e| panic!("{e}: {q}"));
+        sqlx::query(sqlx::AssertSqlSafe(q.clone())).execute(&db).await.unwrap_or_else(|e| panic!("{e}: {q}"));
     }
     db
 }

@@ -280,9 +280,9 @@ fn where_clause(f: &Filter, skip: &str, near: Option<&str>) -> (String, Vec<Stri
 }
 
 fn bind_all<'q, O>(
-    mut query: sqlx::query::QueryAs<'q, sqlx::Sqlite, O, sqlx::sqlite::SqliteArguments<'q>>,
+    mut query: sqlx::query::QueryAs<'q, sqlx::Sqlite, O, sqlx::sqlite::SqliteArguments>,
     binds: &'q [String],
-) -> sqlx::query::QueryAs<'q, sqlx::Sqlite, O, sqlx::sqlite::SqliteArguments<'q>> {
+) -> sqlx::query::QueryAs<'q, sqlx::Sqlite, O, sqlx::sqlite::SqliteArguments> {
     for b in binds {
         query = query.bind(b);
     }
@@ -333,7 +333,7 @@ async fn list(State(s): State<AppState>, Query(f): Query<Filter>) -> ApiResult<J
     let (wh, mut binds) = where_clause(&f, "", near.as_deref());
     let limit = f.limit.unwrap_or(200).clamp(1, 500);
     let offset = f.offset.unwrap_or(0).max(0);
-    let total: (i64,) = bind_all(sqlx::query_as(&format!("SELECT COUNT(*) FROM asset a WHERE {wh}")), &binds)
+    let total: (i64,) = bind_all(sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM asset a WHERE {wh}"))), &binds)
         .fetch_one(&s.db)
         .await?;
     // Nearest first when searching by vectors, else in pack and path order.
@@ -345,10 +345,10 @@ async fn list(State(s): State<AppState>, Query(f): Query<Filter>) -> ApiResult<J
         None => "p.name COLLATE NOCASE, a.pack_id, a.path COLLATE NOCASE",
     };
     let rows: Vec<Item> = bind_all(
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {ITEM_COLUMNS} FROM asset a JOIN asset_pack p ON p.id = a.pack_id WHERE {wh}
              ORDER BY {order} LIMIT {limit} OFFSET {offset}"
-        )),
+        ))),
         &binds,
     )
     .fetch_all(&s.db)
@@ -360,25 +360,25 @@ async fn list(State(s): State<AppState>, Query(f): Query<Filter>) -> ApiResult<J
 async fn facets(State(s): State<AppState>, Query(f): Query<Filter>) -> ApiResult<Json<Value>> {
     let near = near(&s, &f).await?;
     let (wh, binds) = where_clause(&f, "review", near.as_deref());
-    let review: (i64,) = bind_all(sqlx::query_as(&format!("SELECT COUNT(*) FROM asset a WHERE {wh} AND a.ai_category IS NOT NULL")), &binds)
+    let review: (i64,) = bind_all(sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM asset a WHERE {wh} AND a.ai_category IS NOT NULL"))), &binds)
         .fetch_one(&s.db)
         .await?;
     let (wh, binds) = where_clause(&f, "category", near.as_deref());
     let cats: Vec<(String, i64, i64)> = bind_all(
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT a.category, COUNT(*), COALESCE(SUM(a.size), 0) FROM asset a WHERE {wh} GROUP BY a.category"
-        )),
+        ))),
         &binds,
     )
     .fetch_all(&s.db)
     .await?;
     let (wh, binds) = where_clause(&f, "pack", near.as_deref());
     let packs: Vec<(i64, String, String, i64, Option<i64>, Option<String>, i64, i64)> = bind_all(
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT p.id, p.name, p.kind, p.size, p.duplicate_of, p.error, COUNT(a.id), COALESCE(SUM(a.size), 0)
              FROM asset_pack p JOIN asset a ON a.pack_id = p.id
              WHERE p.missing_since IS NULL AND {wh} GROUP BY p.id ORDER BY p.name COLLATE NOCASE"
-        )),
+        ))),
         &binds,
     )
     .fetch_all(&s.db)
@@ -394,9 +394,9 @@ async fn facets(State(s): State<AppState>, Query(f): Query<Filter>) -> ApiResult
 }
 
 async fn detail(State(s): State<AppState>, Path(id): Path<i64>) -> ApiResult<Json<Value>> {
-    let item: Option<Item> = sqlx::query_as(&format!(
+    let item: Option<Item> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ITEM_COLUMNS} FROM asset a JOIN asset_pack p ON p.id = a.pack_id WHERE a.id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_optional(&s.db)
     .await?;
@@ -624,7 +624,7 @@ mod tests {
 
         let f = |q: &str| Filter { q: Some(q.into()), ..Default::default() };
         let (wh, binds) = where_clause(&f("track"), "", None);
-        let n: (i64,) = bind_all(sqlx::query_as(&format!("SELECT COUNT(*) FROM asset a WHERE {wh}")), &binds)
+        let n: (i64,) = bind_all(sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM asset a WHERE {wh}"))), &binds)
             .fetch_one(&db)
             .await
             .unwrap();

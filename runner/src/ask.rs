@@ -6,15 +6,15 @@ use std::{thread, time::Duration};
 
 use serde_json::Value;
 
-fn error_text(e: ureq::Error, base: &str) -> String {
-    match e {
-        ureq::Error::Status(code, resp) => resp
-            .into_json::<Value>()
-            .ok()
-            .and_then(|v| v["error"].as_str().map(str::to_string))
-            .unwrap_or_else(|| format!("Kompanion answered HTTP {code}")),
-        e => format!("can't reach {base}: {e}"),
+/// The JSON of a 2xx answer; for any other status Kompanion's own error text (the agent hands those back).
+fn answer(resp: Result<ureq::http::Response<ureq::Body>, ureq::Error>, base: &str) -> Result<Value, String> {
+    let mut resp = resp.map_err(|e| format!("can't reach {base}: {e}"))?;
+    let code = resp.status().as_u16();
+    let v = resp.body_mut().read_json::<Value>();
+    if (200..300).contains(&code) {
+        return v.map_err(|e| format!("unexpected answer: {e}"));
     }
+    Err(v.ok().and_then(|v| v["error"].as_str().map(str::to_string)).unwrap_or_else(|| format!("Kompanion answered HTTP {code}")))
 }
 
 /// `after` is an RFC 3339 time; `+` and `:` must be escaped in the query string.
@@ -23,17 +23,18 @@ fn encode(after: &str) -> String {
 }
 
 pub fn ask(server: &str, machine_id: &str, token: &str, question: &str) -> Result<(), String> {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(30)).build();
+    let agent: ureq::Agent =
+        ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(30))).http_status_as_error(false).build().into();
     let base = server.trim_end_matches('/');
     let auth = format!("Bearer {token}");
-    let started: Value = agent
-        .post(&format!("{base}/api/machines/{machine_id}/ask"))
-        .set("Authorization", &auth)
-        .set("X-Kompanion", "1")
-        .send_json(serde_json::json!({ "text": question }))
-        .map_err(|e| error_text(e, base))?
-        .into_json()
-        .map_err(|e| format!("unexpected answer: {e}"))?;
+    let started = answer(
+        agent
+            .post(&format!("{base}/api/machines/{machine_id}/ask"))
+            .header("Authorization", &auth)
+            .header("X-Kompanion", "1")
+            .send_json(serde_json::json!({ "text": question })),
+        base,
+    )?;
     let (Some(chat_id), Some(mut after)) = (
         started["chatId"].as_str().map(str::to_string),
         started["after"].as_str().map(str::to_string),
@@ -46,7 +47,7 @@ pub fn ask(server: &str, machine_id: &str, token: &str, question: &str) -> Resul
     for _ in 0..1800 {
         thread::sleep(Duration::from_secs(2));
         let url = format!("{base}/api/machines/{machine_id}/ask/{chat_id}?after={}", encode(&after));
-        let v: Value = match agent.get(&url).set("Authorization", &auth).call().map_err(|e| error_text(e, base)).and_then(|r| r.into_json().map_err(|e| e.to_string())) {
+        let v: Value = match answer(agent.get(&url).header("Authorization", &auth).call(), base) {
             Ok(v) => v,
             Err(_) => {
                 if failures % 10 == 0 {

@@ -136,7 +136,7 @@ pub fn register_sqlite_vec() {
 
 /// The vector table lives outside the migrations: it needs sqlite-vec on the connection.
 pub async fn ensure_vectors(db: &SqlitePool) -> Result<()> {
-    sqlx::query(&format!("CREATE VIRTUAL TABLE IF NOT EXISTS asset_vec USING vec0(embedding float[{DIMS}])"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE VIRTUAL TABLE IF NOT EXISTS asset_vec USING vec0(embedding float[{DIMS}])")))
         .execute(db)
         .await?;
     Ok(())
@@ -499,12 +499,12 @@ async fn save(db: &SqlitePool, id: i64, current_category: &str, t: &Tagged, mode
 pub async fn refresh_search(db: &SqlitePool, id: i64) -> Result<()> {
     let mut tx = db.begin().await?;
     sqlx::query("DELETE FROM asset_fts WHERE rowid = ?").bind(id).execute(&mut *tx).await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO asset_fts (rowid, name, path, pack, category, ai)
          SELECT a.id, a.name, CASE a.container WHEN '' THEN a.path ELSE a.container || '/' || a.path END, p.name, a.category,
                 {FTS_AI_TEXT}
          FROM asset a JOIN asset_pack p ON p.id = a.pack_id WHERE a.id = ? AND a.missing_since IS NULL"
-    ))
+    )))
     .bind(id)
     .execute(&mut *tx)
     .await?;
@@ -627,7 +627,7 @@ pub fn spawn(db: SqlitePool, bus: Bus, ai: Ai, previews: std::path::PathBuf) {
 
 /// One request's worth of work. Returns how many assets it handled.
 async fn step(db: &SqlitePool, bus: &Bus, ai: &Ai, previews: &Path) -> Result<usize> {
-    let todo: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM asset a WHERE {}", todo_where())).fetch_one(db).await?;
+    let todo: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM asset a WHERE {}", todo_where()))).fetch_one(db).await?;
     {
         let mut p = PROGRESS.lock().unwrap();
         p.todo = todo;
@@ -639,16 +639,16 @@ async fn step(db: &SqlitePool, bus: &Bus, ai: &Ai, previews: &Path) -> Result<us
         vec![]
     } else {
         let ids = wanted.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
-        sqlx::query_as(&format!("SELECT {ROW_COLUMNS} {from} AND a.id IN ({ids})")).fetch_all(db).await?
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {ROW_COLUMNS} {from} AND a.id IN ({ids})"))).fetch_all(db).await?
     };
     if rows.is_empty() {
         // Pictures with a preview first (most to learn), then sounds, then names.
-        rows = sqlx::query_as(&format!(
+        rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {ROW_COLUMNS} {from} ORDER BY
                CASE WHEN a.preview_kind = 'image' AND a.preview_state = 'ok' THEN 0
                     WHEN a.category IN ('sound-effect', 'music', 'ambience', 'voice') THEN 1 ELSE 2 END,
                a.pack_id, a.path LIMIT {NAME_BATCH}"
-        ))
+        )))
         .fetch_all(db)
         .await?;
     }

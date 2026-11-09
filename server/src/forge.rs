@@ -5,7 +5,7 @@
 //! only the tasks of FORGE_TASK_USER (a user name) are touched. Without both: 404.
 
 use axum::{body::Bytes, extract::State, http::{HeaderMap, StatusCode}};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json};
 use sha2::Sha256;
 use crate::{AppState, events::Event, util};

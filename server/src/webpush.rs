@@ -8,7 +8,7 @@ use aes_gcm::{Aes128Gcm, KeyInit, aead::Aead};
 use axum::{Extension, Json, extract::State, http::StatusCode};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use hkdf::Hkdf;
-use p256::{PublicKey, SecretKey, ecdsa::{Signature, SigningKey, signature::Signer}, elliptic_curve::sec1::ToEncodedPoint};
+use p256::{PublicKey, SecretKey, ecdsa::{Signature, SigningKey, signature::Signer}, elliptic_curve::sec1::ToSec1Point};
 use serde::Deserialize;
 use serde_json::json;
 use sha2::Sha256;
@@ -58,14 +58,14 @@ async fn vapid_key(db: &SqlitePool) -> anyhow::Result<SigningKey> {
 }
 
 fn public_b64(key: &SigningKey) -> String {
-    B64.encode(key.verifying_key().to_encoded_point(false).as_bytes())
+    B64.encode(key.verifying_key().to_sec1_point(false).as_bytes())
 }
 
 /// RFC 8291: `plaintext` encrypted for a browser's key (`ua_public`, 65 bytes) and auth secret,
 /// with this side's one-time key `as_secret` and `salt` (random for every push).
 pub fn encrypt_with(as_secret: &SecretKey, salt: [u8; 16], ua_public: &[u8], auth: &[u8], plaintext: &[u8]) -> anyhow::Result<Vec<u8>> {
     let ua = PublicKey::from_sec1_bytes(ua_public).map_err(|_| anyhow::anyhow!("the browser's key is not a P-256 point"))?;
-    let as_public = as_secret.public_key().to_encoded_point(false);
+    let as_public = as_secret.public_key().to_sec1_point(false);
     let shared = p256::ecdh::diffie_hellman(as_secret.to_nonzero_scalar(), ua.as_affine());
     let mut key_info = b"WebPush: info\0".to_vec();
     key_info.extend_from_slice(ua_public);

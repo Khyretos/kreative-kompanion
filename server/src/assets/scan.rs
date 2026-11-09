@@ -442,13 +442,13 @@ async fn rebuild_search(db: &SqlitePool) -> Result<()> {
     let mut tx = db.begin().await?;
     sqlx::query("DELETE FROM asset_fts").execute(&mut *tx).await?;
     sqlx::query(
-        &format!(
+        sqlx::AssertSqlSafe(format!(
             "INSERT INTO asset_fts (rowid, name, path, pack, category, ai)
              SELECT a.id, a.name, CASE a.container WHEN '' THEN a.path ELSE a.container || '/' || a.path END, p.name,
                     a.category, {}
              FROM asset a JOIN asset_pack p ON p.id = a.pack_id WHERE a.missing_since IS NULL",
             super::ai::FTS_AI_TEXT
-        ),
+        )),
     )
     .execute(&mut *tx)
     .await?;

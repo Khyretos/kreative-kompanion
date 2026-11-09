@@ -426,7 +426,7 @@ async fn pdf_text(bytes: &[u8]) -> Result<String> {
 
 /// The vector table lives outside the migrations: it needs sqlite-vec on the connection.
 pub async fn ensure_vectors(db: &SqlitePool) -> Result<()> {
-    sqlx::query(&format!("CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_vec USING vec0(embedding float[{}])", ai::DIMS))
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_vec USING vec0(embedding float[{}])", ai::DIMS)))
         .execute(db)
         .await?;
     Ok(())

@@ -109,7 +109,9 @@ fn server_choice(app: AppHandle) -> Choice {
 fn connect(app: AppHandle, address: String) -> Result<(), String> {
     let server = server_url::normalize(&address).map_err(str::to_owned)?;
     let answered = ureq::get(&format!("{server}/api/status"))
-        .timeout(Duration::from_secs(10))
+        .config()
+        .timeout_global(Some(Duration::from_secs(10)))
+        .build()
         .call()
         .is_ok();
     if !answered {

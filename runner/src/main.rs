@@ -74,6 +74,11 @@ fn civil(days: i64) -> (i64, u32, u32) {
     (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
+/// An HTTP agent with a time limit for the whole request; answers other than 2xx are errors.
+pub(crate) fn agent(timeout: Option<Duration>) -> ureq::Agent {
+    ureq::Agent::config_builder().timeout_global(timeout).build().into()
+}
+
 fn post_result(
     agent: &ureq::Agent,
     base: &str,
@@ -82,7 +87,7 @@ fn post_result(
     body: serde_json::Value,
 ) {
     let url = format!("{}/api/machines/{}/results", base.trim_end_matches('/'), machine_id);
-    if let Err(e) = agent.post(&url).set("Authorization", &format!("Bearer {token}")).send_json(body) {
+    if let Err(e) = agent.post(&url).header("Authorization", &format!("Bearer {token}")).send_json(body) {
         eprintln!("kompanion-runner: failed to post result: {e}");
     }
 }
@@ -158,7 +163,7 @@ fn main() {
     let _ = gpuapps::APPS.set(cfg.gpu_apps.clone());
     let base_url = cfg.server.trim_end_matches('/');
     let url = format!("{}/api/machines/{}/stats", base_url, cfg.machine_id);
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build();
+    let agent = agent(Some(Duration::from_secs(15)));
 
     // Initial grant sync
     let _ = post_result(
@@ -193,10 +198,10 @@ fn main() {
         let mut snap = sampler.sample();
         // GPU-01: the server switches this PC's studio apps off while a game runs.
         snap.gaming = Some(gpuapps::game_running(std::path::Path::new("/proc")));
-        match agent.post(&url).set("Authorization", &format!("Bearer {token}")).set("X-Kompanion-Runner", env!("CARGO_PKG_VERSION")).send_json(&snap) {
-            Ok(resp) => {
+        match agent.post(&url).header("Authorization", &format!("Bearer {token}")).header("X-Kompanion-Runner", env!("CARGO_PKG_VERSION")).send_json(&snap) {
+            Ok(mut resp) => {
                 backoff = 0;
-                if let Ok(v) = resp.into_json::<serde_json::Value>() {
+                if let Ok(v) = resp.body_mut().read_json::<serde_json::Value>() {
                     interval = v["interval"].as_u64().unwrap_or(60).clamp(1, 300);
 
                     if let Some(jobs) = v["jobs"].as_array() {
@@ -229,7 +234,7 @@ fn main() {
                                 }
                                 "self_update" => {
                                     // RUNNER-SYNC: download, verify and swap in the newest runner, report, then exit so systemd restarts it (Linux); on Windows it first schedules its logon task again (WIN-RESTART).
-                                    let dl = ureq::AgentBuilder::new().timeout(Duration::from_secs(300)).build();
+                                    let dl = crate::agent(Some(Duration::from_secs(300)));
                                     match std::env::current_exe().map_err(|e| e.to_string()).and_then(|exe| selfupdate::update_from_server(&dl, base_url, &exe)) {
                                         Ok(msg) => {
                                             post_result(&agent, base_url, &cfg.machine_id, &token, serde_json::json!({
@@ -293,7 +298,7 @@ fn main() {
                     }
                 }
             }
-            Err(ureq::Error::Status(401, _)) => {
+            Err(ureq::Error::StatusCode(401)) => {
                 eprintln!("kompanion-runner: the server refused the token; pair this PC again");
                 std::process::exit(3);
             }

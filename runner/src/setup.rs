@@ -45,31 +45,30 @@ pub fn pair(server: &str, code: &str) -> Result<(), String> {
     });
 
     // Create ureq agent with timeout
-    let agent = ureq::AgentBuilder::new()
-        .timeout(std::time::Duration::from_secs(20))
-        .build();
+    // Error answers come back as responses, so the server's own message can be shown.
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(20)))
+        .http_status_as_error(false)
+        .build()
+        .into();
 
     // Make POST request
-    let response = match agent
+    let mut response = agent
         .post(&format!("{}/api/pair", server))
-        .set("X-Kompanion", "1")
+        .header("X-Kompanion", "1")
         .send_json(&payload)
-    {
-        Ok(r) => r,
-        Err(ureq::Error::Status(code, resp)) => {
-            let msg = resp
-                .into_json::<serde_json::Value>()
-                .ok()
-                .and_then(|v| v["error"].as_str().map(str::to_string))
-                .unwrap_or_else(|| format!("pairing failed (HTTP {code})"));
-            return Err(msg);
-        }
-        Err(e) => return Err(format!("can't reach {server}: {e}")),
-    };
+        .map_err(|e| format!("can't reach {server}: {e}"))?;
+    let code = response.status().as_u16();
+    let body = response.body_mut().read_json::<serde_json::Value>();
+    if !(200..300).contains(&code) {
+        return Err(body
+            .ok()
+            .and_then(|v| v["error"].as_str().map(str::to_string))
+            .unwrap_or_else(|| format!("pairing failed (HTTP {code})")));
+    }
 
     // Parse success response
-    let result: serde_json::Value = response.into_json()
-        .map_err(|_| "unexpected answer from the server")?;
+    let result: serde_json::Value = body.map_err(|_| "unexpected answer from the server")?;
 
     let machine_id = result.get("machineId")
         .and_then(|v| v.as_str())

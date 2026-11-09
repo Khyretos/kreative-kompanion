@@ -129,7 +129,7 @@ pub async fn steps_where(s: &AppState, column: &str, id: &str) -> ApiResult<Vec<
     let filter = if column == "chat_without_run" { "p.chat_id = ? AND p.run_id IS NULL" } else { &format!("p.{column} = ?") };
     
     let rows: Vec<(String, String, String, String, String, String, Option<String>, Option<String>, String)> = sqlx::query_as(
-        &format!("SELECT p.machine_id, p.tool, p.summary, p.state, COALESCE(p.result, ''), COALESCE(p.decided_at, p.created_at), p.ended_at, p.grant_note, COALESCE(m.name, p.machine_id) FROM pc_actions p LEFT JOIN machines m ON m.id = p.machine_id WHERE {} ORDER BY p.created_at", filter)
+        sqlx::AssertSqlSafe(format!("SELECT p.machine_id, p.tool, p.summary, p.state, COALESCE(p.result, ''), COALESCE(p.decided_at, p.created_at), p.ended_at, p.grant_note, COALESCE(m.name, p.machine_id) FROM pc_actions p LEFT JOIN machines m ON m.id = p.machine_id WHERE {} ORDER BY p.created_at", filter))
     )
     .bind(id)
     .fetch_all(&s.db)
@@ -152,7 +152,7 @@ pub async fn calls_where(s: &AppState, column: &str, id: &str) -> ApiResult<Vec<
     let filter = if column == "chat_without_run" { "c.chat_id = ? AND c.run_id IS NULL" } else { &format!("c.{column} = ?") };
     
     let rows: Vec<(String, String, String, String, Option<i64>, Option<i64>, i64, Option<String>, String)> = sqlx::query_as(
-        &format!("SELECT role, provider_id, model_id, reason, tokens_in, tokens_out, ms, error, at FROM calls c WHERE {} ORDER BY at", filter)
+        sqlx::AssertSqlSafe(format!("SELECT role, provider_id, model_id, reason, tokens_in, tokens_out, ms, error, at FROM calls c WHERE {} ORDER BY at", filter))
     )
     .bind(id)
     .fetch_all(&s.db)

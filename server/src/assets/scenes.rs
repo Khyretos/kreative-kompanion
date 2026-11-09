@@ -183,7 +183,7 @@ pub async fn run(db: &SqlitePool) -> Result<(usize, usize)> {
         let mut tx = db.begin().await?;
         let prefix = format!("{name}/%");
         for table in ["asset_use", "asset_pack_use", "asset_scene_miss"] {
-            sqlx::query(&format!("DELETE FROM {table} WHERE game_id IN (SELECT id FROM asset_game WHERE key LIKE ?)"))
+            sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE game_id IN (SELECT id FROM asset_game WHERE key LIKE ?)")))
                 .bind(&prefix)
                 .execute(&mut *tx)
                 .await?;

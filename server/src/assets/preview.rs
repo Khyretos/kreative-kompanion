@@ -164,22 +164,22 @@ async fn batch(db: &SqlitePool, bus: &Bus, root: &Path, dir: &Path, ionice: bool
     let mut rows: Vec<Todo> = vec![];
     if !wanted.is_empty() {
         let ids = wanted.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
-        rows = sqlx::query_as(&format!("SELECT a.id, a.container, a.path, a.ext FROM asset a WHERE a.id IN ({ids}) AND {}", todo_where()))
+        rows = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT a.id, a.container, a.path, a.ext FROM asset a WHERE a.id IN ({ids}) AND {}", todo_where())))
             .fetch_all(db)
             .await?;
     }
-    let todo: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM asset a WHERE {}", todo_where())).fetch_one(db).await?;
+    let todo: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM asset a WHERE {}", todo_where()))).fetch_one(db).await?;
     {
         let mut p = PROGRESS.lock().unwrap();
         p.todo = todo;
         p.running = todo > 0;
     }
     if rows.is_empty() {
-        rows = sqlx::query_as(&format!(
+        rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT a.id, a.container, a.path, a.ext FROM asset a JOIN asset_pack p ON p.id = a.pack_id
              WHERE {} ORDER BY p.name COLLATE NOCASE, a.pack_id, a.path COLLATE NOCASE LIMIT {BATCH}",
             todo_where()
-        ))
+        )))
         .fetch_all(db)
         .await?;
     }
