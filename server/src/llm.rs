@@ -59,7 +59,7 @@ pub struct ModelInfo {
 }
 
 pub fn http_client() -> reqwest::Client {
-    reqwest::Client::builder()
+    crate::http()
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(300))
         .redirect(reqwest::redirect::Policy::none())

@@ -79,7 +79,7 @@ async fn lists_and_calls_tools_on_a_stub_server() {
     let url = stub().await;
     // SAFETY: tests that set this variable use a name no other test reads.
     unsafe { std::env::set_var("KK_TEST_MCP_TOKEN", "secret") };
-    let http = reqwest::Client::new();
+    let http = crate::http().build().expect("http client");
     let cfg = server(&url, Some("KK_TEST_MCP_TOKEN"));
     let tools = list_tools(&http, &cfg).await.unwrap();
     assert_eq!(tools.len(), 1);

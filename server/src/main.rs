@@ -89,6 +89,16 @@ mod util;
 mod voice;
 mod windshift;
 
+/// A reqwest client builder. reqwest's rustls runs without a built-in crypto provider (so the
+/// image needs no aws-lc toolchain); this installs ring, which lettre already brings, once.
+pub(crate) fn http() -> reqwest::ClientBuilder {
+    static TLS: std::sync::Once = std::sync::Once::new();
+    TLS.call_once(|| {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    });
+    reqwest::Client::builder()
+}
+
 use std::{
     str::FromStr,
     sync::{Arc, Mutex},
@@ -181,7 +191,7 @@ async fn main() -> anyhow::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("gpu-role") {
         let target = std::env::args().nth(2).and_then(|t| gpus::role::target_of(&t))
             .context("usage: kompanion-server gpu-role <coder|comfyui|heartmula|moss-sfx>")?;
-        let sw = gpus::role::perform(&reqwest::Client::new(), &target, "cli".into(), "cli".into()).await;
+        let sw = gpus::role::perform(&crate::http().build().expect("http client"), &target, "cli".into(), "cli".into()).await;
         println!("{}", serde_json::to_string_pretty(&sw)?);
         return Ok(());
     }

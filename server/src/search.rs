@@ -43,7 +43,7 @@ pub async fn find(db: &sqlx::SqlitePool, q: &str, user_id: &str) -> sqlx::Result
         "rowid DESC"
     };
 
-    let rows: Vec<(String, String, Option<String>, String, String)> = sqlx::query_as(
+    let rows: Vec<(String, String, Option<String>, String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(
         format!(
             r#"
             SELECT kind, ref, parent, title, snippet(search_fts, 1, char(2), char(3), '…', 12)
@@ -52,8 +52,8 @@ pub async fn find(db: &sqlx::SqlitePool, q: &str, user_id: &str) -> sqlx::Result
             ORDER BY {order}
             LIMIT 40
             "#,
-        ).as_str(),
-    )
+        ),
+    ))
     .bind(&fts)
     .bind(user_id)
     .fetch_all(db)

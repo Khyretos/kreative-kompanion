@@ -177,7 +177,7 @@ pub async fn settings(
     // Everything is valid: save.
     for (column, value) in [("name", name), ("description", description), ("about", about), ("links", links.as_deref())] {
         if let Some(v) = value {
-            sqlx::query(&format!("UPDATE projects SET {column} = ? WHERE id = ?")).bind(v).bind(&id).execute(&s.db).await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE projects SET {column} = ? WHERE id = ?"))).bind(v).bind(&id).execute(&s.db).await?;
         }
     }
     if let Some(t) = &b.ptype {

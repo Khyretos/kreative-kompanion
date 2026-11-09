@@ -99,7 +99,7 @@ fn update_from_server_installs_a_verified_download() {
     std::fs::write(&target, "old").unwrap();
     let new = b"#!/bin/sh\necho kompanion-runner 9.9.9\n".to_vec();
     let base = serve(new.clone(), format!("{}  kompanion-runner\n", hex(&new)), 2);
-    let agent = ureq::AgentBuilder::new().build();
+    let agent = crate::agent(None);
     let msg = update_from_server(&agent, &base, &target).unwrap();
     assert!(msg.contains("9.9.9"), "{msg}");
     assert_eq!(std::fs::read(&target).unwrap(), new);
@@ -113,7 +113,7 @@ fn update_from_server_refuses_a_wrong_digest() {
     std::fs::write(&target, "old").unwrap();
     let new = b"#!/bin/sh\necho kompanion-runner 9.9.9\n".to_vec();
     let base = serve(new, format!("{}  kompanion-runner\n", hex(b"something else")), 2);
-    let agent = ureq::AgentBuilder::new().build();
+    let agent = crate::agent(None);
     let err = update_from_server(&agent, &base, &target).unwrap_err();
     assert!(err.contains("sha256"), "{err}");
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "old");
@@ -126,7 +126,7 @@ fn update_from_server_reports_a_missing_download() {
     let d = temp("dl-404");
     let target = d.join("kompanion-runner");
     std::fs::write(&target, "old").unwrap();
-    let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(2)).build();
+    let agent = crate::agent(Some(std::time::Duration::from_secs(2)));
     assert!(update_from_server(&agent, "http://127.0.0.1:9", &target).is_err());
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "old");
 }

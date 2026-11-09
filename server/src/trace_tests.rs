@@ -18,7 +18,7 @@ async fn db() -> SqlitePool {
         "INSERT INTO pc_actions (id, chat_id, user_id, machine_id, tool, summary, state, result, created_at, run_id)
          VALUES ('a1','c1','u1','m1','{\"tool\":\"shell\",\"cwd\":\"/srv/shop\",\"command\":\"cargo test\"}','Run `cargo test` in /srv/shop','running',NULL,'2026-10-24T10:00:02Z','r1')".into(),
     ] {
-        sqlx::query(&q).execute(&db).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(q.clone())).execute(&db).await.unwrap();
     }
     db
 }

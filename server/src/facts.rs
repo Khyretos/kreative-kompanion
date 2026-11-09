@@ -88,11 +88,11 @@ pub async fn list(db: &sqlx::SqlitePool, scope: &Scope) -> sqlx::Result<Vec<Fact
         Scope::Chat(c) => ("chat_id", c),
     };
     // Flagged first, then by name.
-    sqlx::query_as(&format!("SELECT {COLUMNS} FROM facts WHERE {col} = ? ORDER BY flagged_at IS NULL, lower(key)")).bind(id).fetch_all(db).await
+    sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {COLUMNS} FROM facts WHERE {col} = ? ORDER BY flagged_at IS NULL, lower(key)"))).bind(id).fetch_all(db).await
 }
 
 async fn get_fact(db: &sqlx::SqlitePool, id: &str) -> sqlx::Result<Option<Fact>> {
-    sqlx::query_as(&format!("SELECT {COLUMNS} FROM facts WHERE id = ?")).bind(id).fetch_optional(db).await
+    sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {COLUMNS} FROM facts WHERE id = ?"))).bind(id).fetch_optional(db).await
 }
 
 async fn by_key(db: &sqlx::SqlitePool, scope: &Scope, key: &str) -> sqlx::Result<Option<Fact>> {
@@ -100,7 +100,7 @@ async fn by_key(db: &sqlx::SqlitePool, scope: &Scope, key: &str) -> sqlx::Result
         Scope::Project(p) => ("project_id", p),
         Scope::Chat(c) => ("chat_id", c),
     };
-    sqlx::query_as(&format!("SELECT {COLUMNS} FROM facts WHERE {col} = ? AND lower(key) = lower(?)")).bind(id).bind(key).fetch_optional(db).await
+    sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {COLUMNS} FROM facts WHERE {col} = ? AND lower(key) = lower(?)"))).bind(id).bind(key).fetch_optional(db).await
 }
 
 /// Who may read and who may change a scope: (read, write).

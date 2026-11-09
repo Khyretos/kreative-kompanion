@@ -8,7 +8,7 @@ use crate::{AppState, auth::User, error::{ApiError, ApiResult}, util};
 
 /// Push servers endpoints may live on ("https://ntfy.example.com"), set at start from the config.
 pub static SERVERS: OnceLock<Vec<String>> = OnceLock::new();
-static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build().expect("http client"));
+static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| crate::http().timeout(std::time::Duration::from_secs(10)).build().expect("http client"));
 
 /// True only for an https URL on one of `servers` whose path is a UnifiedPush topic
 /// ("up" + at least 8 letters or digits), optionally followed by "?up=1".

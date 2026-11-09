@@ -1,4 +1,4 @@
-use rand::RngCore;
+use rand::Rng;
 use sha2::{Digest, Sha256};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 

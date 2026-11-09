@@ -76,13 +76,13 @@ fn docker_args(action: &str, container: &str) -> Vec<String> {
 }
 
 fn unload_ollama(base: &str) -> Outcome {
-    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(10)).build();
+    let agent = crate::agent(Some(Duration::from_secs(10)));
     
     let url = format!("{}/api/ps", base);
     let resp = agent.get(&url).call();
     match resp {
-        Ok(response) => {
-            let json = response.into_json::<serde_json::Value>().unwrap_or_default();
+        Ok(mut response) => {
+            let json = response.body_mut().read_json::<serde_json::Value>().unwrap_or_default();
             let models = json.get("models").and_then(|m| m.as_array()).map(|v| v.to_vec()).unwrap_or_default();
             
             let names: Vec<String> = models.iter()

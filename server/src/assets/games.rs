@@ -362,7 +362,7 @@ fn game_json(g: &Game) -> Value {
 }
 
 async fn game(db: &SqlitePool, id: i64) -> ApiResult<Game> {
-    sqlx::query_as(&format!("SELECT {GAME_COLUMNS} FROM asset_game WHERE id = ?"))
+    sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {GAME_COLUMNS} FROM asset_game WHERE id = ?")))
         .bind(id)
         .fetch_optional(db)
         .await?
@@ -370,9 +370,9 @@ async fn game(db: &SqlitePool, id: i64) -> ApiResult<Game> {
 }
 
 async fn list_games(State(s): State<AppState>) -> ApiResult<Json<Value>> {
-    let games: Vec<Game> = sqlx::query_as(&format!(
+    let games: Vec<Game> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {GAME_COLUMNS} FROM asset_game ORDER BY missing_since IS NOT NULL, source = 'own' DESC, name COLLATE NOCASE"
-    ))
+    )))
     .fetch_all(&s.db)
     .await?;
     let counts: Vec<(i64, i64, i64)> = sqlx::query_as(
@@ -581,10 +581,10 @@ async fn game_detail(State(s): State<AppState>, Path(id): Path<i64>) -> ApiResul
     let mut items: HashMap<i64, Value> = HashMap::new();
     let mut licences: HashMap<i64, Option<Value>> = HashMap::new();
     if !ids.is_empty() {
-        let rows: Vec<Item> = sqlx::query_as(&format!(
+        let rows: Vec<Item> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {ITEM_COLUMNS} FROM asset a JOIN asset_pack p ON p.id = a.pack_id WHERE a.id IN ({})",
             ids.join(",")
-        ))
+        )))
         .fetch_all(&s.db)
         .await?;
         for r in rows {
@@ -817,10 +817,10 @@ const CAND_COLUMNS: &str = "a.id, a.name, p.name AS pack, a.category, a.ai_capti
 pub async fn candidates(db: &SqlitePool, ai: Option<&ai::Ai>, game: i64, commercial: bool, text: &str, category: Option<&str>) -> Result<Vec<Cand>> {
     let mut by_words: Vec<Cand> = vec![];
     if let Some(q) = need_query(text) {
-        by_words = sqlx::query_as(&format!(
+        by_words = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {CAND_COLUMNS} FROM asset_fts f JOIN asset a ON a.id = f.rowid JOIN asset_pack p ON p.id = a.pack_id
              WHERE asset_fts MATCH ?4 AND {PICKABLE} ORDER BY bm25(asset_fts) LIMIT {POOL}"
-        ))
+        )))
         .bind(category)
         .bind(game)
         .bind(commercial)
@@ -837,10 +837,10 @@ pub async fn candidates(db: &SqlitePool, ai: Option<&ai::Ai>, game: i64, commerc
         let near = ai::nearest(db, &v, 400).await.unwrap_or_default();
         if !near.is_empty() {
             let list = format!(",{},", near.iter().map(|(id, _)| id.to_string()).collect::<Vec<_>>().join(","));
-            by_meaning = sqlx::query_as(&format!(
+            by_meaning = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT {CAND_COLUMNS} FROM asset a JOIN asset_pack p ON p.id = a.pack_id
                  WHERE instr(?4, ',' || a.id || ',') > 0 AND {PICKABLE} ORDER BY instr(?4, ',' || a.id || ',') LIMIT {POOL}"
-            ))
+            )))
             .bind(category)
             .bind(game)
             .bind(commercial)
@@ -914,7 +914,7 @@ pub fn check_picks(answer: &str, shortlist: &[Cand]) -> Option<Vec<(i64, String)
 pub async fn pick(db: &SqlitePool, ai: &ai::Ai, need: i64) -> Result<usize> {
     let (game_id, text, category): (i64, String, Option<String>) =
         sqlx::query_as("SELECT game_id, text, category FROM asset_need WHERE id = ?").bind(need).fetch_one(db).await?;
-    let g: Game = sqlx::query_as(&format!("SELECT {GAME_COLUMNS} FROM asset_game WHERE id = ?")).bind(game_id).fetch_one(db).await?;
+    let g: Game = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {GAME_COLUMNS} FROM asset_game WHERE id = ?"))).bind(game_id).fetch_one(db).await?;
     let mut context = vec![];
     for (label, v) in [("genre", &g.genre), ("art style", &g.art_style), ("setting", &g.setting)] {
         if !v.is_empty() {

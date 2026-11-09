@@ -361,7 +361,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("m605c-{}", uuid::Uuid::new_v4()));
         let graph = json!({"10": {"class_type": "SaveImage", "inputs": {}}});
         let outs = vec!["10".to_string()];
-        let http = Client::new();
+        let http = crate::http().build().expect("http client");
         let (base, f) = fake("ok").await;
         let files = run(
             &http,
@@ -385,7 +385,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("3d01-{}", uuid::Uuid::new_v4()));
         let graph = json!({"20": {"class_type": "SaveGLB", "inputs": {}}});
         let (base, _f) = fake("glb").await;
-        let files = run(&Client::new(), &base, &graph, &["20".to_string()], &dir, "run3d", Duration::from_secs(10))
+        let files = run(&crate::http().build().expect("http client"), &base, &graph, &["20".to_string()], &dir, "run3d", Duration::from_secs(10))
             .await
             .unwrap();
         assert_eq!(files, vec![dir.join("run3d-1.glb")]);
@@ -397,7 +397,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("c4b-{}", uuid::Uuid::new_v4()));
         let graph = json!({"10": {"class_type": "SaveImage", "inputs": {}}});
         let (base, _) = fake("interrupted").await;
-        let e = run(&Client::new(), &base, &graph, &["10".to_string()], &dir, "run1", Duration::from_secs(10))
+        let e = run(&crate::http().build().expect("http client"), &base, &graph, &["10".to_string()], &dir, "run1", Duration::from_secs(10))
             .await
             .unwrap_err();
         assert!(e.to_string().contains("GPU guard"), "{e}");
@@ -408,7 +408,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("m605c-{}", uuid::Uuid::new_v4()));
         let graph = json!({"10": {"class_type": "SaveImage", "inputs": {}}});
         let outs = vec!["10".to_string()];
-        let http = Client::new();
+        let http = crate::http().build().expect("http client");
         let (base, _) = fake("error").await;
         let e = run(
             &http,
@@ -429,7 +429,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("m605c-{}", uuid::Uuid::new_v4()));
         let graph = json!({"10": {"class_type": "SaveImage", "inputs": {}}});
         let outs = vec!["10".to_string()];
-        let http = Client::new();
+        let http = crate::http().build().expect("http client");
         let (base, _) = fake("refuse").await;
         let e = run(
             &http,
@@ -448,7 +448,7 @@ mod tests {
     #[tokio::test]
     async fn frees_when_idle() {
         let (base, f) = fake("ok").await;
-        assert!(free_if_idle(&Client::new(), &base).await);
+        assert!(free_if_idle(&crate::http().build().expect("http client"), &base).await);
         assert_eq!(
             f.freed.lock().unwrap().clone(),
             Some(json!({"unload_models": true, "free_memory": true}))
@@ -458,13 +458,13 @@ mod tests {
     #[tokio::test]
     async fn keeps_when_busy() {
         let (base, f) = fake("busy").await;
-        assert!(!free_if_idle(&Client::new(), &base).await);
+        assert!(!free_if_idle(&crate::http().build().expect("http client"), &base).await);
         assert!(f.freed.lock().unwrap().is_none());
     }
 
     #[tokio::test]
     async fn false_when_down() {
-        assert!(!free_if_idle(&Client::new(), "http://127.0.0.1:1").await);
+        assert!(!free_if_idle(&crate::http().build().expect("http client"), "http://127.0.0.1:1").await);
     }
 
     #[tokio::test]
@@ -488,7 +488,7 @@ mod tests {
         let url = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(axum::serve(listener, app).into_future());
 
-        let name = upload(&reqwest::Client::new(), &url, b"PNGDATA".to_vec(), "r1.png").await.unwrap();
+        let name = upload(&crate::http().build().expect("http client"), &url, b"PNGDATA".to_vec(), "r1.png").await.unwrap();
         assert_eq!(name, "kompanion/r1.png");
 
         let bad_app = Router::new().route("/system_stats", get(|| async { "{}" }));
@@ -496,7 +496,7 @@ mod tests {
         let url2 = format!("http://{}", bad_listener.local_addr().unwrap());
         tokio::spawn(axum::serve(bad_listener, bad_app).into_future());
 
-        assert!(upload(&reqwest::Client::new(), &url2, vec![1], "r2.png").await.unwrap_err().to_string().contains("ComfyUI refused the photo"));
+        assert!(upload(&crate::http().build().expect("http client"), &url2, vec![1], "r2.png").await.unwrap_err().to_string().contains("ComfyUI refused the photo"));
     }
 
     /// BUG-02: a prompt ComfyUI lost (not in its queue, no history) fails after the stall.
@@ -504,7 +504,7 @@ mod tests {
     async fn a_lost_prompt_fails_after_the_stall() {
         let (url, _f) = fake("lost").await;
         let t = Instant::now();
-        let e = wait(&Client::new(), &url, "p1", Duration::from_secs(30), Duration::from_millis(900)).await.unwrap_err().to_string();
+        let e = wait(&crate::http().build().expect("http client"), &url, "p1", Duration::from_secs(30), Duration::from_millis(900)).await.unwrap_err().to_string();
         assert!(e.contains("no progress"), "{e}");
         assert!(t.elapsed() < Duration::from_secs(4), "{:?}", t.elapsed());
     }
@@ -513,7 +513,7 @@ mod tests {
     #[tokio::test]
     async fn a_running_prompt_ends_at_the_limit() {
         let (url, _f) = fake("running").await;
-        let e = wait(&Client::new(), &url, "p1", Duration::from_millis(1500), Duration::from_millis(900)).await.unwrap_err().to_string();
+        let e = wait(&crate::http().build().expect("http client"), &url, "p1", Duration::from_millis(1500), Duration::from_millis(900)).await.unwrap_err().to_string();
         assert!(e.contains("did not finish"), "{e}");
     }
 
@@ -535,7 +535,7 @@ mod tests {
     #[tokio::test]
     async fn a_missed_history_answer_is_waited_out() {
         let (url, _f) = fake("flaky").await;
-        let h = wait(&Client::new(), &url, "p1", Duration::from_secs(10), Duration::from_secs(9)).await.unwrap();
+        let h = wait(&crate::http().build().expect("http client"), &url, "p1", Duration::from_secs(10), Duration::from_secs(9)).await.unwrap();
         assert_eq!(h["status"]["completed"], json!(true));
     }
 }

@@ -55,12 +55,13 @@ pub fn update_from_server(agent: &ureq::Agent, base: &str, target: &Path) -> Res
     let url = format!("{}/download/{}", base.trim_end_matches('/'), asset_name());
     let resp = agent.get(&url).call().map_err(|e| format!("download failed: {e}"))?;
     let mut bytes = Vec::new();
-    resp.into_reader().take(200_000_000).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    resp.into_body().into_reader().take(200_000_000).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
     let sha_text = agent
         .get(&format!("{url}.sha256"))
         .call()
         .map_err(|e| format!("download of the sha256 failed: {e}"))?
-        .into_string()
+        .body_mut()
+        .read_to_string()
         .map_err(|e| e.to_string())?;
     if !sha_ok(&bytes, &sha_text) {
         return Err("the download does not match its sha256".into());

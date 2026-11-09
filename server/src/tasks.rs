@@ -87,10 +87,10 @@ pub async fn list(
         Some(p) => crate::sharing::access(&s.db, &u.id, p).await?.map(|a| a.owner_id).unwrap_or_else(|| u.id.clone()),
         None => u.id.clone(),
     };
-    let rows: Vec<Row> = sqlx::query_as(&format!(
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM tasks WHERE user_id = ?2 AND (?1 IS NULL OR project_id = ?1)
          ORDER BY project_id, position, updated_at DESC LIMIT 2000"
-    ))
+    )))
     .bind(&q.project)
     .bind(&user_id)
     .fetch_all(&s.db)
@@ -113,7 +113,7 @@ async fn full(db: &SqlitePool, id: &str, user_id: &str) -> ApiResult<Value> {
 }
 
 async fn one(db: &SqlitePool, id: &str, user_id: &str) -> ApiResult<Row> {
-    sqlx::query_as(&format!("SELECT {COLUMNS} FROM tasks WHERE id = ? AND user_id = ?"))
+    sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {COLUMNS} FROM tasks WHERE id = ? AND user_id = ?")))
         .bind(id)
         .bind(user_id)
         .fetch_optional(db)
