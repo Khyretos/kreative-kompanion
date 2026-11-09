@@ -6,6 +6,20 @@
       "description": "sqlx 0.9 links libsqlite3-sys >=0.30.1 <0.38 (only one sqlite3 may be linked); move it together with sqlx.",
       "matchPackageNames": ["libsqlite3-sys"],
       "allowedVersions": "<0.38"
+    },
+    {
+      "description": "TypeScript 7 (the native compiler) fails the web typecheck in the fresh-install build (Renovate #352, 2026-11-09); typescript-eslint also supports <6.1 only. Lift when both are ready.",
+      "matchPackageNames": ["typescript"],
+      "allowedVersions": "<6.1"
+    },
+    {
+      "description": "The Playwright CI image and @playwright/test must be the same version (the image carries the matching browsers): one PR for both. #333 and #334 failed apart (all 456 e2e tests: browser executable missing / page never loaded).",
+      "matchPackageNames": [
+        "mcr.microsoft.com/playwright",
+        "@playwright/test",
+        "playwright"
+      ],
+      "groupName": "playwright"
     }
   ]
 }
