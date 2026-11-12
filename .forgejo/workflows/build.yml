@@ -97,7 +97,7 @@ jobs:
     # this job took 17 minutes against 2.5 on kireserver (21-day medians).
     runs-on: linux-big
     container:
-      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      image: mcr.microsoft.com/playwright:v1.65.0-noble
     steps:
       - uses: https://code.forgejo.org/actions/checkout@v4
       - name: Playwright tests
