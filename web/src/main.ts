@@ -2851,7 +2851,7 @@ function wire(shell: HTMLElement): void {
     attachBtn.setAttribute("aria-expanded", String(open));
     if (open) attachMenu.querySelector<HTMLElement>("button:not([hidden])")?.focus();
   };
-  attachBtn.addEventListener("click", () => menuOpen(attachMenu.hidden));
+  attachBtn.addEventListener("click", () => menuOpen(attachMenu.hidden !== false));
   document.addEventListener("click", (ev) => { if (!attachMenu.hidden && !(ev.target as HTMLElement).closest(".attach-wrap")) menuOpen(false); });
   attachMenu.addEventListener("keydown", (ev) => {
     const items = [...attachMenu.querySelectorAll<HTMLElement>("button:not([hidden])")];
