@@ -57,7 +57,7 @@ jobs:
     container:
       image: node:26 # has python3 too; checkout needs Node
     steps:
-      - uses: https://code.forgejo.org/actions/checkout@v4
+      - uses: https://code.forgejo.org/actions/checkout@v7
       - name: Skill headers and loader
         run: |
           python3 tools/skills/index.py --check
@@ -82,7 +82,7 @@ jobs:
     container:
       image: node:26
     steps:
-      - uses: https://code.forgejo.org/actions/checkout@v4
+      - uses: https://code.forgejo.org/actions/checkout@v7
       - name: Typecheck and build the web app
         working-directory: web
         run: |
@@ -99,7 +99,7 @@ jobs:
     container:
       image: mcr.microsoft.com/playwright:v1.65.0-noble
     steps:
-      - uses: https://code.forgejo.org/actions/checkout@v4
+      - uses: https://code.forgejo.org/actions/checkout@v7
       - name: Playwright tests
         working-directory: web
         run: |
