@@ -78,7 +78,8 @@ export function markdownHtml(src: string): SafeHtml {
 /** Untrusted markdown in, safe DOM fragment out. */
 export function renderMarkdown(src: string): DocumentFragment {
   const raw = md.parse(keepIndent(src)) as string;
-  const frag = DOMPurify.sanitize(raw, config);
+  // DOMPurify 3.5 returns null when it cannot sanitize: show nothing rather than the raw HTML.
+  const frag = DOMPurify.sanitize(raw, config) ?? document.createDocumentFragment();
   enhanceCodeBlocks(frag);
   enhanceMedia(frag);
   return frag;

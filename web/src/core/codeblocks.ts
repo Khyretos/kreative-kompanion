@@ -94,7 +94,7 @@ export function enhanceCodeBlocks(frag: DocumentFragment): void {
           ALLOWED_ATTR: ["class"],
           RETURN_DOM_FRAGMENT: true
         });
-        code.replaceChildren(...safe.childNodes);
+        code.replaceChildren(...(safe?.childNodes ?? [])); // DOMPurify 3.5: null when it cannot sanitize
         code.classList.add("hljs");
       } catch (e) {
         // Ignore errors during highlighting
