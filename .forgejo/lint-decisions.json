@@ -32,5 +32,72 @@
     ],
     "recommended": "Accept until Tauri moves",
     "decided": "Accept until Tauri moves (Kees, 2026-10-08; .trivyignore entry expires 2027-01-08)"
+  },
+  {
+    "id": "trivy-rsa-GHSA-c38w-74pg-36hr",
+    "linter": "REPOSITORY_TRIVY",
+    "file": "server/Cargo.lock",
+    "line": 2437,
+    "match": "CVE-2023-49092",
+    "message": "rsa 0.9.10: Marvin attack, timing side channel in RSA decryption (MEDIUM), fixed in rsa 0.10.0",
+    "why": "The server gets rsa 0.9 only through openidconnect 4.1 (sign-in with OIDC), which uses it to check ID token signatures with the provider's public key. The advisory (Marvin attack) is a timing leak in private-key decryption, which the server never does. No rsa 0.9.x has the fix and openidconnect has no release on rsa 0.10 yet, so cargo update cannot reach it.",
+    "options": [
+      {
+        "name": "Accept until openidconnect moves",
+        "tradeoff": "Record the advisory as accepted for 3 months; the scanners report it again then and we check whether openidconnect moved to rsa 0.10. Risk: none known, the vulnerable path (decryption with a private key) is not used.",
+        "apply": {
+          "trivyignore": "GHSA-c38w-74pg-36hr",
+          "days": 92
+        }
+      },
+      {
+        "name": "Drop OIDC sign-in",
+        "tradeoff": "Remove openidconnect and sign in with local accounts only. Clears the advisory, but Keycloak/OIDC users lose single sign-on."
+      },
+      {
+        "name": "Leave it waiting",
+        "tradeoff": "Change nothing: this item stays in the lint report as waiting and does not block other merges.",
+        "keep_waiting": true
+      }
+    ],
+    "recommended": "Accept until openidconnect moves"
+  },
+  {
+    "id": "grype-rsa-GHSA-c38w-74pg-36hr",
+    "linter": "REPOSITORY_GRYPE",
+    "file": "server/Cargo.lock",
+    "line": 2437,
+    "match": "GHSA-c38w-74pg-36hr",
+    "message": "rsa 0.9.10: Marvin attack, timing side channel in RSA decryption (MEDIUM), fixed in rsa 0.10.0 (grype's report of the trivy item above)",
+    "why": "The server gets rsa 0.9 only through openidconnect 4.1 (sign-in with OIDC), which uses it to check ID token signatures with the provider's public key. The advisory (Marvin attack) is a timing leak in private-key decryption, which the server never does. No rsa 0.9.x has the fix and openidconnect has no release on rsa 0.10 yet, so cargo update cannot reach it.",
+    "options": [
+      {
+        "name": "Drop OIDC sign-in",
+        "tradeoff": "Remove openidconnect and sign in with local accounts only. Clears the advisory, but Keycloak/OIDC users lose single sign-on."
+      },
+      {
+        "name": "Leave it waiting",
+        "tradeoff": "Change nothing: this item stays in the lint report as waiting and does not block other merges.",
+        "keep_waiting": true
+      }
+    ],
+    "recommended": "Leave it waiting"
+  },
+  {
+    "id": "grype-glib-GHSA-wrw7-89jp-8q8g",
+    "linter": "REPOSITORY_GRYPE",
+    "file": "desktop/src-tauri/Cargo.lock",
+    "line": 1315,
+    "match": "GHSA-wrw7-89jp-8q8g",
+    "message": "glib 0.18.5: unsound glib::VariantStrIter (MEDIUM), fixed in glib 0.20.0. Grype's report of the trivy item Kees accepted on 2026-10-08 (.trivyignore cannot silence grype).",
+    "why": "The desktop app gets glib through Tauri (tauri 2.12.1 -> tao 0.37 / wry -> gtk 0.18 -> glib 0.18). Even the newest Tauri and tao still require gtk ^0.18, which pins glib 0.18, so cargo update cannot reach 0.20. Kompanion's own code never touches glib. A fix by us is not possible without leaving Tauri or forking gtk-rs.",
+    "options": [
+      {
+        "name": "Leave it waiting",
+        "tradeoff": "Same decision as the trivy entry: it stays visible as waiting and does not block merges until Tauri moves to gtk-rs 0.20+.",
+        "keep_waiting": true
+      }
+    ],
+    "recommended": "Leave it waiting"
   }
 ]

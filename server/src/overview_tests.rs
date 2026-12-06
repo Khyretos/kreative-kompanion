@@ -94,7 +94,8 @@ async fn db() -> SqlitePool {
     let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect_with(opts).await.unwrap();
     sqlx::migrate!().run(&db).await.unwrap();
     let recent = util::minutes_ago(5);
-    let old = util::minutes_ago(60 * 24 * 40);
+    // Fixed, not relative: 40 days ago slid past the 2026-10-04/05 rows below in mid November.
+    let old = String::from("2026-09-01T00:00:00Z");
     let earlier = util::minutes_ago(10);
     for q in [
         "INSERT INTO users (id, name, password_hash, created_at) VALUES ('u1', 'kees', 'x', '2026'), ('u2', 'other', 'x', '2026')".to_string(),
