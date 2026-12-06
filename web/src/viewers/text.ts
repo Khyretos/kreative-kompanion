@@ -34,7 +34,7 @@ export async function mountText(el: HTMLElement, url: string, ext: string): Prom
   pre.append(code);
   if (lang && text.length < 400_000) {
     const html = hljs.highlight(text, { language: lang, ignoreIllegals: true }).value;
-    code.append(DOMPurify.sanitize(html, { ALLOWED_TAGS: ["span"], ALLOWED_ATTR: ["class"], RETURN_DOM_FRAGMENT: true }));
+    code.append(DOMPurify.sanitize(html, { ALLOWED_TAGS: ["span"], ALLOWED_ATTR: ["class"], RETURN_DOM_FRAGMENT: true }) ?? text);
     code.classList.add("hljs");
   } else {
     code.textContent = text;
