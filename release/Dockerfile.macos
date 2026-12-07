@@ -6,7 +6,7 @@ ARG OSXCROSS_VERSION=26.1-r0
 FROM crazymax/osxcross:${OSXCROSS_VERSION}-ubuntu AS osxcross
 
 # rcodesign (apple-codesign, MPL-2.0) for the ad-hoc signature.
-FROM rust:1.99-bookworm AS rcodesign
+FROM rust:1.100-bookworm AS rcodesign
 RUN cargo install --locked apple-codesign --version 0.29.0
 
 # Same Ubuntu as the osxcross image: its tools need that glibc.

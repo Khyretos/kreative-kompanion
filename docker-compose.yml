@@ -29,7 +29,7 @@ services:
 
   ntfy:
     profiles: [push]
-    image: binwiederhier/ntfy:v2.37.2
+    image: binwiederhier/ntfy:v2.38.3
     command: ["serve"]
     restart: unless-stopped
     environment:
