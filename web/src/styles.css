@@ -973,7 +973,7 @@ a.attach-chip:hover { border-color: var(--accent); }
 }
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: 0.6rem; max-width: 100%; padding: 0.55rem 0.4rem 0.55rem 0.85rem;
-  border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--line); border: 1px solid var(--accent);
+  border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--accent);
   color: var(--fg); font-size: 0.9rem; box-shadow: 0 6px 24px rgb(0 0 0 / 0.3); animation: toast-in 0.2s ease-out;
 }
 .toast.error { border-color: var(--bad); }
@@ -1144,7 +1144,7 @@ button[aria-busy="true"]::after {
 .pc-pick select:hover { border-color: var(--accent); }
 .pc-actions { display: grid; gap: 0.5rem; margin-bottom: 0.6rem; max-height: 40vh; overflow-y: auto; }
 .pc-action {
-  border: 1px solid var(--line); border: 1px solid var(--accent); border-radius: 8px;
+  border: 1px solid var(--accent); border-radius: 8px;
   padding: 0.5rem 0.75rem; background: var(--surface); display: grid; gap: 0.4rem;
 }
 .pc-action.done { border-color: var(--line); }
@@ -1653,7 +1653,7 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 .agents-pane { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0.75rem; display: grid; align-content: start; gap: 0.6rem; }
 .agents-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .agents-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
-.agent-card { display: grid; gap: 0.3rem; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); min-width: 0; }
+.agent-card { display: grid; gap: 0.3rem; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); min-width: 0; }
 .agent-card.state-approval { border-color: var(--attn); }
 .agent-card.state-stopping { border-color: var(--muted); opacity: 0.75; }
 .agent-top { display: flex; align-items: center; gap: 0.5rem; }
