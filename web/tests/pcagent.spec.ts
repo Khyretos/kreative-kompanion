@@ -35,6 +35,8 @@ test.describe("PC Agent approval cards", () => {
     // Finished steps leave the pinned area and show inline in the chat.
     await expect(page.locator("#messages details.step").last().locator("summary .step-status")).toHaveAttribute("title", "done");
     
+    await page.locator('#left [data-action="devices"]').click();
+    
     await page.click('[data-action="tab"][data-tab="access"]');
     const section = page.locator("section.group", { hasText: "soucouyant" });
     // The demo already has a system grant ending in about 3 h (ACC-01). Wait for it to render,
@@ -51,6 +53,8 @@ test.describe("PC Agent approval cards", () => {
     await card.locator('[data-decision="always"]').click();
     
     await expect(page.locator("#messages details.step").last().locator("summary .step-status")).toHaveAttribute("title", "done");
+    
+    await page.locator('#left [data-action="devices"]').click();
     
     await page.click('[data-action="tab"][data-tab="access"]');
     const section = page.locator("section.group", { hasText: "soucouyant" });

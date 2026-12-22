@@ -289,7 +289,7 @@ export function renderCapabilities(c: Capabilities | undefined, timeline?: TlGpu
   if (c === undefined) {
     return html`
       <div class="caps">
-        ${pageHead("Capabilities", "What Kompanion can use right now. Updates live.")}
+        ${pageHead("Models and tools", "What Kompanion can use right now. Updates live.")}
         <p class="muted caps-loading">Checking models and computers…</p>
       </div>
     `;
@@ -304,7 +304,7 @@ export function renderCapabilities(c: Capabilities | undefined, timeline?: TlGpu
 
   return html`
     <div class="caps">
-      ${pageHead("Capabilities", "What Kompanion can use right now. Updates live.")}
+      ${pageHead("Models and tools", "What Kompanion can use right now. Updates live.")}
       ${gpus && c.studioTarget ? studioTargetControl(c.studioTarget) : ""}
       ${gpus ? group("gpus", "GPUs", (c.gpus ?? []).map((g) => gpuCard(g, c.gpuRole, c.gpuModes)), "No GPUs configured (kompanion.toml [[gpu]]).") : ""}
       ${gpus ? group("workflows", "Workflows", (c.workflows ?? []).map((w) => workflowCard(w)), "No saved workflows yet (studio/workflows).") : ""}

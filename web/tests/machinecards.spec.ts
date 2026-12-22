@@ -6,6 +6,7 @@ import { test, expect, type Page } from "@playwright/test";
 async function openAccess(page: Page): Promise<void> {
   await page.goto("/?demo");
   await page.click("button.found-server");
+  await page.locator('#left [data-action="devices"]').click();
   await page.locator('[data-action="tab"][data-tab="access"]').first().click();
   await expect(page.locator(".machine-card").first()).toBeVisible();
 }

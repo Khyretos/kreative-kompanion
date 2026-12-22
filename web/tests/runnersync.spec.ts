@@ -8,6 +8,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("/?demo");
     await page.click("button.found-server");
+    await page.locator('#left [data-action="devices"]').click();
     await page.locator('[data-action="tab"][data-tab="machines"]').first().click();
     const card = page.locator("ul.machines > li.machine").filter({ hasText: "soucouyant" });
     const button = card.locator('[data-action="update-runner"]');

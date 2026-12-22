@@ -131,9 +131,9 @@ export class AssetsView {
       <header class="assets-head">
         <button class="icon-btn only-phone" data-action="pane" data-pane="left" aria-label="Projects and chats">${icon("menu")}</button>
         <div class="assets-title">
-          <div class="assets-title-row"><h1>Assets</h1>
+          <div class="assets-title-row"><h1 class="page-title">Library</h1>
             <div class="seg asset-tabs" role="group" aria-label="View">
-              <button data-action="asset-tab" data-tab="library" aria-pressed="true">Library</button>
+              <button data-action="asset-tab" data-tab="library" aria-pressed="true">Assets</button>
               <button data-action="asset-tab" data-tab="games" aria-pressed="false">Games</button>
             </div></div>
           <p class="muted" id="asset-summary" aria-live="polite"></p>

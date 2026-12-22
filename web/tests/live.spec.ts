@@ -23,6 +23,8 @@ test.describe("Live updates without reload", () => {
   test("a revoked grant goes pending at once and then disappears", async ({ page }) => {
     const targetText = "/home/kees/projects/kompanion";
     
+    await page.locator('#left [data-action="devices"]').click();
+    
     await page.click('[data-action="tab"][data-tab="access"]');
     await expect(page.locator('li.grant-row', { hasText: targetText })).toHaveCount(1);
 
@@ -34,6 +36,8 @@ test.describe("Live updates without reload", () => {
 
   test("a new grant shows at once and is confirmed live", async ({ page }) => {
     const targetText = "/home/kees/notes";
+    
+    await page.locator('#left [data-action="devices"]').click();
     
     await page.click('[data-action="tab"][data-tab="access"]');
     

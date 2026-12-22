@@ -17,7 +17,7 @@
 .scan-live { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.25rem 0.6rem; min-width: min(20rem, 100%); font-size: 0.85rem; }
 .scan-live small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 18rem; }
 .scan-live progress { grid-column: 1 / -1; width: 100%; height: 0.4rem; accent-color: var(--accent); }
-.chip.warn-chip { color: var(--attn); }
+.chip.warn-chip { color: var(--bad); }
 
 .assets-filters { display: flex; gap: 0.5rem; padding: 0.5rem 1rem; flex-wrap: wrap; align-items: center; }
 .assets-filters input[type="search"] { flex: 1 1 16rem; min-width: 0; }
@@ -95,7 +95,7 @@
 .asset-facts dt { color: var(--muted); }
 .asset-facts code { word-break: break-all; }
 .asset-facts small { display: block; }
-.chip.ship-no { color: var(--attn); border: 1px solid currentColor; background: transparent; }
+.chip.ship-no { color: var(--bad); border: 1px solid currentColor; background: transparent; }
 .asset-docs { display: grid; gap: 0.3rem; font-size: 0.85rem; }
 .asset-docs .link { text-align: left; word-break: break-all; }
 
@@ -496,8 +496,8 @@
 }
 
 .game-warn {
-  border-color: var(--attn);
-  color: var(--attn);
+  border-color: var(--bad);
+  color: var(--bad);
   background: transparent;
 }
 
@@ -712,7 +712,7 @@ p.small {
   border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
 .game-scenes p { margin: 0; }
 .game-missing { flex-basis: 100%; font-size: 0.85rem; }
-.game-missing summary { cursor: pointer; color: var(--attn); }
+.game-missing summary { cursor: pointer; color: var(--bad); }
 .game-missing ul { margin: 0.4rem 0 0; padding-left: 1.2rem; }
 
 /* In-app viewers (milestone 6). Drafted by the local Coder; Claude removed its own colour

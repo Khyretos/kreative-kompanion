@@ -46,7 +46,7 @@ token_env = "MCP_BLENDER_TOKEN"
 description = "Headless Blender: builds and renders scenes from a chat"
 ```
 
-Then Blender appears on the Capabilities page with its two tools, and a chat turns it on in the Tools menu. Example ask: "Render a monkey on a plane."
+Then Blender appears on the Models and tools page with its two tools, and a chat turns it on in the Tools menu. Example ask: "Render a monkey on a plane."
 
 ## Remove
 

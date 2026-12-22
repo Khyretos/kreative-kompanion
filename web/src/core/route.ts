@@ -1,0 +1,70 @@
+// LOOK-01: a task's route: Plan, Code, Checks, Review, You; only what the task itself says.
+import type { Task } from "../api/types";
+
+export type StopState = "todo" | "now" | "done" | "failed" | "you";
+
+export interface Stop {
+  id: "plan" | "code" | "checks" | "review" | "you";
+  label: string;
+  state: StopState;
+  detail: string;
+}
+
+const STOPS = [
+  { id: "plan", label: "Plan", past: "planned" },
+  { id: "code", label: "Code", past: "coded" },
+  { id: "checks", label: "Checks", past: "checked" },
+  { id: "review", label: "Review", past: "reviewed" },
+  { id: "you", label: "You", past: "" },
+] as const;
+const YOU = 4;
+
+/** Which stop the task is at: its step when the server's own words say it, else its progress (steps fill 0 to 0.8). */
+function stage(t: Task): number {
+  if (/^(planning|checking the folder)/i.test(t.step)) return 0;
+  if (/^step \d+\/\d+/i.test(t.step)) return 1;
+  if (t.state === "running" && /^review\b/i.test(t.step)) return 3;
+  return t.progress >= 0.85 ? 3 : t.progress >= 0.8 ? 2 : t.progress > 0 ? 1 : 0;
+}
+
+function stopState(t: Task, i: number, at: number): StopState {
+  switch (t.state) {
+    case "done": return "done";
+    case "queued": return "todo";
+    case "in_review": return i === YOU ? "you" : "done";
+    case "needs_input":
+    case "waiting_resources": return i === YOU ? "you" : i < at ? "done" : "todo";
+    default: return i < at ? "done" : i > at ? "todo" : t.state === "failed" ? "failed" : "now";
+  }
+}
+
+function stopDetail(t: Task, id: Stop["id"], state: StopState): string {
+  if (id === "code" && state !== "todo") return t.runner ? `${t.model} on ${t.runner}` : t.model;
+  if (id === "review") {
+    const last = t.events.filter((e) => e.kind === "review").at(-1);
+    if (last) return `${last.model}: ${last.verdict}`;
+    const round = state === "now" ? /round (\d+)/i.exec(t.step) : null;
+    return round ? `Round ${round[1]}` : "";
+  }
+  if (id !== "you" || state !== "you") return "";
+  return t.state === "in_review" ? "Look and merge" : t.state === "needs_input" ? "Answer the question" : "Say when it may run";
+}
+
+export function routeOf(t: Task): Stop[] {
+  const at = stage(t);
+  return STOPS.map(({ id, label }, i) => {
+    const state = stopState(t, i, at);
+    return { id, label, state, detail: stopDetail(t, id, state) };
+  });
+}
+
+/** The route in one or two sentences, for a screen reader and the phone. */
+export function routeText(stops: Stop[]): string {
+  if (stops.every((s) => s.state === "todo")) return "Not started yet.";
+  const past = STOPS.filter((_, i) => i < YOU && stops[i].state === "done").map((s) => s.past).join(", ");
+  const here = stops.find((s) => s.state === "now" || s.state === "failed");
+  const last = stops[YOU].state === "you" ? "Your turn."
+    : stops[YOU].state === "done" ? "Done."
+    : here ? `${here.state === "now" ? "Now" : "Failed at"}: ${here.label}.` : "";
+  return [past && `${past[0].toUpperCase()}${past.slice(1)}.`, last].filter(Boolean).join(" ");
+}

@@ -8,7 +8,7 @@ export function pageHead(title: string, sub: string, id = ""): SafeHtml {
     <header class="caps-head page-head">
       <button class="icon-btn only-phone" data-action="pane" data-pane="left" aria-label="Projects and chats">${icon("menu")}</button>
       <div class="caps-title">
-        <h1 ${id ? html`id="${id}"` : ""}>${title}</h1>
+        <h1 class="page-title" ${id ? html`id="${id}"` : ""}>${title}</h1>
         <p class="muted">${sub}</p>
       </div>
     </header>`;

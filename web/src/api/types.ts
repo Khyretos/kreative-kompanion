@@ -267,6 +267,7 @@ export interface Task {
   kind?: TaskKind; // KG-01: goal > milestone > task (default task)
   parentId?: string | null; // KG-01: the goal, milestone or task this one belongs to
   dependsOn?: string[]; // KG-01: tasks that must be done first (same project)
+  chatId?: string | null; // LOOK-01: the task's own chat (made when Kompanion first ran it)
   events: TaskEvent[];
   question?: TaskQuestion;
 }

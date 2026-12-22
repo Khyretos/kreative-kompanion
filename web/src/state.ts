@@ -54,14 +54,15 @@ export interface AppState {
   roles: RoleAssignment[];
   machines: MachineStats[];
   today?: DaySummary;
-  rightTab: "tasks" | "machines" | "access" | "activity" | "facts" | "agents";
+  rightTab: "tasks" | "activity" | "facts" | "agents";
+  devicesTab: "machines" | "access"; // LOOK-01: the Devices page: the computers, or what may be done on them
   agents: import("./api/client").AgentInfo[]; // AGENTS-01: what is working now
   activity: import("./views/activity").ActivityItem[];
   activityFilter: import("./views/activity").ActivityFilter;
   openTaskId?: string; // task shown in detail
   taskScope: "project" | "all";
   pane: "main" | "left" | "right"; // which pane is visible on a phone
-  section: "chat" | "assets" | "capabilities" | "studio" | "settings"; // what the middle of the screen shows
+  section: "chat" | "devices" | "assets" | "capabilities" | "studio" | "settings"; // what the middle of the screen shows
   studioTypes?: import("./views/studio").StudioType[]; // STU-01, loaded when the Studio opens
   studioRuns?: import("./views/studio").StudioRun[];
   studioPicked: string[]; // STU-D1: runs selected for "Delete N"
@@ -73,7 +74,7 @@ export interface AppState {
   knowledgeUploads: Record<string, import("./views/knowledge").KUpload[]>; // files going up, by collection id
   gpuTimeline?: import("./views/gputimeline").TlGpu[]; // M6-04, loaded with Capabilities
   gpuRange: 1 | 24;
-  navCollapsed: Set<string>; // NAV-FOLD: sidebar sections the user closed ("pinned", "projects", "chats"), remembered on this device
+  navCollapsed: Set<string>; // NAV-FOLD: sidebar sections the user closed ("pinned", "projects", "chats") or, for the work list, opened ("work-done", "work-waiting", "work-all-…"), remembered on this device
   reactions: import("./api/types").Reactions; // MSG-REACT: the open chat's emoji reactions, by message id
   editingTitle?: boolean; // the open chat's title is being edited in the header
   expandedProjects: Set<string>; // projects open in the sidebar
@@ -132,6 +133,7 @@ export const store = new Store<AppState>({
   roles: [],
   machines: [],
   rightTab: "tasks",
+  devicesTab: "machines",
   agents: [],
   taskScope: "project",
   studioPicked: [],

@@ -189,9 +189,9 @@ export function renderHeader(s: AppState): SafeHtml {
   const orchestrator = s.roles.find((r) => r.role === "orchestrator");
   const attention = s.tasks.filter((t) => t.state === "needs_input" || t.state === "waiting_resources").length;
   return html`
-    <button class="icon-btn only-phone" data-action="pane" data-pane="left" aria-label="Projects and chats">${icon("menu")}</button>
+    <button class="icon-btn only-phone" data-action="pane" data-pane="left" aria-label="Projects and chats">${icon("back")}</button>
     <div class="conv-title">
-      <span class="eyebrow">${project ? project.name : "Chat"}</span>
+      <span class="eyebrow">${project ? project.name : "Chat"}</span><span class="crumb" aria-hidden="true">/</span>
       ${s.editingTitle && chat ? html`<form class="title-edit" data-id="${chat.id}">
         <input name="title" value="${chat.title}" aria-label="${t("titleEdit")}" maxlength="120" required autocomplete="off"></form>`
       : html`<div class="title-row">
@@ -396,17 +396,17 @@ export function effortChip(s: AppState): SafeHtml {
       aria-expanded="${s.effortMenuOpen ? "true" : "false"}" aria-label="${t("effChip", { effort: label, model: model || t("effNoModel") })}"
       title="${model}">${label} ▾</button>
     ${s.effortMenuOpen ? html`<div class="menu effort-menu" role="menu" aria-label="${t("effMenu")}">
-      <button role="menuitem" class="effort-model" data-action="effort-models" aria-expanded="${s.effortModelsOpen ? "true" : "false"}">
+      <button type="button" role="menuitem" class="effort-model" data-action="effort-models" aria-expanded="${s.effortModelsOpen ? "true" : "false"}">
         <span class="effort-hint">${t("effModel")}</span>
         <span class="effort-model-row"><span class="effort-name">${model || t("effNoModel")}</span><span class="effort-change">${t("effChange")} ${s.effortModelsOpen ? "▴" : "▾"}</span></span></button>
       ${s.effortModelsOpen ? html`<div class="effort-models" role="group" aria-label="${t("effModels")}">
-        ${models.length ? models.map(({ provider, model: id }) => html`<button role="menuitemradio" class="effort-model-pick"
+        ${models.length ? models.map(({ provider, model: id }) => html`<button type="button" role="menuitemradio" class="effort-model-pick"
           aria-checked="${assigned?.providerId === provider.id && id === model ? "true" : "false"}" data-action="effort-model" data-provider="${provider.id}" data-model="${id}" data-role="${role}">
           <span class="effort-name">${id}</span><span class="effort-hint">${provider.name}</span></button>`) : html`<p class="effort-hint effort-note">${t("effNoModels")}</p>`}
         <p class="effort-hint effort-note">${t("effModelNote", { role })}</p>
       </div>` : ""}
       <div class="effort-levels" role="group" aria-label="${t("effMenu")}">
-      ${EFFORTS.map((e) => html`<button role="menuitemradio" aria-checked="${e.id === level ? "true" : "false"}" data-action="effort-set" data-effort="${e.id}">
+      ${EFFORTS.map((e) => html`<button type="button" role="menuitemradio" aria-checked="${e.id === level ? "true" : "false"}" data-action="effort-set" data-effort="${e.id}">
         <span class="effort-name">${t(e.label)}</span><span class="effort-hint">${t(e.hint)}</span></button>`)}
       </div>
     </div>` : ""}
@@ -466,7 +466,7 @@ export function setAssistantName(name: string): void { assistantName = name; }
 
 const WEB = "Web";
 const TOOL_HINTS: Record<string, string> = {
-  Knowledge: "Your document collections (Capabilities > Knowledge, plus the Open WebUI ones): I search them and cite the file I used.",
+  Knowledge: "Your document collections (Models and tools > Knowledge, plus the Open WebUI ones): I search them and cite the file I used.",
   History: "Your past chats: I search them and read back what was said, also in this chat beyond what I remember.",
   Memory: "I save facts worth keeping (paths, commands, decisions) and delete my wrong ones. I always read the Facts tab.",
 };
@@ -495,7 +495,7 @@ export function toolsChip(s: AppState): SafeHtml {
     ${s.toolsMenuOpen ? html`<div class="menu tools-menu" role="menu" aria-label="Tools for this chat">
       ${names.map((name) => {
         const hint = TOOL_HINTS[name] ?? s.mcpInfo[name] ?? `Tools from the ${name} server, added to this chat.`;
-        return html`<button role="menuitemcheckbox" aria-checked="${on.includes(name) ? "true" : "false"}" data-action="mcp-toggle" data-name="${name}" title="${hint}">
+        return html`<button type="button" role="menuitemcheckbox" aria-checked="${on.includes(name) ? "true" : "false"}" data-action="mcp-toggle" data-name="${name}" title="${hint}">
           <span class="effort-name">${TOOL_LABELS[name] ?? name}</span><span class="effort-hint">${hint}</span></button>`;
       })}
     </div>` : ""}
@@ -509,28 +509,33 @@ export function composer(): SafeHtml {
     <form class="composer" id="composer">
       <input type="file" id="attach-input" multiple hidden>
       <input type="file" id="attach-camera" hidden accept="image/*" capture="environment">
-      <span class="attach-wrap">
-        <button class="btn attach" type="button" id="attach-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="attach-menu" aria-label="Add to the message">${icon("paperclip")}</button>
-        <span class="attach-menu" id="attach-menu" role="menu" hidden>
-          <button type="button" role="menuitem" data-attach="files">${icon("file")}<span>Files or pictures</span></button>
-          <button type="button" role="menuitem" data-attach="camera">${icon("camera")}<span>Take a photo</span></button>
-          <button type="button" role="menuitem" data-attach="screenshot">${icon("screen")}<span>Screenshot of a window or screen</span></button>
-          <button type="button" role="menuitem" data-attach="clipboard">${icon("clipboard")}<span>Paste from the clipboard</span></button>
-        </span>
-      </span>
       <label class="sr-only" for="prompt">Message</label>
       <div class="prompt-box"><textarea id="prompt" rows="1" placeholder="Ask, plan, or hand over a task…"></textarea></div>
-      <button class="btn mic" type="button" id="voice-mic" data-action="voice-mic" aria-label="Speak" aria-pressed="false" hidden>${icon("mic")}</button>
-      <button class="btn stop-chat" type="button" id="stop-chat" data-action="stop-chat" aria-label="Stop the reply" hidden>Stop</button>
-      <button class="btn primary send" type="submit" aria-label="Send">${icon("send")}</button>
+      <div class="composer-row">
+        <span class="attach-wrap">
+          <button class="btn attach" type="button" id="attach-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="attach-menu" aria-label="Add to the message">${icon("paperclip")}</button>
+          <span class="attach-menu" id="attach-menu" role="menu" hidden>
+            <button type="button" role="menuitem" data-attach="files">${icon("file")}<span>Files or pictures</span></button>
+            <button type="button" role="menuitem" data-attach="camera">${icon("camera")}<span>Take a photo</span></button>
+            <button type="button" role="menuitem" data-attach="screenshot">${icon("screen")}<span>Screenshot of a window or screen</span></button>
+            <button type="button" role="menuitem" data-attach="clipboard">${icon("clipboard")}<span>Paste from the clipboard</span></button>
+          </span>
+        </span>
+        <span class="composer-chips">
+          <span id="pc-slot"></span>
+          <span class="effort-slot" id="effort-slot"></span>
+          <span class="autorun-slot" id="autorun-slot"></span>
+          <span class="web-slot" id="web-slot"></span>
+          <span class="tools-slot" id="tools-slot"></span>
+          <span class="overseer-slot" id="overseer-slot"></span>
+        </span>
+        <button class="btn mic" type="button" id="voice-mic" data-action="voice-mic" aria-label="Speak" aria-pressed="false" hidden>${icon("mic")}</button>
+        <button class="btn stop-chat" type="button" id="stop-chat" data-action="stop-chat" aria-label="Stop the reply" hidden>Stop</button>
+        <button class="btn primary send" type="submit" aria-label="Send">${icon("up")}</button>
+      </div>
       <p class="composer-readonly" hidden>Read-only: this project is shared with you, so you can read this chat but not write in it.</p>
     </form>
     <p class="composer-hint"><span class="hint-text">Enter sends, Shift+Enter adds a line.</span>
       <span id="voice-status" role="status"></span>
-      <button class="btn small" type="button" id="voice-stop" data-action="voice-stop" hidden>Stop reading</button>
-      <span class="overseer-slot" id="overseer-slot"></span>
-      <span class="autorun-slot" id="autorun-slot"></span>
-      <span class="web-slot" id="web-slot"></span>
-      <span class="tools-slot" id="tools-slot"></span>
-      <span class="effort-slot" id="effort-slot"></span></p>`;
+      <button class="btn small" type="button" id="voice-stop" data-action="voice-stop" hidden>Stop reading</button></p>`;
 }

@@ -8,6 +8,7 @@ import { icon } from "./icons";
 import { matchTask } from "../core/fuzzy";
 import { parseDescription } from "./taskdesc";
 import { renderProjectPanel } from "./projectpanel";
+import { renderRoute } from "./routeline";
 import { hasTree, renderTree, treeFields, treeLinks } from "./tasktree";
 
 /** Thumbnail URLs for attached assets (set by main.ts from the Assets API). */
@@ -182,7 +183,7 @@ export function runTargets(s: AppState): { id: string; name: string; why: string
   return [
     ...paired.map((m) => ({ id: m.id, name: m.name, why: m.online ? "" : "offline" })),
     ...s.machines.filter((m) => m.id === "server" && !paired.some((p) => p.name === m.name))
-      .map((m) => ({ id: m.id, name: m.name, why: "no runner: pair it in Machines" })),
+      .map((m) => ({ id: m.id, name: m.name, why: "no runner: pair it in Devices" })),
   ];
 }
 
@@ -199,7 +200,7 @@ function runForm(t: Task, s: AppState): SafeHtml {
       <h4 class="label">Run it on a computer</h4>
       <label>Computer <select name="machine">${targets.map((m) => html`<option value="${m.id}" ${m.why ? "disabled" : ""}
         ${!m.why && m.id === (rc?.machine || repo?.repoMachineId) ? "selected" : ""}>${m.name}${m.why ? ` (${m.why})` : ""}</option>`)}</select></label>
-      ${machines.length === 0 ? html`<p class="warn small">No computer can run steps right now: pair one in the Machines tab, or wait until it is online.</p>` : ""}
+      ${machines.length === 0 ? html`<p class="warn small">No computer can run steps right now: pair one in Devices, or wait until it is online.</p>` : ""}
       <label>Folder <input name="folder" value="${rc?.path ?? repo?.repoFolder ?? ""}" placeholder="/home/you/projects/app" required autocomplete="off"></label>
       <div class="folder-check">
         <button class="btn small" type="button" data-action="folder-browse" data-id="${t.id}">Browse</button>
@@ -262,12 +263,13 @@ function detail(t: Task, s: AppState): SafeHtml {
   return html`
     <div class="pane-head">
       <button class="icon-btn" data-action="close-task" aria-label="Back to tasks">${icon("back")}</button>
-      <h2>Task</h2>
+      <span class="section-head">Task</span>
     </div>
     <div class="task-detail">
       <span class="eyebrow">${project?.name ?? ""}${t.source?.startsWith("windshift:")
         ? html` · <span class="chip" title="Changes here are written to Windshift">Windshift ${t.source.slice(10)}</span>` : ""}</span>
-      <h3>${t.title}</h3>
+      <h2 class="detail-title">${t.title}</h2>
+      ${s.section === "chat" && t.chatId && t.chatId === s.activeChatId ? "" : renderRoute(t, s.taskCosts?.taskId === t.id ? s.taskCosts.cost : null)}
       ${treeLinks(t, s.tasks.filter((x) => x.projectId === t.projectId))}
       <div class="task-actions">
         <button class="btn small" data-action="edit-task" data-id="${t.id}">${icon("edit")} Edit</button>
@@ -301,11 +303,9 @@ function detail(t: Task, s: AppState): SafeHtml {
 export function paneTabs(s: AppState): SafeHtml {
   const attention = s.tasks.filter((t) => t.state === "needs_input" || t.state === "waiting_resources").length;
   return html`
-    <div class="tabs" role="tablist" aria-label="Right pane">
+    <div class="tabs" role="tablist" aria-label="Side panel">
       <button role="tab" data-action="tab" data-tab="tasks" aria-selected="${s.rightTab === "tasks"}">Tasks
         ${attention ? html`<span class="badge attn">${attention}</span>` : ""}</button>
-      <button role="tab" data-action="tab" data-tab="machines" aria-selected="${s.rightTab === "machines"}">Machines</button>
-      <button role="tab" data-action="tab" data-tab="access" aria-selected="${s.rightTab === "access"}">Access</button>
       <button role="tab" data-action="tab" data-tab="activity" aria-selected="${s.rightTab === "activity"}">Activity</button>
       <button role="tab" data-action="tab" data-tab="facts" aria-selected="${s.rightTab === "facts"}">Facts</button>
       <button role="tab" data-action="tab" data-tab="agents" aria-selected="${s.rightTab === "agents"}">Agents

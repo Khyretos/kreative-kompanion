@@ -5,6 +5,7 @@ test.describe("Right pane scroll stability", () => {
     await page.setViewportSize({ width: 1400, height: 600 });
     await page.goto("/?demo");
     await page.click("button.found-server");
+    await page.locator('#left [data-action="devices"]').click();
     await page.locator('[data-action="tab"][data-tab="machines"]').first().click();
   });
 

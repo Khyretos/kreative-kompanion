@@ -66,9 +66,9 @@ impl Settings {
             smtp_port: 587,
             smtp_tls: "starttls".into(),
             color_brand: "#5c398e".into(),
-            color_link_dark: "#f3941f".into(),
-            color_link_light: "#8f4700".into(),
-            color_accent: "#f3941f".into(),
+            color_link_dark: "#c9b2f7".into(),
+            color_link_light: "#5c398e".into(),
+            color_accent: "#c9b2f7".into(),
             ..Default::default()
         }
     }
@@ -139,13 +139,13 @@ pub fn check_colors(s: &Settings) -> Vec<String> {
             problems.push(format!("{name}: {what} is {r:.1}:1, needs at least {min}:1."));
         }
     };
-    // Backgrounds the app uses (styles.css): night, plum, white, mist.
+    // Backgrounds the app uses (styles.css): the page and the raised fill, dark and light.
     need("Brand", "#ffffff", &s.color_brand, 4.5, "white text on it");
-    need("Link (dark)", &s.color_link_dark, "#0c0917", 4.5, "on the dark background");
-    need("Link (dark)", &s.color_link_dark, "#2c1f3f", 4.5, "on dark panels");
-    need("Link (light)", &s.color_link_light, "#ffffff", 4.5, "on the light background");
-    need("Link (light)", &s.color_link_light, "#ebe2f8", 4.5, "on light panels");
-    need("Accent", &s.color_accent, "#0c0917", 3.0, "as a focus ring on dark");
+    need("Link (dark)", &s.color_link_dark, "#0f0b1a", 4.5, "on the dark background");
+    need("Link (dark)", &s.color_link_dark, "#251c38", 4.5, "on dark panels");
+    need("Link (light)", &s.color_link_light, "#fdfcff", 4.5, "on the light background");
+    need("Link (light)", &s.color_link_light, "#ece5f7", 4.5, "on light panels");
+    need("Accent", &s.color_accent, "#0f0b1a", 3.0, "as a focus ring on dark");
     problems.dedup();
     problems
 }
@@ -250,20 +250,44 @@ pub async fn test_mail(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The colours the app ships with, now and before the redesign (orange links): saving Settings stores them
+/// all, so a stored one of these is not a choice and the stylesheet decides.
+const STOCK_COLORS: &[&str] = &["#5c398e", "#6d45b5", "#c9b2f7", "#f3941f", "#8f4700"];
+
+/// The CSS for the colours an admin really changed (empty when none).
+fn theme_rules(st: &Settings) -> String {
+    // Only colours that parse are written, so nothing else can reach the CSS.
+    let own = |v: &str| (parse_hex(v).is_some() && !STOCK_COLORS.contains(&v.to_lowercase().as_str())).then(|| v.to_string());
+    let vars = |list: &[(&str, &Option<String>)]| -> String {
+        list.iter().filter_map(|(name, v)| v.as_ref().map(|v| format!("--{name}:{v};"))).collect()
+    };
+    let (brand, dark, light, accent) = (
+        own(&st.color_brand),
+        own(&st.color_link_dark),
+        own(&st.color_link_light),
+        own(&st.color_accent),
+    );
+    let night = vars(&[("brand", &brand), ("link", &dark), ("accent-strong", &dark), ("accent", &accent)]);
+    let day = vars(&[("brand", &brand), ("link", &light), ("accent-strong", &light), ("accent", &light)]);
+    // Each side names its own theme, so a changed dark colour never reaches the light theme or the other way round.
+    let mut css = String::new();
+    for (mode, other, media, rules) in [
+        ("dark", "light", "not all and (prefers-color-scheme: light)", night),
+        ("light", "dark", "(prefers-color-scheme: light)", day),
+    ] {
+        if !rules.is_empty() {
+            css += &format!(
+                "@media {media}{{:root:not([data-theme=\"{other}\"]){{{rules}}}}}\n:root[data-theme=\"{mode}\"]{{{rules}}}\n"
+            );
+        }
+    }
+    css
+}
+
 /// Theme colours as CSS custom properties; loaded by index.html, no sign-in needed.
 pub async fn theme_css(State(s): State<AppState>) -> ApiResult<impl IntoResponse> {
     let st = load(&s.db).await?;
-    // Only colours that parse are written, so nothing else can reach the CSS.
-    let c = |v: &str, fallback: &str| if parse_hex(v).is_some() { v.to_string() } else { fallback.to_string() };
-    let css = format!(
-        ":root{{--brand:{b};--link:{ld};--accent:{a};--accent-strong:{ld}}}\n\
-         @media (prefers-color-scheme: light){{:root:not([data-theme=\"dark\"]){{--link:{ll};--accent:{ll};--accent-strong:{ll}}}}}\n\
-         :root[data-theme=\"light\"]{{--link:{ll};--accent:{ll};--accent-strong:{ll}}}\n",
-        b = c(&st.color_brand, "#5c398e"),
-        ld = c(&st.color_link_dark, "#f3941f"),
-        ll = c(&st.color_link_light, "#8f4700"),
-        a = c(&st.color_accent, "#f3941f"),
-    );
+    let css = theme_rules(&st);
     Ok(([(header::CONTENT_TYPE, "text/css; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")], css))
 }
 
@@ -439,6 +463,26 @@ mod tests {
         assert!(p.iter().any(|m| m.starts_with("Brand")));
         assert!(p.iter().any(|m| m.starts_with("Link (light)")));
         assert!(p.iter().any(|m| m.contains("not a colour")));
+    }
+
+    #[test]
+    fn only_a_changed_colour_reaches_the_theme_file() {
+        assert_eq!(theme_rules(&Settings::defaults()), "");
+        // Saved before the redesign: the old orange stock colours are not a choice.
+        let mut s = Settings::defaults();
+        s.color_link_dark = "#f3941f".into();
+        s.color_link_light = "#8F4700".into();
+        s.color_accent = "#f3941f".into();
+        assert_eq!(theme_rules(&s), "");
+        s.color_link_dark = "#aabbff".into();
+        let css = theme_rules(&s);
+        assert!(css.contains(":root[data-theme=\"dark\"]{--link:#aabbff;--accent-strong:#aabbff;}"), "{css}");
+        assert!(!css.contains(":root[data-theme=\"light\"]{"), "a dark colour stays out of light: {css}");
+        s.color_link_dark = "red;}body{display:none".into();
+        assert_eq!(theme_rules(&s), "", "only colours that parse are written");
+        s.color_brand = "#204080".into();
+        let css = theme_rules(&s);
+        assert_eq!(css.matches("--brand:#204080;").count(), 4, "both themes, by choice and by system: {css}");
     }
 }
 
