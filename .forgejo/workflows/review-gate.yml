@@ -4,22 +4,26 @@ enable-email-notifications: false
 on:
   pull_request:
     types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited]
+  # Reviews arrive as comments, so the comment trigger above sets the gate within a minute. The daily
+  # run (10:00, after the 09:00 updates; Kees 2026-12-22) only catches a missed event. It used to run
+  # every few minutes and filled the CI page.
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "0 10 * * *"
+      timezone: Europe/Amsterdam
 
-# One fixed group for every event, and a newer run cancels the one still waiting or running (Forgejo
-# 15 does cancel waiting runs in the group). Every run sweeps all open PRs in seconds, so a cancelled
-# run loses nothing and the queue holds at most one running sweep plus one waiting. The group keeps
-# the old name "review-gate" on purpose: the first run under this file cancels the runs left waiting
-# there by the shared queue before PR 295. No issue_comment trigger: every comment that fired it came
-# from the kompas-review bot (PR-Agent reviews, auto-merge notes) and a review only changes the gate
-# once its triage is pushed, which fires pull_request; the 5-minute cron picks up the rest.
-concurrency:
-  group: review-gate
-  cancel-in-progress: true
+# No concurrency group: a skipped run for an unrelated comment would cancel the sweep that a review
+# just started, and that PR would then wait for the daily run. Sweeps take seconds and can overlap.
 
 jobs:
   sweep:
+    # Only a review, or the owner's "accept" answer, can change the gate of a PR; other comments are skipped
+    # without a runner.
+    if: >-
+      github.event_name != 'issue_comment' || (github.event.issue.pull_request &&
+      (contains(github.event.comment.body, 'pr-agent:review') || contains(github.event.comment.body, 'pr-agent-review-state')
+      || github.event.comment.user.login == github.repository_owner))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
