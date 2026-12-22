@@ -281,6 +281,7 @@ export interface TaskChanges {
   branch: string;
   folder: string;
   running: boolean;
+  review?: import("../views/changes").Review | null; // what the reviewer said in its newest round
   needsAllow?: boolean;
   patch?: string;
   cut?: number; // files left out because the patch is too big

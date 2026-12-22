@@ -2,6 +2,7 @@
 import type { KompanionApi } from "./api/client";
 import type { TaskChanges } from "./api/types";
 import { parsePatch, type DiffFile } from "./core/diff";
+import { placeNotes } from "./core/notes";
 import { mount } from "./core/html";
 import { store } from "./state";
 import { toastError, toastOk } from "./core/toast";
@@ -109,7 +110,7 @@ function draw(): void {
     running: t?.state === "running", toReview: !!t && toReview(t), load: page.load, error: page.error, files: page.files,
     cut: d?.cut ?? 0, copy: d?.copy ?? false, open: d?.open ?? 0, branch: d?.branch ?? t?.branch ?? "", folder: d?.folder ?? "",
     ship: d?.ship, shipping: page.shipping, said: page.said, prUrl: d?.prUrl,
-    points: d?.points ?? [], comments: d?.comments ?? [], draft: page.draft, toggled: page.toggled, busy: page.busy,
+    points: d?.points ?? [], comments: d?.comments ?? [], review: d?.review, draft: page.draft, toggled: page.toggled, busy: page.busy,
   });
   if (html.value === drawn && root.childElementCount) return; // a live update that changes nothing here
   drawn = html.value;
@@ -250,6 +251,12 @@ export const changesActions: Record<string, (el: HTMLElement) => void | Promise<
       if (page?.data) { page = { ...page, data: { ...page.data, comments } }; draw(); }
     } catch (e) { toastError(e instanceof Error ? e.message : String(e)); }
   },
+  "chg-take": (el) => busy(async () => {
+    const p = page!, notes = p.data?.review?.notes ?? [], i = Number(el.dataset.note), n = placeNotes(p.files, notes)[i];
+    if (!n?.file || !n.side || !n.line) return;
+    const { comments } = await api.addTaskComment(p.taskId, { file: n.file, side: n.side, line: n.line, quote: notes[i].quote ?? "", body: n.text });
+    if (page?.data) page = { ...page, data: { ...page.data, comments } };
+  }),
   "chg-send": () => busy(async () => {
     await api.sendTaskComments(page!.taskId);
     toastOk("The worker has your comments.");

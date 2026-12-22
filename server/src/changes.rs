@@ -74,7 +74,8 @@ pub async fn get(State(s): State<AppState>, Extension(u): Extension<User>, Path(
     let c = copy_of(&s.db, &id, &u.id).await?;
     let comments = comments_of(&s.db, &id, &u.id).await?;
     let pr: Option<String> = sqlx::query_scalar("SELECT pr_url FROM tasks WHERE id = ?").bind(&id).fetch_one(&s.db).await?;
-    let mut out = json!({ "prUrl": pr, "branch": c.branch, "folder": c.folder, "running": c.running, "comments": comments });
+    let review = review_of(&s.db, &id, &u.id).await?;
+    let mut out = json!({ "review": review, "prUrl": pr, "branch": c.branch, "folder": c.folder, "running": c.running, "comments": comments });
     match ask_pc(&s, &u, &c, job(&c, "diff", false), q.allow).await? {
         None => out["needsAllow"] = json!(true),
         Some(text) => {
@@ -85,6 +86,24 @@ pub async fn get(State(s): State<AppState>, Extension(u): Extension<User>, Path(
         }
     }
     Ok(Json(out))
+}
+
+/// What the reviewer said in the newest round of the newest run. Older rounds are about lines that have changed since.
+async fn review_of(db: &SqlitePool, task_id: &str, user_id: &str) -> sqlx::Result<Value> {
+    let rounds: Option<String> = sqlx::query_scalar(
+        "SELECT r.rounds FROM runs r JOIN tasks t ON t.id = r.task_id WHERE t.id = ? AND t.user_id = ? ORDER BY r.started_at DESC, r.rowid DESC LIMIT 1",
+    )
+    .bind(task_id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
+    let last = rounds.and_then(|r| serde_json::from_str::<Vec<Value>>(&r).ok()).and_then(|mut v| v.pop()).unwrap_or_default();
+    // Runs from before the notes were kept have sentences only.
+    let notes: Vec<Value> = match last["notes"].as_array() {
+        Some(n) => n.clone(),
+        None => last["findings"].as_array().into_iter().flatten().filter_map(taskrun::notes::read).map(|n| n.kept()).collect(),
+    };
+    Ok(if notes.is_empty() { Value::Null } else { json!({ "round": last["round"], "ok": last["ok"], "notes": notes }) })
 }
 
 type CommentRow = (String, String, String, i64, String, String, String, String);

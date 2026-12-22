@@ -1,0 +1,32 @@
+// REVIEW-01: the reviewer quotes a line of the changes; this finds where it stands. (Claude rewrote this after three failed model drafts.)
+import type { DiffFile, DiffLine } from "./diff";
+
+export interface ReviewNote { text: string; file?: string; quote?: string }
+export interface PlacedNote { text: string; file?: string; side?: "old" | "new"; line?: number }
+
+const plain = (s: string): string => s.replace(/\s+/g, " ").trim();
+const sameFile = (path: string, said: string): boolean => path === said || path.endsWith(`/${said}`) || said.endsWith(`/${path}`);
+
+/** What the task added counts first, then what it left alone, then what it took away. */
+function find(f: DiffFile, wanted: string): DiffLine | undefined {
+  const same = f.hunks.flatMap((h) => h.lines).filter((l) => plain(l.text) === wanted);
+  return same.find((l) => l.kind === "add") ?? same.find((l) => l.kind === "same") ?? same[0];
+}
+
+function look(files: DiffFile[], quote: string): { f: DiffFile; l: DiffLine }[] {
+  const wanted = plain(quote);
+  if (!wanted) return [];
+  const hits = files.flatMap((f) => { const l = find(f, wanted); return l ? [{ f, l }] : []; });
+  return hits.length || !/^[+-]/.test(wanted) ? hits : look(files, wanted.slice(1)); // copied with its plus or minus
+}
+
+export function placeNotes(files: DiffFile[], notes: ReviewNote[]): PlacedNote[] {
+  return notes.map(({ text, file, quote }) => {
+    const f = file ? files.find((x) => sameFile(x.path, file)) : undefined;
+    if (file && !f) return { text, file };
+    const hits = look(f ? [f] : files, quote ?? "");
+    if (hits.length !== 1) return { text, file: f?.path };
+    const [{ f: at, l }] = hits;
+    return l.kind === "del" ? { text, file: at.path, side: "old", line: l.old ?? 0 } : { text, file: at.path, side: "new", line: l.new ?? 0 };
+  });
+}
