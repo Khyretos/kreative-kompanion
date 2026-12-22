@@ -46,7 +46,7 @@ export function firstStart(s: FirstStartState): SafeHtml {
         ${s.error ? html`<p class="error" role="alert">${s.error}</p>` : ""}
         <div class="first-buttons">
           ${full.length > 0 ? html`<button class="btn primary" type="submit" id="first-use" ${s.busy || !s.picked ? "disabled" : ""}>Use this model</button>` : ""}
-          ${s.servers !== null ? html`<button class="btn" type="button" id="first-again" ${off}>Look again</button>` : ""}
+          ${s.servers !== null ? html`<button class="${full.length ? "btn" : "btn primary"}" type="button" id="first-again" ${off}>Look again</button>` : ""}
           <button class="btn" type="button" id="first-skip" ${off}>Skip for now</button>
         </div>
       </form>

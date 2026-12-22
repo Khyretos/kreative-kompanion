@@ -25,6 +25,8 @@ test("nothing found: it says how, looks again, and can be skipped", async ({ pag
   await open(page, "first=none");
   await expect(page.locator("#first-start")).toContainText("No models found on this computer");
   await expect(page.getByRole("button", { name: "Use this model" })).toHaveCount(0);
+  await expect(page.locator(".first-steps li").first()).toHaveCSS("list-style-type", "decimal");
+  await expect(page.getByRole("button", { name: "Look again" })).toHaveClass(/primary/);
   await page.getByRole("button", { name: "Look again" }).click();
   await expect(page.getByRole("radio")).toHaveCount(3);
   await page.getByRole("button", { name: "Skip for now" }).click();
