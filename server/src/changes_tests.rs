@@ -56,3 +56,16 @@ async fn a_comment_the_run_never_read_goes_back_to_not_sent() {
     run_ended(&db, "t1", false).await;
     assert_eq!(comments_of(&db, "t1", "u1").await.unwrap()[0]["state"], "open");
 }
+
+#[tokio::test]
+async fn a_comment_of_a_stopped_run_can_be_sent_again() {
+    let db = db().await;
+    assert!(!unfinished(&db, "t1", false).await.unwrap());
+    add(&db, "k1", "a.rs", "new", 1, "Check the range").await;
+    turn(&db, "t1", "open", "sent").await.unwrap();
+    assert!(!unfinished(&db, "t1", true).await.unwrap(), "the worker is still at it");
+    assert!(unfinished(&db, "t1", false).await.unwrap());
+    assert!(with_comments(&db, "t1", "Goal".into()).await.contains("Check the range"));
+    run_ended(&db, "t1", true).await;
+    assert!(!unfinished(&db, "t1", false).await.unwrap());
+}

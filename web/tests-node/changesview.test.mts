@@ -76,7 +76,7 @@ test("files without lines say why", () => {
 });
 
 test("comments stand under their line; one that is not sent can be deleted", () => {
-  const h = flat(renderChanges(view({ comments: [comment(), comment({ id: "k2", side: "old", state: "sent", body: "Keep it" }), comment({ id: "k3", state: "done", body: "ok" })] })));
+  const h = flat(renderChanges(view({ running: true, comments: [comment(), comment({ id: "k2", side: "old", state: "sent", body: "Keep it" }), comment({ id: "k3", state: "done", body: "ok" })] })));
   const a = h.indexOf('class="chg-line del"'), k2 = h.indexOf("Keep it"), b = h.indexOf('class="chg-line add"'), k1 = h.indexOf("Why &lt;this&gt;?");
   assert.ok(a < k2 && k2 < b && b < k1);
   assert.equal(h.match(/data-action="chg-delete"/g)?.length, 1);
@@ -144,4 +144,13 @@ test("saved points: folded away, newest first, each with a way back; none while 
   assert.match(o, /<button class="btn small" type="button" data-action="chg-back" data-id="2" aria-label="Go back to Step 1: &lt;b&gt;"[^>]*>Go back<\/button>/);
   assert.ok(!flat(renderChanges(view({ points, running: true }))).includes("chg-points"));
   assert.ok(!flat(renderChanges(view({ points, copy: false }))).includes("chg-points"));
+
+test("a comment of a stopped task says so and can be sent again", () => {
+  const sent = [comment({ state: "sent" })];
+  const working = flat(renderChanges(view({ running: true, comments: sent })));
+  assert.match(working, /The worker has it/);
+  assert.doesNotMatch(working, /chg-send/);
+  const stopped = flat(renderChanges(view({ comments: sent })));
+  assert.match(stopped, /The worker stopped before this was done/);
+  assert.match(stopped, /data-action="chg-send"[^>]*>.*Send 1 comment/);
 });
