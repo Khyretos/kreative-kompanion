@@ -97,7 +97,7 @@ export function loadMcpOwn(): void {
 const own = (el: HTMLElement) => store.get().mcpOwn?.servers.find((x) => x.id === el.dataset.id);
 
 export const mcpActions: Record<string, (el: HTMLElement) => void | Promise<void>> = {
-  "mcp-add": () => open(emptyDraft(store.get().machines), '[data-action="mcp-add"]'),
+  "mcp-add": () => open(emptyDraft(store.get().machines, !!store.get().mcpOwn?.http), '[data-action="mcp-add"]'),
   "mcp-edit": (el) => {
     const m = own(el);
     if (m) open(draftOfServer(m), `[data-action="mcp-edit"][data-id="${CSS.escape(m.id)}"]`);

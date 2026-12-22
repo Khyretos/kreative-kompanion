@@ -14,11 +14,11 @@ export interface McpFormView {
   busy: boolean;
 }
 
-export function emptyDraft(machines: McpMachine[]): McpDraft {
+export function emptyDraft(machines: McpMachine[], http: boolean): McpDraft {
   const online = machines.find((m) => m.online);
   const machineId = online ? online.id : machines[0]?.id ?? "";
   return {
-    kind: machines.length > 0 ? "program" : "http",
+    kind: machines.length > 0 || !http ? "program" : "http",
     machineId,
     enabled: true,
     name: "",

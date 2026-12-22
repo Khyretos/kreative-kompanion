@@ -16,7 +16,9 @@ for line in sys.stdin:
         r = {"protocolVersion": "2025-06-18", "serverInfo": {"name": "t"}}
     elif how == "tools/list":
         print(json.dumps({"jsonrpc": "2.0", "method": "notifications/message", "params": {}}))
-        print("not json at all")
+        print("not json at all", flush=True)
+        sys.stdout.buffer.write(b"caf\xe9 is no UTF-8\n")
+        sys.stdout.buffer.flush()
         print(json.dumps({"jsonrpc": "2.0", "id": 900, "method": "roots/list"}), flush=True)
         r = {"tools": [{"name": "count", "description": os.environ.get("WORD", "none")}]}
     else:
