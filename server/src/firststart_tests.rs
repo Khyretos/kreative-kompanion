@@ -52,15 +52,19 @@ async fn one_model_fills_every_role() {
     assert_eq!(sqlx::query_scalar::<_, i64>("SELECT first_start FROM users WHERE id = 'a'").fetch_one(&s.db).await.unwrap(), 0);
 }
 
-#[tokio::test]
-async fn a_found_server_leaves_another_one_with_its_name_alone() {
-    assert_eq!(free_id("ollama", &["ovms".into()]), "ollama");
-    assert_eq!(free_id("ollama", &["ollama".into(), "ollama-2".into()]), "ollama-3");
-    let s = state("[[provider]]\nid = \"ollama\"\nname = \"Elsewhere\"\nkind = \"openai-compatible\"\nbase_url = \"http://192.0.2.1/v1\"\n").await;
-    let found = Found { provider: candidate("ollama", "Ollama", "localhost", 11434), known: false, models: vec!["m".into()] };
-    use_it(&s, "a", &found, "m").await.unwrap();
-    assert!(crate::api::user_roles(&s, "a").await.unwrap().iter().all(|r| r.provider_id == "ollama-2"));
-    assert_eq!(s.provider("ollama").unwrap().base_url, "http://192.0.2.1/v1");
+#[test]
+fn every_found_server_shows_once_with_an_id_of_its_own() {
+    let at = |id: &str, name: &str, host: &str, known: bool, models: &[&str]| Found { provider: candidate(id, name, host, 11434), known, models: models.iter().map(|m| m.to_string()).collect() };
+    let ids = |l: Vec<Found>| l.into_iter().map(|f| f.provider.id).collect::<Vec<_>>();
+    let both = || vec![at("ollama", "Ollama", "host.docker.internal", false, &["m"]), at("ollama", "Ollama", "127.0.0.1", false, &["m"])];
+    assert_eq!(ids(each_once(both(), vec![])), ["ollama"], "both names of this computer");
+    // Another server has the name already: both show, and the roles can point to either.
+    let mut all = vec![at("ollama", "Elsewhere", "192.0.2.1", true, &["other"])];
+    all.extend(both());
+    assert_eq!(ids(each_once(all, vec!["ollama".into(), "ollama-2".into()])), ["ollama", "ollama-3"]);
+    let mut all = vec![at("mine", "Mine", "localhost", true, &["m"])];
+    all.extend(both());
+    assert_eq!(ids(each_once(all, vec!["mine".into()])), ["mine"], "the same server under another name");
 }
 
 #[tokio::test]
