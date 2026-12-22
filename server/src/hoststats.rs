@@ -205,7 +205,7 @@ fn view(id: &str, name: &str, s: &Snapshot, h: &History, online: bool, sampled_a
         "cpu": s.cpu.or(h.cpu.back().copied()).unwrap_or(0.0),
         "cpuCount": s.cpu_count,
         "ramUsedGb": s.ram_used_gb, "ramTotalGb": s.ram_total_gb,
-        "diskUsedGb": s.disk_used_gb, "diskTotalGb": s.disk_total_gb,
+        "diskUsedGb": s.disk_used_gb, "diskTotalGb": s.disk_total_gb, "ollama": s.ollama,
         "gpus": s.gpus.iter().map(|g| {
             let mut v = serde_json::to_value(g).unwrap_or(Value::Null);
             if let Some(o) = v.as_object_mut() {
@@ -312,6 +312,7 @@ impl HostStats {
                 v["isServer"] = json!(true);
                 v["online"] = json!(online);
                 v["runnerVersion"] = json!(r.and_then(|r| r.version.clone()));
+                v["ollama"] = json!(r.and_then(|r| r.snap.ollama.clone()));
                 out.insert(0, v);
                 continue;
             }
@@ -428,6 +429,7 @@ pub async fn delete(
         return Err(ApiError::NotFound);
     }
     s.host.remote.lock().unwrap().remove(&id);
+    crate::providers_admin::load(&s).await; // PC-MODELS: its models went with it
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -440,6 +442,7 @@ fn finite(v: Option<f64>) -> bool {
 fn valid(s: &Snapshot) -> bool {
     s.gpus.len() <= 16
         && s.os.len() <= 120
+        && s.ollama.as_ref().is_none_or(|v| v.len() <= 40)
         && finite(s.cpu)
         && s.cpu.is_none_or(|c| c <= 1.0)
         && [s.ram_used_gb, s.ram_total_gb, s.disk_used_gb, s.disk_total_gb, s.load1].iter().all(|x| finite(Some(*x)))
@@ -556,7 +559,9 @@ pub async fn report(
     .unwrap_or(None);
     // GPU-04: computers with a managed studio report more often (Studio off within 30 s).
     let interval = if busy.is_some() || !jobs.is_empty() { 1 } else { crate::gpus::gaming::report_interval(&id, interval) };
-    Ok(Json(json!({ "interval": interval, "jobs": jobs })))
+    // PC-MODELS: whether this computer should fetch questions for its models.
+    let models = s.providers().iter().any(|p| p.machine_id.as_deref() == Some(id.as_str()));
+    Ok(Json(json!({ "interval": interval, "jobs": jobs, "models": models })))
 }
 
 #[cfg(test)]

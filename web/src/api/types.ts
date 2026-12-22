@@ -8,6 +8,8 @@ export interface ModelProvider {
   name: string; // "OVMS on kireserver"
   kind: "openai-compatible" | "anthropic";
   baseUrl: string;
+  /** PC-MODELS: the paired computer whose Ollama this is (baseUrl is then empty). */
+  machineId?: string | null;
   local: boolean;
   models: ModelInfo[];
   error?: string; // set when the server couldn't reach it
@@ -326,6 +328,8 @@ export interface MachineStats {
   /** The paired computer's runner version (null before 0.4.5), and the newest the server ships. */
   runnerVersion?: string | null;
   runnerLatest?: string | null;
+  /** PC-MODELS: the version of the Ollama that runs there. */
+  ollama?: string | null;
   online: boolean;
   cpu: number; // 0..1
   ramUsedGb: number;
@@ -512,6 +516,7 @@ export interface CustomProvider {
   maxTokens: number | null;
   contextWindow: number | null;
   hasKey: boolean;
+  machineId?: string | null; // PC-MODELS
 }
 
 /** PROV-UI: the provider form's fields as typed (numbers as text); no id = a new provider. */

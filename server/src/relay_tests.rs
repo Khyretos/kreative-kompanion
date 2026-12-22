@@ -1,0 +1,102 @@
+use super::*;
+
+fn client() -> reqwest::Client {
+    crate::llm::http_client()
+}
+
+/// The listener once per process, as in the server.
+async fn up() {
+    static UP: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+    // Each test has its own runtime, so the listener gets one that stays.
+    UP.get_or_init(|| async {
+        std::thread::spawn(|| {
+            let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+            rt.block_on(async {
+                listen().await.unwrap();
+                std::future::pending::<()>().await
+            })
+        });
+        while PORT.get().is_none() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+}
+
+fn piece(data: &'static str, end: bool) -> Part {
+    Part { status: 200, kind: "text/event-stream".into(), data: Bytes::from_static(data.as_bytes()), end, broken: false }
+}
+
+#[tokio::test]
+async fn a_question_goes_to_the_computers_runner_and_the_answer_comes_back_in_pieces() {
+    up().await;
+    let pc = tokio::spawn(async {
+        let a = wait_for("pc-a", Duration::from_secs(10)).await.unwrap();
+        assert_eq!((a.method.as_str(), a.path.as_str(), a.body.as_str()), ("POST", "v1/chat/completions", r#"{"model":"m"}"#));
+        assert_eq!(deliver("pc-other", &a.id, 0, piece("no", true)).await, StatusCode::GONE, "another computer cannot answer");
+        assert_eq!(deliver("pc-a", &a.id, 0, piece("Hel", false)).await, StatusCode::NO_CONTENT);
+        assert_eq!(deliver("pc-a", &a.id, 0, piece("Hel", false)).await, StatusCode::NO_CONTENT, "a piece that was sent twice counts once");
+        assert_eq!(deliver("pc-a", &a.id, 1, piece("lo", false)).await, StatusCode::NO_CONTENT);
+        assert_eq!(deliver("pc-a", &a.id, 2, piece("", true)).await, StatusCode::NO_CONTENT);
+        a.id
+    });
+    let r = client().post(format!("{}/chat/completions", base_url("pc-a"))).bearer_auth(key()).body(r#"{"model":"m"}"#).send().await.unwrap();
+    assert_eq!((r.status().as_u16(), r.headers()["content-type"].to_str().unwrap()), (200, "text/event-stream"));
+    assert_eq!(r.text().await.unwrap(), "Hello");
+    let id = pc.await.unwrap();
+    assert_eq!(deliver("pc-a", &id, 3, piece("late", false)).await, StatusCode::GONE);
+}
+
+#[tokio::test]
+async fn only_this_server_and_only_model_calls_get_through() {
+    up().await;
+    desk().asked.insert("pc-b".into(), Instant::now());
+    let url = base_url("pc-b");
+    let status = |r: reqwest::Result<reqwest::Response>| r.unwrap().status().as_u16();
+    assert_eq!(status(client().get(format!("{url}/models")).send().await), 401);
+    assert_eq!(status(client().get(format!("{url}/models")).bearer_auth("guess").send().await), 401);
+    let root = url.trim_end_matches("/v1");
+    assert_eq!(status(client().post(format!("{root}/api/pull")).bearer_auth(key()).body("{}").send().await), 404);
+    assert_eq!(status(client().delete(format!("{root}/api/delete")).bearer_auth(key()).send().await), 404);
+    assert!(desk().waiting.get("pc-b").is_none_or(|q| q.is_empty()), "none of these reached the computer");
+}
+
+#[tokio::test]
+async fn a_computer_that_is_off_says_so_soon() {
+    up().await;
+    let t = Instant::now();
+    let r = client().get(format!("{}/models", base_url("pc-off"))).bearer_auth(key()).send().await.unwrap();
+    assert_eq!(r.status().as_u16(), 502);
+    assert!(r.text().await.unwrap().contains("is off"));
+    assert!(t.elapsed() < Duration::from_secs(10), "the settings page waits 10 s for a list");
+}
+
+#[tokio::test]
+async fn an_answer_nobody_waits_for_is_stopped_and_a_broken_one_is_an_error() {
+    up().await;
+    let pc = tokio::spawn(async {
+        let a = wait_for("pc-c", Duration::from_secs(10)).await.unwrap();
+        deliver("pc-c", &a.id, 0, piece("one", false)).await;
+        // The one who asked goes away; one of the next pieces hears it.
+        for seq in 1..200 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            if deliver("pc-c", &a.id, seq, piece("more", false)).await == StatusCode::GONE {
+                return true;
+            }
+        }
+        false
+    });
+    let r = client().post(format!("{}/chat/completions", base_url("pc-c"))).bearer_auth(key()).body("{}").send().await.unwrap();
+    assert_eq!(r.status().as_u16(), 200);
+    drop(r);
+    assert!(pc.await.unwrap());
+
+    let pc = tokio::spawn(async {
+        let a = wait_for("pc-d", Duration::from_secs(10)).await.unwrap();
+        deliver("pc-d", &a.id, 0, piece("half", false)).await;
+        deliver("pc-d", &a.id, 1, Part { broken: true, ..piece("", false) }).await;
+    });
+    let r = client().post(format!("{}/chat/completions", base_url("pc-d"))).bearer_auth(key()).body("{}").send().await.unwrap();
+    assert!(r.text().await.is_err(), "half an answer must not look like a whole one");
+    pc.await.unwrap();
+}

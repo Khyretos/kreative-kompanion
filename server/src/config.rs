@@ -365,6 +365,9 @@ pub struct ProviderConfig {
     /// when to summarise. Unset: a known size for common cloud models (context::window), else unknown.
     #[serde(default)]
     pub context_window: Option<u32>,
+    /// PC-MODELS: the paired computer whose Ollama this is; base_url is then the relay on this server.
+    #[serde(skip)]
+    pub machine_id: Option<String>,
 }
 
 /// One effort level on one provider: fields merged over extra_body, and/or another model.
@@ -378,6 +381,9 @@ pub struct EffortMapping {
 
 impl ProviderConfig {
     pub fn api_key(&self) -> Option<String> {
+        if self.machine_id.is_some() {
+            return Some(crate::relay::key());
+        }
         self.api_key_env
             .as_ref()
             .and_then(|v| std::env::var(v).ok())

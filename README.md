@@ -39,6 +39,7 @@ The banner source is `docs/branding/banner.html`; `docs/branding/render-banner.m
 - Tasks run by themselves on a computer: a plan with a "done when", steps under your grants, a check command, review and up to three fix rounds; progress live in the task's own chat.
 - One work list in the sidebar, grouped by what a task needs: Needs you, Working, Ready to review, Done. A task shows its route: Plan, Code, Checks, Review, You.
 - Models and tools page: models, computers, tools, MCP servers, indexes and skills, live.
+- Ollama models on another of your paired computers: used through its runner, without opening Ollama to the network.
 - MCP servers can be added in the app: by address, or as a program on one of your own computers. A program runs only after you have read and allowed its exact command.
 - Each task works in its own copy of the project (a git worktree in `.kompanion/worktrees/`) on its own branch, so two tasks never touch each other's files or yours. A folder without git works as before.
 - The Changes screen of a task shows every changed file and line. A comment on a line goes to the worker, which changes it in the same copy. From there the changes are called good, or the copy is removed; the branch stays.

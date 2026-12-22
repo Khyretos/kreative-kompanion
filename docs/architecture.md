@@ -599,3 +599,20 @@ thing that asks).
 - `deploy`: Dockerfile and a compose service for kireserver, behind your reverse
   proxy with Keycloak (e.g. kompanion.kreative-kompas.com).
 - Done when you can open it on your phone, pick Qwen or DeepSeek, and chat.
+
+### Models of Ollama on a paired computer (PC-MODELS, 2026-12-22)
+
+An admin uses the models of Ollama on one of their own paired computers. Ollama keeps listening on that computer only, and
+nothing new listens there: the runner (0.6.11 or newer) fetches each question over the connection it makes itself.
+
+1. The runner reports the version of the Ollama it finds. Settings then offers "Use its models" for that computer.
+2. That makes a provider with a `machine_id` (`custom_providers`, migration 0149). It goes away with the computer.
+3. For the rest of the server it is a normal OpenAI-compatible provider. Its address is the relay (`server/src/relay.rs`), which
+   listens on the server's own loopback address only, behind a key that is new at every start.
+4. The runner asks `GET /machines/{id}/models/next` for the next question. The server holds that for up to 25 seconds.
+5. The runner asks Ollama and sends the answer in numbered pieces while the model writes it. A piece that comes twice counts once.
+6. When the user stops an answer, the next piece gets "410" and the runner stops reading from Ollama.
+
+Both sides hold the same short list of allowed calls: list models, show a model, chat, embeddings. Loading or deleting models is not
+on it. The runner fetches questions only while the server says the computer's models are in use. Another address of Ollama goes
+in the runner's `config.toml` as `ollama = "http://..."`.

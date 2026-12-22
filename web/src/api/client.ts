@@ -159,6 +159,8 @@ export interface KompanionApi {
   addProvider(p: import("./types").ProviderInput): Promise<import("./types").CustomProvider>;
   updateProvider(id: string, p: import("./types").ProviderInput): Promise<import("./types").CustomProvider>;
   deleteProvider(id: string): Promise<void>;
+  /** PC-MODELS: use the models of Ollama on a paired computer. */
+  addComputerModels(machineId: string): Promise<import("./types").CustomProvider>;
   /** MCP-ADD: the user's own MCP servers; `http`: this user may add one by its address. */
   mcpServers(): Promise<{ servers: import("./types").McpServer[]; http: boolean; secretDirs: string[] }>;
   /** Adds one, or changes the one with the draft's id. `confirm`: nothing is saved yet, the user has to read that command first. */

@@ -354,6 +354,7 @@ mod tests {
 
     fn provider(kind: ProviderKind) -> ProviderConfig {
         ProviderConfig {
+            machine_id: None,
             id: "p".into(),
             name: "P".into(),
             kind,
