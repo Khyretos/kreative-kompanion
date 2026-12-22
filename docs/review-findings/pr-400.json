@@ -1,0 +1,38 @@
+{
+  "86c0c5cd91": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "291a09f",
+    "path": "runner/src/pullreq.rs",
+    "reason": "Right. The search now goes through the pages (50 at a time, at most 20) until one is empty, with a test for a later page and for none.",
+    "title": "Pagination",
+    "verdict": "bug"
+  },
+  "933bd3b922": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "9d08eb3",
+    "path": "runner/src/models.rs",
+    "reason": "Right. A full runner tells the server every 10 seconds that it is there (next?full=1), with a server test.",
+    "title": "Busy runner",
+    "verdict": "bug"
+  },
+  "a5f25b302f": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "4bc9692",
+    "path": "server/src/mcp_words.rs",
+    "reason": "Right. A backslash now only escapes a space or a quote, never another backslash, and the line that is shown puts such words between single quotes, so it is what runs. With a test for a network path.",
+    "title": "UNC Paths",
+    "verdict": "bug"
+  },
+  "fb576535b6": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "1905882",
+    "path": "web/src/views/mcpform.ts",
+    "reason": "Right. Who may not add addresses always starts with \"program\" and sees the note about pairing a computer, with a test.",
+    "title": "Broken Form",
+    "verdict": "bug"
+  }
+}
