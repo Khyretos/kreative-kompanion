@@ -35,7 +35,7 @@
   --accent-strong: #c9b2f7;
   --accent-soft: rgb(201 178 247 / 0.14);
   --on-accent: #1c1329;
-  --brand: #6d45b5;       /* primary buttons, the selected bar */
+  --brand: #6640ac;       /* primary buttons, the selected bar */
   --brand-hover: color-mix(in srgb, var(--brand) 86%, #ffffff);
   --on-brand: #ffffff;
   --cta: #f7a13a;
@@ -414,7 +414,7 @@ form.overview-edit input, form.overview-edit textarea { width: 100%; box-sizing:
 .task-desc ol { list-style: decimal; }
 .task-desc ul { list-style: disc; }
 .task-desc p { margin: 0.4rem 0; }
-.warn { color: var(--fg); font-size: 0.9rem; border-left: 3px solid var(--bad); padding-left: 0.6rem; }
+.warn { color: var(--fg); font-size: 0.9rem; border: 1px solid var(--bad); border-radius: var(--radius); padding: 0.45rem 0.6rem; }
 .link { color: var(--link); text-decoration: underline; padding: 0; }
 .task-editor { display: grid; align-content: start; gap: 0.75rem; padding: 0.75rem 1rem 1.5rem; flex: 1; min-height: 0; overflow-y: auto; }
 .task-editor textarea, .task-editor select {
@@ -712,7 +712,7 @@ a.attach-chip:hover { border-color: var(--accent); }
 .ctx-scale-fill { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, hsl(145deg 80% var(--ctx-l)), hsl(var(--ctx-h) 80% var(--ctx-l))); transition: width 0.5s ease; }
 .ctx-scale-warn { position: absolute; top: 0; bottom: 0; left: 80%; width: 2px; background: var(--fg); opacity: 0.55; }
 .ctx-model, .ctx-note { color: var(--muted); font-size: 0.78rem; }
-.ctx-warn { color: var(--fg); background: var(--accent-soft); border-left: 3px solid var(--bad); padding: 0.35rem 0.5rem; border-radius: 4px; }
+.ctx-warn { color: var(--fg); background: var(--accent-soft); border: 1px solid var(--bad); padding: 0.35rem 0.5rem; border-radius: 4px; }
 .ctx-sum summary { cursor: pointer; color: var(--link); }
 .ctx-sum-text { white-space: pre-wrap; max-height: 12rem; overflow-y: auto; margin-top: 0.35rem !important; padding: 0.5rem; background: var(--surface-2); border-radius: 4px; }
 .ctx-pop .btn { justify-self: start; }
@@ -972,11 +972,11 @@ a.attach-chip:hover { border-color: var(--accent); }
 }
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: 0.6rem; max-width: 100%; padding: 0.55rem 0.4rem 0.55rem 0.85rem;
-  border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--line); border: 1px solid var(--accent);
   color: var(--fg); font-size: 0.9rem; box-shadow: 0 6px 24px rgb(0 0 0 / 0.3); animation: toast-in 0.2s ease-out;
 }
-.toast.error { border-left-color: var(--bad); }
-.toast.ok { border-left-color: var(--good); }
+.toast.error { border-color: var(--bad); }
+.toast.ok { border-color: var(--good); }
 .toast > .toast-ico { flex: none; display: grid; place-items: center; }
 .toast.ok .toast-ico { color: var(--good); }
 .toast.error .toast-ico { color: var(--bad); }
@@ -1143,11 +1143,11 @@ button[aria-busy="true"]::after {
 .pc-pick select:hover { border-color: var(--accent); }
 .pc-actions { display: grid; gap: 0.5rem; margin-bottom: 0.6rem; max-height: 40vh; overflow-y: auto; }
 .pc-action {
-  border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px;
+  border: 1px solid var(--line); border: 1px solid var(--accent); border-radius: 8px;
   padding: 0.5rem 0.75rem; background: var(--surface); display: grid; gap: 0.4rem;
 }
-.pc-action.done { border-left-color: var(--line); }
-.pc-action.failed, .pc-action.refused, .pc-action.denied { border-left-color: var(--danger, #c0392b); }
+.pc-action.done { border-color: var(--line); }
+.pc-action.failed, .pc-action.refused, .pc-action.denied { border-color: var(--danger, #c0392b); }
 .pc-action .actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .pc-action pre { max-height: 14rem; overflow: auto; font-size: 0.8rem; white-space: pre-wrap; }
 
@@ -1238,7 +1238,7 @@ button[aria-busy="true"]::after {
 .act-grant { margin: 0 0.6rem 0.4rem; }
 .act-card > .output { margin: 0 0.5rem 0.5rem; }
 .act-grant-card { cursor: default; }
-.act-card.failed, .act-card.refused, .act-grant-card.refused { border-left: 3px solid var(--danger, #c0392b); }
+.act-card.failed, .act-card.refused, .act-grant-card.refused { border: 1px solid var(--danger, #c0392b); }
 .act-card.denied { opacity: 0.75; }
 .chip.done { background: #d9f2e3; color: #14532d; }
 .chip.failed, .chip.refused { background: #fde2e1; color: #8b1a14; }
@@ -1278,7 +1278,7 @@ button[aria-busy="true"]::after {
 .step-explain-link { padding: 0 0.15rem; font-size: 0.75rem; font-weight: 600; color: var(--link); background: none; border: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .step-explain-link[aria-expanded="true"] { text-decoration: none; }
 .step-explain-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.step-explain-body { margin: 0 0.55rem 0.45rem; padding: 0.4rem 0.6rem; font-size: 0.86rem; background: var(--surface-2); border-left: 3px solid var(--accent); border-radius: 4px; }
+.step-explain-body { margin: 0 0.55rem 0.45rem; padding: 0.4rem 0.6rem; font-size: 0.86rem; background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; }
 .step-explain-body[hidden] { display: none; }
 .step-explain-body > :first-child { margin-top: 0; }
 .step-explain-body > :last-child { margin-bottom: 0; }
@@ -1417,7 +1417,7 @@ button[aria-busy="true"]::after {
 /* FACT-CARD: a fact is a card like a command: a header (icon on the kind's colour, name, edit and delete), a dark body (the
    first line while closed, the whole value as what it is when opened) and a footer (kind, who and when, format, copy). */
 .fact { display: block; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
-.fact.flagged { border-left: 3px solid var(--attn); }
+.fact.flagged { border: 1px solid var(--attn); }
 .fact.editing { padding: 0.5rem 0.6rem; }
 form.fact-edit textarea { font-family: var(--mono); font-size: 0.85rem; resize: vertical; }
 .fact-details > summary { display: block; list-style: none; padding: 0.35rem 0.55rem; cursor: pointer; }
@@ -1474,7 +1474,7 @@ pre.fact-full { margin: 0 0.5rem; white-space: pre-wrap; }
 .web-push-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 0.4rem; }
 .web-push-row .btn[aria-pressed="true"] { border-color: var(--accent); }
 .good-text { color: var(--good); }
-.env-note { margin: 0 0 0.5rem; padding: 0.5rem 0.65rem; color: var(--fg); background: var(--surface-2); border-left: 3px solid var(--accent); border-radius: 4px; }
+.env-note { margin: 0 0 0.5rem; padding: 0.5rem 0.65rem; color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; }
 .smtp-fields { border: 0; padding: 0; margin: 0; display: grid; gap: inherit; min-width: 0; }
 .smtp-fields[hidden] { display: none; }
 @media (max-width: 760px) { .quiet-row input[type="time"], .web-push-row .btn { min-height: 44px; } }
@@ -1652,9 +1652,9 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 .agents-pane { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0.75rem; display: grid; align-content: start; gap: 0.6rem; }
 .agents-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .agents-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
-.agent-card { display: grid; gap: 0.3rem; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-left: 3px solid var(--link); border-radius: var(--radius); background: var(--surface-2); min-width: 0; }
-.agent-card.state-approval { border-left-color: var(--attn); }
-.agent-card.state-stopping { border-left-color: var(--muted); opacity: 0.75; }
+.agent-card { display: grid; gap: 0.3rem; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); min-width: 0; }
+.agent-card.state-approval { border-color: var(--attn); }
+.agent-card.state-stopping { border-color: var(--muted); opacity: 0.75; }
 .agent-top { display: flex; align-items: center; gap: 0.5rem; }
 .agent-kind { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
 .agent-kind .icon { width: 0.95rem; height: 0.95rem; }
@@ -1738,7 +1738,7 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
    (first output line while closed, the whole output when opened) and footer (kind, computer, when). */
 .act-step { display: block; border: 1px solid var(--line); border-radius: var(--radius, 8px); background: var(--surface-2); margin: 0.3rem 0; overflow: hidden; }
 .act-step:hover, .act-step:focus-within { border-color: var(--accent); }
-.act-step.failed, .act-step.refused { border-left: 3px solid var(--danger, #c0392b); }
+.act-step.failed, .act-step.refused { border: 1px solid var(--danger, #c0392b); }
 .act-step.denied { opacity: 0.75; }
 .act-step > details.act-card { border: 0; border-radius: 0; background: none; margin: 0; }
 .act-step > details.act-card > summary { flex-wrap: nowrap; padding: 0.35rem 0.55rem; }
@@ -1762,8 +1762,8 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 /* ACTIVITY-CARD: a grant, removed grant or refusal is a card like a step, but a note: it does not fold, and its text wraps. */
 .act-note-head { padding: 0.35rem 0.55rem; font-size: 0.85rem; }
 .act-note .act-text { white-space: normal; overflow-wrap: anywhere; }
-.act-note.refused { border-left: 3px solid var(--danger, #c0392b); }
-.act-note.grant { border-left: 3px solid var(--good, #2e8b57); }
+.act-note.refused { border: 1px solid var(--danger, #c0392b); }
+.act-note.grant { border: 1px solid var(--good, #2e8b57); }
 .act-note.refused .act-ico { color: var(--bad, #c0392b); }
 .act-note.grant .act-ico { color: var(--good, #2e8b57); }
 .act-peek.act-static { cursor: default; }

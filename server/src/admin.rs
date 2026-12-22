@@ -252,7 +252,7 @@ pub async fn test_mail(
 
 /// The colours the app ships with, now and before the redesign (orange links): saving Settings stores them
 /// all, so a stored one of these is not a choice and the stylesheet decides.
-const STOCK_COLORS: &[&str] = &["#5c398e", "#6d45b5", "#c9b2f7", "#f3941f", "#8f4700"];
+const STOCK_COLORS: &[&str] = &["#5c398e", "#6640ac", "#c9b2f7", "#f3941f", "#8f4700"];
 
 /// The CSS for the colours an admin really changed (empty when none).
 fn theme_rules(st: &Settings) -> String {

@@ -19,9 +19,9 @@
 
 .task.cap { display: flex; flex-direction: column; min-width: 0; background: var(--surface); transition: transform 160ms ease; }
 .cap:hover { transform: translateY(-1px); }
-.cap.s-failed { border-left: 3px solid var(--bad); }
+.cap.s-failed { border: 1px solid var(--bad); }
 /* A warning about a thing (little memory left, a licence): orange stays for what waits for the user. */
-.task.cap.s-needs_input { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); border-left: 3px solid var(--bad); }
+.task.cap.s-needs_input { border: 1px solid var(--bad); }
 .cap.s-needs_input .chip.state { color: var(--bad); }
 .cap .task-main { flex: 1; align-content: start; min-width: 0; cursor: default; }
 .cap button.task-main { cursor: pointer; text-align: left; }

@@ -17,11 +17,11 @@ test.describe("PC Action Cards", () => {
     await expect(card.locator(".card-kind")).toContainText("Package / system");
     await expect(card.locator(".card-kind .need")).toHaveText("needs your approval");
 
-    // A dark tint with the kind colour as the left edge, and bright text (Kees: no squinting).
-    const edge = await card.locator(".card-kind").evaluate((el) => getComputedStyle(el).borderLeftColor);
+    // A dark tint with the kind colour as the top edge (a left bar means selected), and bright text (Kees: no squinting).
+    const edge = await card.locator(".card-kind").evaluate((el) => getComputedStyle(el).borderTopColor);
     const color = await card.locator(".card-kind").evaluate((el) => getComputedStyle(el).color);
     expect(edge).toBe("rgb(191, 78, 255)");
-    expect(color).toBe("rgb(245, 243, 255)");
+    expect(color).toBe("rgb(255, 255, 255)");
   });
 
   test("a colour changed in Settings shows at once", async ({ page }) => {

@@ -111,6 +111,29 @@ for (const scheme of ["dark", "light"] as const) {
   });
 }
 
+test("a bar on the left means selected, and nothing else has one", async ({ page }) => {
+  await start(page);
+  const bars = () => page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => {
+    if (!e.checkVisibility() || e.closest("blockquote, [aria-current], [aria-selected=true], [aria-checked=true]")) return false;
+    const s = getComputedStyle(e), px = (v: string) => parseFloat(v) || 0;
+    const edge = px(s.borderLeftWidth) >= 2 && px(s.borderLeftWidth) > px(s.borderRightWidth);
+    return edge || / [2-9]px 0px 0px 0px inset/.test(s.boxShadow);
+  }).map((e) => `${e.tagName}.${e.getAttribute("class")}`));
+  await work(page, "t2").click();
+  await expect(page.locator("#right .warn")).toBeVisible();
+  expect(await bars(), "task").toEqual([]);
+  await page.locator('#right [data-action="close-task"]').click();
+  for (const tab of ["activity", "facts", "agents"]) {
+    await page.locator(`#right [data-action="tab"][data-tab="${tab}"]`).click();
+    expect(await bars(), tab).toEqual([]);
+  }
+  for (const id of ["devices", "capabilities", "studio", "assets", "settings"]) {
+    await page.locator(`#left .page-link[data-action="${id}"]`).click();
+    await page.waitForTimeout(500);
+    expect(await bars(), id).toEqual([]);
+  }
+});
+
 test("the work list groups by what a task needs, and a task opens with its chat and its route", async ({ page }) => {
   await start(page);
   const group = (name: string) => page.locator("#left .work-group", { has: page.locator(".section-head", { hasText: name }) });
