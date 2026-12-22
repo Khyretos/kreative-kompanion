@@ -14,6 +14,8 @@ fn repo(tag: &str) -> PathBuf {
     fs::create_dir_all(base.join("repo/app")).unwrap();
     let r = fs::canonicalize(base.join("repo")).unwrap();
     sh(&r, &["init", "-q", "-b", "main"]);
+    // Git for Windows gives files its own line ends unless the repo says otherwise; the tests compare whole files.
+    sh(&r, &["config", "core.autocrlf", "false"]);
     fs::write(r.join("a.txt"), "one\n").unwrap();
     fs::write(r.join("app/b.txt"), "two\n").unwrap();
     sh(&r, &["add", "-A"]);
