@@ -9,22 +9,39 @@ pub struct PlanStep {
 }
 
 /// Extracts the first JSON value from text: the whole text, else what stands in a ```json block, else the first value
-/// in the prose. Text around it, and marks inside its strings, do no harm. None when the JSON was cut off.
+/// in the prose. Text around it, and marks inside its strings, do no harm. None when the JSON was cut off or is broken.
 pub fn json_in(text: &str) -> Option<Value> {
-    let from = text.find("```json").map_or(0, |i| i + 7);
-    serde_json::from_str(text.trim()).ok().or_else(|| first_value(&text[from..])).or_else(|| first_value(text))
-}
-
-fn first_value(text: &str) -> Option<Value> {
-    for (i, _) in text.match_indices(['{', '[']).take(50) {
-        match serde_json::Deserializer::from_str(&text[i..]).into_iter::<Value>().next()? {
-            Ok(v) => return Some(v),
-            // Cut off: a value inside it is not the answer.
-            Err(e) if e.is_eof() => return None,
-            Err(_) => {}
+    if let Ok(v) = serde_json::from_str(text.trim()) {
+        return Some(v);
+    }
+    if let Some(i) = text.find("```json") {
+        match first_value(&text[i + 7..]) {
+            Ok(None) => {}
+            found => return found.ok().flatten(),
         }
     }
-    None
+    first_value(text).ok().flatten()
+}
+
+/// Err: there is JSON, but it stops half way or has a mistake. A value inside it is not the answer.
+fn first_value(text: &str) -> Result<Option<Value>, ()> {
+    for (i, _) in text.match_indices(['{', '[']).take(50) {
+        let rest = &text[i..];
+        match serde_json::Deserializer::from_str(rest).into_iter::<Value>().next() {
+            Some(Ok(v)) => return Ok(Some(v)),
+            Some(Err(e)) if e.is_eof() => return Err(()),
+            Some(Err(e)) => {
+                // Words in brackets fail at the first word. JSON with a mistake has a string before it.
+                let line: usize = rest.split_inclusive('\n').take(e.line().saturating_sub(1)).map(str::len).sum();
+                let good = (line + e.column()).saturating_sub(1).clamp(1, rest.len());
+                if rest.as_bytes()[1..good].contains(&b'"') {
+                    return Err(());
+                }
+            }
+            None => return Ok(None),
+        }
+    }
+    Ok(None)
 }
 
 /// One plan item: a string, or an object with "step"/"title" and an optional
@@ -76,8 +93,9 @@ pub fn plan(text: &str) -> Vec<PlanStep> {
 }
 
 fn fallback_plan(text: &str) -> Vec<String> {
-    // A JSON plan that was cut off: its whole steps, not its brackets.
-    let cut: Vec<String> = text.lines().filter_map(|l| serde_json::from_str::<Value>(&format!("{{{}}}", l.trim().trim_end_matches(','))).ok()?["step"].as_str().map(str::to_string)).collect();
+    // A JSON plan that was cut off or has a mistake: every whole "step" text in it, not its brackets.
+    let after = |i: usize| text[i + 6..].trim_start().strip_prefix(':');
+    let cut: Vec<String> = text.match_indices("\"step\"").filter_map(|(i, _)| serde_json::Deserializer::from_str(after(i)?).into_iter::<String>().next()?.ok()).collect();
     if !cut.is_empty() {
         return cut;
     }
@@ -277,12 +295,17 @@ More text."#;
         let cut = &FENCED[..FENCED.rfind("done_when").unwrap()];
         assert_eq!(steps(cut), ["add `discounted` to prices.py", "write CHANGES.md"]);
         assert_eq!(steps("```\n1. one thing\n]\n```"), ["one thing"]);
+        // One object per line, or all on one line with a comma too many.
+        assert_eq!(steps("```json\n[\n{\"step\": \"a\", \"done_when\": \"b\"},\n{\"step\": \"c\"},\n{\"step\": \"d"), ["a", "c"]);
+        assert_eq!(steps(r#"[{"step":"a"},{"step":"b"},]"#), ["a", "b"]);
     }
 
     #[test]
     fn json_after_words_in_brackets_is_found_and_cut_off_json_is_none() {
         assert_eq!(json_in("See [the task] {x}: {\"ok\": false}"), Some(serde_json::json!({"ok": false})));
         assert_eq!(json_in("{\"ok\": false, \"findings\": [{\"text\": \"a\"}, {\"te"), None);
+        assert_eq!(json_in("Changes [2] files:\n```json\n[{\"step\": \"a\"}, {\"st"), None);
+        assert_eq!(json_in("{\"ok\": false, \"findings\": [{\"text\": \"a\"},]}"), None, "one finding is not the review");
     }
 
     #[test]
