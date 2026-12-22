@@ -180,7 +180,7 @@ fn a_tasks_own_copy_needs_write_and_shell_on_the_folder() {
         git(&b.join("inside"), &["add", "a.txt"]);
         git(&b.join("inside"), &["commit", "-q", "-m", "first"]);
         std::fs::write(b.join("inside/open.txt"), "x").unwrap();
-        let call = |action: &str| run(&g, &Tool::TaskTree { action: action.into(), folder: p(&b, "inside"), name: "t1".into(), force: false, after: vec![] }, NOW);
+        let call = |action: &str| run(&g, &Tool::TaskTree { action: action.into(), folder: p(&b, "inside"), name: "t1".into(), force: false, after: vec![], base: String::new() }, NOW);
         let r = call("ensure");
         assert_eq!(r.ok, ok, "{rights}: {}", r.output);
         assert_eq!(b.join("inside/.kompanion").exists(), ok);

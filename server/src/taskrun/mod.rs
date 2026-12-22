@@ -230,6 +230,7 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
     if state == "running" {
         return Err(ApiError::BadRequest("This task is already running.".into()));
     }
+    let description = crate::changes::with_comments(&s.db, &id, description).await;
     if description.trim().is_empty() {
         return Err(ApiError::BadRequest("Write what the task should do first (goal, steps, done when).".into()));
     }
@@ -275,7 +276,7 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
     let effort = b.effort.as_deref().and_then(crate::effort::Effort::parse).unwrap_or_else(|| crate::effort::Effort::parse(&task_effort).unwrap_or_default());
     let check = Some(b.check.trim().to_string()).filter(|c| !c.is_empty());
     sqlx::query(
-        "UPDATE tasks SET machine_id = ?, folder = ?, check_cmd = ?, chat_id = ?, state = 'running', progress = 0, effort = ?,
+        "UPDATE tasks SET machine_id = ?, folder = ?, check_cmd = ?, chat_id = ?, state = 'running', progress = 0, effort = ?, reviewed_at = NULL,
          step = 'planning', updated_at = ? WHERE id = ? AND user_id = ?",
     )
     .bind(&b.machine_id)
@@ -379,6 +380,7 @@ async fn finish_with(s: &AppState, r: &Run, state: &str, step: &str, replan: boo
         .await;
     s.bus.send(&r.user_id, Event::Changed { what: "tasks", machine_id: None });
     if state == "done" {
+        crate::changes::run_ended(&s.db, &r.task_id, take_notes(&r.task_id).is_empty()).await;
         let _ = crate::capmatrix::record(&s.db, &r.worker.provider_id, &r.worker.model_id, crate::capmatrix::task_type(&r.title, &r.description), true).await;
         crate::statesum::refresh_for_task(s.db.clone(), r.task_id.clone(), r.user_id.clone());
     }

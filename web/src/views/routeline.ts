@@ -1,6 +1,7 @@
 // LOOK-01: the route of a task as a line with five stops.
 import { html, type SafeHtml } from "../core/html";
 import { routeOf, routeText, type Stop } from "../core/route";
+import { toReview } from "../core/worklist";
 import type { CostLine, Task } from "../api/types";
 import { icon } from "./icons";
 
@@ -42,5 +43,8 @@ export function renderRoute(t: Task, cost: CostLine | null): SafeHtml {
     ? html`<p class="route-cost">${k(cost.coder.output)} tokens on your own card, ${k(cost.claude.output)} in the cloud</p>`
     : null;
 
-  return html`<section class="route" aria-label="Route of this task">${sentence}<ol class="route-stops">${stops.map(stopItem)}</ol>${costLine}</section>`;
+  // REVIEW-01: the way to the changes; only a task with its own copy has them.
+  const look = t.branch ? html`<p class="route-look"><button class="btn small ${toReview(t) ? "primary" : ""}" type="button" data-action="open-changes" data-id="${t.id}">${icon("diff")} See the changes</button></p>` : null;
+
+  return html`<section class="route" aria-label="Route of this task">${sentence}<ol class="route-stops">${stops.map(stopItem)}</ol>${look}${costLine}</section>`;
 }

@@ -165,6 +165,20 @@ work there. A second run of the task goes on in the same copy.
 - The copies stay out of `git status` through `.git/info/exclude`, which is never committed.
 - A copy with work that is not committed is not removed unless the user said so, and the branch always stays.
 
+### Looking at the changes (REVIEW-01, 2026-12-22)
+
+`GET /api/tasks/{id}/changes` asks the runner (0.6.7 or newer) for the task's patch: its copy against the commit it started
+from, work that is not committed included, or the branch when the copy is gone. The app (`core/diff.ts`, `views/changes.ts`,
+`changespage.ts`) draws it. Too many bytes: whole files are left out from the end, and the screen says how many.
+
+- Comments live in `task_comments`, tied to file, side and line, with the text of the line. Sending them starts the task again
+  in the same copy, with the comments in the worker's prompt. They are open, then sent, then done when that run ends well.
+- A finished task with a branch waits under "Ready to review" until "Looks good" is pressed (`tasks.reviewed_at`); a new run
+  clears that.
+- Reading needs the rights on the folder. When they ended, the screen asks, and gives them for that one step only.
+- Removing a copy with work that is not committed is refused, unless the app sends `force`, and it does that only after
+  naming the number of files in a question. The branch always stays.
+
 ### Layout of the app
 
 Left sidebar: chats and projects. Middle: the conversation with the project's

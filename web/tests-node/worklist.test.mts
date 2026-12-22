@@ -24,6 +24,12 @@ test("every state has one place", () => {
   assert.deepEqual(ids(w.done), ["g", "f"], "a failed task comes before the finished ones");
 });
 
+test("finished in its own copy waits for your look, and moves to finished after it", () => {
+  const w = list([task("a", "done", { branch: "kompanion/a" }), task("b", "done", { branch: "kompanion/b", reviewedAt: "2026-12-22T10:00:00Z" }), task("c", "done")]);
+  assert.deepEqual(ids(w.review), ["a"]);
+  assert.deepEqual(ids(w.done).sort(), ["b", "c"]);
+});
+
 test("archived projects and plan containers stay out", () => {
   const tasks = [task("a", "running", { projectId: "p2" }), task("b", "running", { kind: "goal" }), task("c", "running", { kind: "milestone" }), task("d", "running", { kind: "task" })];
   assert.deepEqual(ids(list(tasks).working), ["d"]);

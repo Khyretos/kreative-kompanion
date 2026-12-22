@@ -24,9 +24,9 @@ pub enum Tool {
     /// GPU-01: start, stop or status of the studio apps, or Ollama unload.
     GpuApps { action: String, #[serde(default)] app: Option<String> },
     SystemInfo,
-    /// TREE-01: a task's own copy (git worktree) and branch: action ensure, changes or remove.
+    /// TREE-01: a task's own copy (git worktree) and branch: action ensure, diff (since the commit `base`), changes or remove.
     /// `after`: the copies of the tasks this one builds on. `force` throws away work that is not committed; the server sends it only after the user said so.
-    TaskTree { action: String, folder: String, name: String, #[serde(default)] force: bool, #[serde(default)] after: Vec<String> },
+    TaskTree { action: String, folder: String, name: String, #[serde(default)] force: bool, #[serde(default)] after: Vec<String>, #[serde(default)] base: String },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -247,7 +247,7 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
             let (shell, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
             crate::proc::run_cmd(shell, &[flag.to_string(), command.clone()], Some(&canonical_cwd), &[], 60)
         },
-        Tool::TaskTree { action, folder, name, force, after } => task_tree(grants, action, folder, name, *force, after, now),
+        Tool::TaskTree { action, folder, name, force, after, base } => task_tree(grants, action, folder, name, *force, after, base, now),
         Tool::EditFile { path, old, new } => crate::edit::edit_file(grants, path, old, new, now),
         Tool::Service { action, unit } => crate::systools::service(grants, action, unit.as_deref(), now),
         Tool::Package { manager, action, names } => crate::systools::package(grants, manager, action, names, now),
@@ -259,7 +259,8 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
 
 /// TREE-01: needs the write and the shell right on the folder: it makes files, and git may start
 /// programs from its settings (filters). Answers one line of JSON, or `none` without git.
-fn task_tree(grants: &Grants, action: &str, folder: &str, name: &str, force: bool, after: &[String], now: &str) -> Outcome {
+#[allow(clippy::too_many_arguments)]
+fn task_tree(grants: &Grants, action: &str, folder: &str, name: &str, force: bool, after: &[String], base: &str, now: &str) -> Outcome {
     let Ok(dir) = canonicalize(folder) else { return Outcome { ok: false, output: format!("no such file or folder: {folder}") } };
     for right in [Right::Write, Right::Shell] {
         if !grants.allows(&dir, &right, now) {
@@ -270,6 +271,11 @@ fn task_tree(grants: &Grants, action: &str, folder: &str, name: &str, force: boo
     let answer = match action {
         "ensure" => crate::tasktree::ensure(&dir, name, after).map(|t| {
             t.map_or_else(none, |t| serde_json::json!({ "folder": t.folder, "branch": t.branch, "base": t.base, "created": t.created, "userOpen": crate::tasktree::open_in(&dir) }).to_string())
+        }),
+        "diff" => crate::tasktree::diff(&dir, name, base).and_then(|d| {
+            let Some(d) = d else { return Err("the copy and the branch of this task are gone".into()) };
+            let c = crate::tasktree::changes(&dir, name)?;
+            Ok(serde_json::json!({ "patch": d.patch, "cut": d.cut, "copy": d.copy, "open": c.as_ref().map_or(0, |c| c.open.len()), "commits": c.map_or(0, |c| c.commits) }).to_string())
         }),
         "changes" => crate::tasktree::changes(&dir, name).map(|c| c.map_or_else(none, |c| serde_json::json!({ "open": c.open, "commits": c.commits }).to_string())),
         "remove" => crate::tasktree::remove(&dir, name, force),

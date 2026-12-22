@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tree {
@@ -78,7 +79,8 @@ fn is_tree(folder: &Path, top: &Path) -> bool {
 fn save(top: &Path, why: &str) -> Result<String, String> {
     let head = git(top, &["rev-parse", "HEAD"])?;
     let own = top.join(git(top, &["rev-parse", "--git-path", "index"])?);
-    let index = own.with_file_name("kompanion-index");
+    static NEXT: AtomicU32 = AtomicU32::new(0); // two looks at once must not share it
+    let index = own.with_file_name(format!("kompanion-index-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
     // A copy of the index, so git does not have to read every file again.
     if own.exists() {
         fs::copy(&own, &index).map_err(|e| format!("{}: {e}", index.display()))?;
@@ -203,6 +205,57 @@ pub fn changes(folder: &Path, name: &str) -> Result<Option<Changes>, String> {
     let branch = format!("kompanion/{name}");
     let commits = git(folder, &["rev-list", "--count", &format!("HEAD..{branch}")])?.parse().map_err(|_| "git gave no count".to_string())?;
     Ok(Some(Changes { open, commits }))
+}
+
+/// The biggest patch sent over; what does not fit is left out in whole files.
+const MAX_PATCH: usize = 1024 * 1024;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Diff {
+    pub patch: String,
+    /// Files left out because the patch got too big.
+    pub cut: usize,
+    /// False: the copy was removed and the patch is that of its branch.
+    pub copy: bool,
+}
+
+/// Everything the task changed since `base`: committed or not, new files too. None: no copy and no branch.
+pub fn diff(folder: &Path, name: &str, base: &str) -> Result<Option<Diff>, String> {
+    check_name(name)?;
+    if !(7..=64).contains(&base.len()) || !base.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("not a commit".into());
+    }
+    let top = top_of(folder, name);
+    let copy = is_tree(folder, &top);
+    let now = if copy {
+        save(&top, "The files as they are")?
+    } else if let Ok(tip) = git(folder, &["rev-parse", "--verify", "-q", &format!("refs/heads/kompanion/{name}")]) {
+        tip
+    } else {
+        return Ok(None);
+    };
+    // Every setting of the user that changes how a patch looks is set here, and no program of theirs shows it.
+    let patch = git(
+        folder,
+        &["-c", "core.quotePath=false", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--find-renames", "--unified=3", "--submodule=short", base, &now],
+    )?;
+    let (patch, cut) = shorten(patch, MAX_PATCH);
+    Ok(Some(Diff { patch, cut, copy }))
+}
+
+/// Leaves out whole files from the first one that does not fit.
+fn shorten(patch: String, max: usize) -> (String, usize) {
+    if patch.len() <= max {
+        return (patch, 0);
+    }
+    const START: &str = "diff --git ";
+    let mut starts: Vec<usize> = patch.match_indices(&format!("\n{START}")).map(|(i, _)| i + 1).collect();
+    if patch.starts_with(START) {
+        starts.insert(0, 0);
+    }
+    let fits = |i: usize| starts.get(i + 1).copied().unwrap_or(patch.len()) <= max;
+    let keep = (0..starts.len()).take_while(|i| fits(*i)).count();
+    (patch[..starts.get(keep).copied().unwrap_or(0)].to_string(), starts.len() - keep)
 }
 
 /// Removes the task's copy. The branch stays, so committed work is never lost; work that is not

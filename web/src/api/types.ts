@@ -268,8 +268,24 @@ export interface Task {
   parentId?: string | null; // KG-01: the goal, milestone or task this one belongs to
   dependsOn?: string[]; // KG-01: tasks that must be done first (same project)
   chatId?: string | null; // LOOK-01: the task's own chat (made when Kompanion first ran it)
+  branch?: string | null; // TREE-01: the branch of its own copy; none when it worked in the user's folder
+  reviewedAt?: string | null; // REVIEW-01: when the user said its changes are fine
   events: TaskEvent[];
   question?: TaskQuestion;
+}
+
+/** REVIEW-01: what a task changed in its copy. needsAllow: Kompanion has no rights on the folder now, so no patch. */
+export interface TaskChanges {
+  branch: string;
+  folder: string;
+  running: boolean;
+  needsAllow?: boolean;
+  patch?: string;
+  cut?: number; // files left out because the patch is too big
+  copy?: boolean; // false: the copy was removed, the patch is that of the branch
+  open?: number; // files with work that is not committed
+  commits?: number;
+  comments: import("../views/changes").ReviewComment[];
 }
 
 export type TaskEvent =

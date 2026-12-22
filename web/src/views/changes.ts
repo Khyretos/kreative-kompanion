@@ -1,0 +1,127 @@
+// REVIEW-01: the changes of one task: its files, their lines, and the user's comments on them.
+
+import { html, type SafeHtml } from "../core/html";
+import { icon } from "./icons";
+import type { DiffFile, DiffLine } from "../core/diff";
+
+export const BIG_FILE = 400;
+
+export interface ReviewComment {
+  id: string;
+  file: string;
+  side: "old" | "new";
+  line: number;
+  quote: string;
+  body: string;
+  state: "open" | "sent" | "done";
+  createdAt: string;
+}
+
+export interface CommentPlace {
+  file: string;
+  side: "old" | "new";
+  line: number;
+  quote: string;
+}
+
+export interface ChangesView {
+  taskId: string;
+  title: string;
+  project: string;
+  running: boolean;
+  toReview: boolean;
+  load: "loading" | "ready" | "allow" | "error";
+  error?: string;
+  files: DiffFile[];
+  cut: number;
+  copy: boolean;
+  open: number;
+  branch: string;
+  folder: string;
+  comments: ReviewComment[];
+  draft?: CommentPlace;
+  toggled: ReadonlySet<string>;
+  busy: boolean;
+}
+
+// (Claude rewrote the drawing below after three failed model drafts: SafeHtml joined as text, lines away from their piece.)
+const plural = (n: number, one: string, many = one + "s"): string => `${n} ${n === 1 ? one : many}`;
+const sideOf = (l: DiffLine): "old" | "new" => (l.kind === "del" ? "old" : "new");
+const numberOf = (l: DiffLine): number => (l.kind === "del" ? l.old : l.new) ?? 0;
+const where = (side: "old" | "new", line: number): string => (side === "old" ? `old line ${line}` : `line ${line}`);
+const off = (busy: boolean) => (busy ? html`disabled` : "");
+
+/** Long files and removed ones start closed; a click turns that around. */
+function isOpen(f: DiffFile, v: ChangesView): boolean {
+  const starts = f.kind !== "removed" && f.hunks.reduce((n, h) => n + h.lines.length, 0) <= BIG_FILE;
+  return v.toggled.has(f.path) ? !starts : starts;
+}
+
+const counts = (added: number, removed: number): SafeHtml => html`<span class="lines"><span class="add">+${added}</span> <span class="del">-${removed}</span></span>`;
+
+const CHIPS = { added: "New", removed: "Removed", renamed: "Renamed", changed: "" };
+const chip = (f: DiffFile) => (CHIPS[f.kind] ? html`<span class="chip">${CHIPS[f.kind]}</span>` : "");
+
+const STATES = { open: "Not sent yet", sent: "The worker has it", done: "Handled" };
+const commentBox = (c: ReviewComment): SafeHtml => html`<article class="chg-note s-${c.state}"><p class="chg-body">${c.body}</p>
+  <footer class="item-detail"><span>${STATES[c.state]}</span>${c.state === "open" ? html`<button class="link" type="button" data-action="chg-delete" data-id="${c.id}">Delete</button>` : ""}</footer></article>`;
+
+const form = (d: CommentPlace): SafeHtml => html`<form class="chg-form" data-form="chg-comment">
+  <label for="chg-text">Comment on ${where(d.side, d.line)}</label>
+  <textarea id="chg-text" name="body" rows="3" required placeholder="What should change here?"></textarea>
+  <div class="chg-form-actions"><button class="btn primary small" type="submit">Add comment</button><button class="btn small" type="button" data-action="chg-cancel">Cancel</button></div></form>`;
+
+function lineRow(f: DiffFile, l: DiffLine, first: boolean, v: ChangesView): SafeHtml {
+  const n = numberOf(l), side = sideOf(l);
+  const here = (p: CommentPlace | ReviewComment): boolean => p.file === f.path && p.side === side && p.line === n;
+  return html`<div class="chg-line ${l.kind}" data-side="${side}" data-line="${n}"><button class="chg-no" type="button" data-action="chg-comment" tabindex="${first ? "0" : "-1"}" aria-label="Comment on ${where(side, n)}">${n}</button><span class="chg-sign" aria-hidden="true">${l.kind === "add" ? "+" : l.kind === "del" ? "-" : ""}</span><code>${l.text}</code></div>
+    ${v.comments.filter(here).map(commentBox)}${v.draft && here(v.draft) ? form(v.draft) : ""}`;
+}
+
+function fileBox(f: DiffFile, v: ChangesView): SafeHtml {
+  const open = isOpen(f, v);
+  const lines = () => f.binary ? html`<p class="muted chg-empty">Not a text file, so there are no lines to show.</p>`
+    : !f.hunks.length ? html`<p class="muted chg-empty">No lines changed.</p>`
+    : f.hunks.map((h) => html`<p class="chg-hunk">Line ${h.lines[0]?.new ?? h.lines[0]?.old ?? 0} <span>${h.heading}</span></p>${h.lines.map((l, i) => lineRow(f, l, i === 0, v))}`);
+  return html`<details class="chg-file" data-file="${f.path}"${open ? html` open` : ""}>
+    <summary><h2 class="chg-path item-title">${f.path}</h2>${chip(f)}${f.oldPath ? html`<span class="item-detail">was <code>${f.oldPath}</code></span>` : ""}${counts(f.added, f.removed)}</summary>
+    ${open ? lines() : ""}</details>`;
+}
+
+function fileLink(f: DiffFile, v: ChangesView): SafeHtml {
+  const n = v.comments.filter((c) => c.file === f.path).length;
+  return html`<button class="chg-item" type="button" data-action="chg-goto" data-file="${f.path}"><span class="chg-name">${f.path}</span>${chip(f)}${n ? html`<span class="count" title="${plural(n, "comment")}">${n}</span>` : ""}${counts(f.added, f.removed)}</button>`;
+}
+
+function buttons(v: ChangesView): SafeHtml {
+  const open = v.comments.filter((c) => c.state === "open").length;
+  return html`<div class="chg-actions">
+    ${open ? html`<button class="btn primary" type="button" data-action="chg-send" ${off(v.busy)}>${icon("send")} Send ${plural(open, "comment")}</button>` : ""}
+    ${v.toReview ? html`<button class="${open ? "btn" : "btn primary"}" type="button" data-action="chg-good" ${off(v.busy)}>${icon("check")} Looks good</button>` : ""}
+    ${!v.running && v.copy ? html`<button class="btn danger" type="button" data-action="chg-remove" ${off(v.busy)}>${icon("trash")} Remove the copy</button>` : ""}</div>`;
+}
+
+function ready(v: ChangesView): SafeHtml {
+  const sum = (key: "added" | "removed"): number => v.files.reduce((n, f) => n + f[key], 0);
+  const lost = v.comments.filter((c) => !v.files.some((f) => f.path === c.file && f.hunks.some((h) => h.lines.some((l) => sideOf(l) === c.side && numberOf(l) === c.line))));
+  return html`<p class="chg-sum">${plural(v.files.length, "file")} ${counts(sum("added"), sum("removed"))} on the branch <code>${v.branch}</code>${v.files.length ? ". Press a line number to comment on that line." : ""}</p>
+    ${v.running ? html`<p class="muted" role="status">The task is still working, so this can change.</p>` : ""}
+    ${v.files.length ? "" : html`<p class="muted">This task changed no files.</p>`}
+    ${v.files.length > 1 ? html`<nav class="chg-list" aria-label="Changed files">${v.files.map((f) => fileLink(f, v))}</nav>` : ""}
+    ${v.files.map((f) => fileBox(f, v))}
+    ${v.cut > 0 ? html`<p class="muted">${plural(v.cut, "more file", "more files")} ${v.cut === 1 ? "is" : "are"} not shown, because there is too much to send. They are in the copy.</p>` : ""}
+    ${lost.length ? html`<section class="chg-lost"><h2 class="section-head">Comments on lines that are gone</h2>${lost.map((c) => html`<p class="item-detail">${c.file}, ${where(c.side, c.line)}</p>${commentBox(c)}`)}</section>` : ""}`;
+}
+
+function content(v: ChangesView): SafeHtml {
+  if (v.load === "loading") return html`<p class="muted" role="status">Reading the changes from the computer…</p>`;
+  if (v.load === "allow") return html`<div class="chg-ask"><p>Kompanion has no rights on <code>${v.folder}</code> now.</p><button class="btn primary" type="button" data-action="chg-allow">Allow it once</button></div>`;
+  if (v.load === "error") return html`<div class="chg-ask" role="alert"><p>${v.error ?? "Something went wrong."}</p><button class="btn" type="button" data-action="chg-reload">Try again</button></div>`;
+  return ready(v);
+}
+
+export function renderChanges(v: ChangesView): SafeHtml {
+  return html`<div class="changes"><header class="chg-head"><button class="icon-btn" type="button" data-action="changes-close" aria-label="Back to the task">${icon("back")}</button>
+    <div class="chg-title"><h1 class="page-title">Changes</h1><p class="muted">${v.project} / <strong>${v.title}</strong></p></div>
+    ${v.load === "ready" ? buttons(v) : ""}</header>${content(v)}</div>`;
+}

@@ -208,6 +208,12 @@ export class HttpApi implements KompanionApi {
   }
   chatReport(chatId: string) { return this.request<unknown>("GET", `/chats/${encodeURIComponent(chatId)}/report`); }
   stopTask(id: string) { return this.request<void>("POST", `/tasks/${encodeURIComponent(id)}/stop`); }
+  taskChanges(id: string, allow: boolean) { return this.request<import("./types").TaskChanges>("GET", `/tasks/${encodeURIComponent(id)}/changes${allow ? "?allow=true" : ""}`); }
+  addTaskComment(id: string, c: import("../views/changes").CommentPlace & { body: string }) { return this.request<Pick<import("./types").TaskChanges, "comments">>("POST", `/tasks/${encodeURIComponent(id)}/comments`, c); }
+  deleteTaskComment(id: string, comment: string) { return this.request<Pick<import("./types").TaskChanges, "comments">>("DELETE", `/tasks/${encodeURIComponent(id)}/comments/${encodeURIComponent(comment)}`); }
+  sendTaskComments(id: string) { return this.request<void>("POST", `/tasks/${encodeURIComponent(id)}/comments/send`); }
+  reviewedTask(id: string) { return this.request<void>("POST", `/tasks/${encodeURIComponent(id)}/reviewed`); }
+  removeTaskCopy(id: string, force: boolean, allow: boolean) { return this.request<{ needsAllow?: boolean; text?: string }>("POST", `/tasks/${encodeURIComponent(id)}/copy/remove`, { force, allow }); }
   stopChat(id: string) { return this.request<void>("POST", `/chats/${encodeURIComponent(id)}/stop`); }
   checkFolder(machineId: string, path: string) {
     return this.request<{ state: "ok" | "nogrant" | "missing" | "notfolder" | "noanswer"; path: string; folders?: string[]; files?: number; message?: string }>("POST", `/machines/${encodeURIComponent(machineId)}/folder`, { path });

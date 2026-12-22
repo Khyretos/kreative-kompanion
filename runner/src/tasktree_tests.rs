@@ -188,3 +188,39 @@ fn work_that_does_not_fit_together_makes_no_copy() {
     assert_eq!(sh(&r, &["branch", "--list", "kompanion/c"]), "");
     assert!(ensure(&r, "d", &["a".into()]).unwrap().unwrap().created, "it works again without the clash");
 }
+
+#[test]
+fn the_diff_has_committed_open_and_new_work_and_touches_nothing() {
+    let r = repo("diff");
+    sh(&r, &["config", "diff.noprefix", "true"]);
+    sh(&r, &["config", "color.ui", "always"]);
+    let t = ensure(&r, "t1", &[]).unwrap().unwrap();
+    assert_eq!(diff(&r, "t1", &t.base).unwrap().unwrap(), Diff { patch: String::new(), cut: 0, copy: true });
+    fs::write(t.folder.join("a.txt"), "committed\n").unwrap();
+    sh(&t.folder, &["commit", "-q", "-am", "work"]);
+    fs::write(t.folder.join("app/b.txt"), "open\n").unwrap();
+    fs::write(t.folder.join("n\u{e9}w.txt"), "new\n").unwrap();
+    let before = sh(&t.folder, &["status", "--porcelain"]);
+    let d = diff(&r, "t1", &t.base).unwrap().unwrap();
+    for part in ["diff --git a/a.txt b/a.txt", "-one\n+committed", "+++ b/app/b.txt", "+++ b/n\u{e9}w.txt", "new file mode"] {
+        assert!(d.patch.contains(part), "{part} in {}", d.patch);
+    }
+    assert_eq!(sh(&t.folder, &["status", "--porcelain"]), before);
+    let left = fs::read_dir(r.join(".git/worktrees/t1")).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("kompanion-index")).count();
+    assert_eq!(left, 0);
+    // The copy is gone, the branch still shows its own work.
+    remove(&r, "t1", true).unwrap();
+    let d = diff(&r, "t1", &t.base).unwrap().unwrap();
+    assert!(!d.copy && d.patch.contains("+committed") && !d.patch.contains("+open"));
+    assert_eq!(diff(&r, "other", &t.base).unwrap(), None);
+    assert!(diff(&r, "t1", "--output=/tmp/x").is_err());
+}
+
+#[test]
+fn a_patch_that_is_too_big_loses_whole_files() {
+    let file = |n: usize| format!("diff --git a/{n} b/{n}\n+{}\n", "x".repeat(50));
+    let all: String = (0..4).map(file).collect();
+    assert_eq!(shorten(all.clone(), 10_000), (all.clone(), 0));
+    assert_eq!(shorten(all.clone(), file(0).len() * 2 + 5), (file(0) + &file(1), 2));
+    assert_eq!(shorten(all, 5), (String::new(), 4));
+}

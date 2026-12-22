@@ -336,6 +336,11 @@ pub fn runner_copies(version: Option<&str>) -> bool {
     runner_at_least(version, (0, 6, 6))
 }
 
+/// REVIEW-01: runners from 0.6.7 on can show what a task changed.
+pub fn runner_diffs(version: Option<&str>) -> bool {
+    runner_at_least(version, (0, 6, 7))
+}
+
 /// IMAGE-02: the job the computer runs. `send_image` is a `read_image` there: the picture is read
 /// on the computer, and the server puts it in the chat.
 pub fn runner_job(job: &Value) -> Value {
