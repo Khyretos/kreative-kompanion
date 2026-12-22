@@ -63,8 +63,10 @@ const CHIPS = { added: "New", removed: "Removed", renamed: "Renamed", changed: "
 const chip = (f: DiffFile) => (CHIPS[f.kind] ? html`<span class="chip">${CHIPS[f.kind]}</span>` : "");
 
 const STATES = { open: "Not sent yet", sent: "The worker has it", done: "Handled" };
-const commentBox = (c: ReviewComment): SafeHtml => html`<article class="chg-note s-${c.state}"><p class="chg-body">${c.body}</p>
-  <footer class="item-detail"><span>${STATES[c.state]}</span>${c.state === "open" ? html`<button class="link" type="button" data-action="chg-delete" data-id="${c.id}">Delete</button>` : ""}</footer></article>`;
+/** The worker had it, and was stopped or gave up: it can be sent again. */
+const unfinished = (v: ChangesView, c: ReviewComment): boolean => c.state === "sent" && !v.running;
+const commentBox = (v: ChangesView, c: ReviewComment): SafeHtml => html`<article class="chg-note s-${c.state}"><p class="chg-body">${c.body}</p>
+  <footer class="item-detail"><span>${unfinished(v, c) ? "The worker stopped before this was done" : STATES[c.state]}</span>${c.state === "open" ? html`<button class="link" type="button" data-action="chg-delete" data-id="${c.id}">Delete</button>` : ""}</footer></article>`;
 
 const form = (d: CommentPlace): SafeHtml => html`<form class="chg-form" data-form="chg-comment">
   <label for="chg-text">Comment on ${where(d.side, d.line)}</label>
@@ -75,7 +77,7 @@ function lineRow(f: DiffFile, l: DiffLine, first: boolean, v: ChangesView): Safe
   const n = numberOf(l), side = sideOf(l);
   const here = (p: CommentPlace | ReviewComment): boolean => p.file === f.path && p.side === side && p.line === n;
   return html`<div class="chg-line ${l.kind}" data-side="${side}" data-line="${n}"><button class="chg-no" type="button" data-action="chg-comment" tabindex="${first ? "0" : "-1"}" aria-label="Comment on ${where(side, n)}">${n}</button><span class="chg-sign" aria-hidden="true">${l.kind === "add" ? "+" : l.kind === "del" ? "-" : ""}</span><code>${l.text}</code></div>
-    ${v.comments.filter(here).map(commentBox)}${v.draft && here(v.draft) ? form(v.draft) : ""}`;
+    ${v.comments.filter(here).map((c) => commentBox(v, c))}${v.draft && here(v.draft) ? form(v.draft) : ""}`;
 }
 
 function fileBox(f: DiffFile, v: ChangesView): SafeHtml {
@@ -94,7 +96,7 @@ function fileLink(f: DiffFile, v: ChangesView): SafeHtml {
 }
 
 function buttons(v: ChangesView): SafeHtml {
-  const open = v.comments.filter((c) => c.state === "open").length;
+  const open = v.comments.filter((c) => c.state === "open" || unfinished(v, c)).length;
   return html`<div class="chg-actions">
     ${open ? html`<button class="btn primary" type="button" data-action="chg-send" ${off(v.busy)}>${icon("send")} Send ${plural(open, "comment")}</button>` : ""}
     ${v.toReview ? html`<button class="${open ? "btn" : "btn primary"}" type="button" data-action="chg-good" ${off(v.busy)}>${icon("check")} Looks good</button>` : ""}
@@ -110,7 +112,7 @@ function ready(v: ChangesView): SafeHtml {
     ${v.files.length > 1 ? html`<nav class="chg-list" aria-label="Changed files">${v.files.map((f) => fileLink(f, v))}</nav>` : ""}
     ${v.files.map((f) => fileBox(f, v))}
     ${v.cut > 0 ? html`<p class="muted">${plural(v.cut, "more file", "more files")} ${v.cut === 1 ? "is" : "are"} not shown, because there is too much to send. They are in the copy.</p>` : ""}
-    ${lost.length ? html`<section class="chg-lost"><h2 class="section-head">Comments on lines that are gone</h2>${lost.map((c) => html`<p class="item-detail">${c.file}, ${where(c.side, c.line)}</p>${commentBox(c)}`)}</section>` : ""}`;
+    ${lost.length ? html`<section class="chg-lost"><h2 class="section-head">Comments on lines that are gone</h2>${lost.map((c) => html`<p class="item-detail">${c.file}, ${where(c.side, c.line)}</p>${commentBox(v, c)}`)}</section>` : ""}`;
 }
 
 function content(v: ChangesView): SafeHtml {

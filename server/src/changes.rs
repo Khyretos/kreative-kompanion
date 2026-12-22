@@ -198,11 +198,16 @@ pub async fn run_ended(db: &SqlitePool, task_id: &str, all_read: bool) {
     let _ = turn(db, task_id, "sent", if all_read { "done" } else { "open" }).await;
 }
 
+/// Comments the worker had when it was stopped, or gave up: they can be sent again, and the next run gets them.
+async fn unfinished(db: &SqlitePool, task_id: &str, running: bool) -> sqlx::Result<bool> {
+    Ok(!running && !rows_in(db, task_id, "sent").await?.is_empty())
+}
+
 /// Sends the comments to the worker: into the run that is going on, or as a new run with the settings of the last one.
 pub async fn send(State(s): State<AppState>, Extension(u): Extension<User>, Path(id): Path<String>) -> ApiResult<StatusCode> {
     let c = copy_of(&s.db, &id, &u.id).await?;
     let rows = rows_in(&s.db, &id, "open").await?;
-    if rows.is_empty() {
+    if rows.is_empty() && !unfinished(&s.db, &id, c.running).await? {
         return Err(ApiError::BadRequest("There is no comment to send.".into()));
     }
     turn(&s.db, &id, "open", "sent").await?;
