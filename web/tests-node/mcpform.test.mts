@@ -9,13 +9,14 @@ const out = await build({ entryPoints: [new URL("../src/views/mcpform.ts", impor
 const { emptyDraft, draftOfServer, renderMcpForm, renderMcpConfirm } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`);
 const flat = (h: { value: string }) => h.value.replace(/\s+/g, " ").replace(/ >/g, ">");
 const machines = [{ id: "m1", name: "desk", online: true }, { id: "m2", name: "lap<top", online: false }];
-const view = (over: Partial<McpFormView> = {}): McpFormView => ({ draft: emptyDraft(machines), machines, http: true, secretDirs: ["/run/secrets"], busy: false, ...over });
+const view = (over: Partial<McpFormView> = {}): McpFormView => ({ draft: emptyDraft(machines, true), machines, http: true, secretDirs: ["/run/secrets"], busy: false, ...over });
 const server: McpServer = { id: "s1", name: "Files", description: null, kind: "program", enabled: true, url: "", tokenEnv: null, tokenFile: null, machineId: "m1", machineName: "desk", command: 'npx "a b"', folder: "/home/ada", envFile: null };
 
 test("a new server starts as a program on the first computer that is on", () => {
-  const d = emptyDraft([machines[1], machines[0]]);
+  const d = emptyDraft([machines[1], machines[0]], true);
   assert.deepEqual(d, { name: "", description: "", kind: "program", url: "", tokenEnv: "", tokenFile: "", machineId: "m1", command: "", folder: "", envFile: "", enabled: true });
-  assert.equal(emptyDraft([]).kind, "http");
+  assert.equal(emptyDraft([], true).kind, "http");
+  assert.equal(emptyDraft([], false).kind, "program", "who may not add addresses gets the note about pairing a computer");
 });
 
 test("a program asks for its computer and its command, and says that nothing runs yet", () => {
@@ -31,7 +32,7 @@ test("a program asks for its computer and its command, and says that nothing run
 });
 
 test("an address asks for the address and where its key is, never for the key", () => {
-  const h = flat(renderMcpForm(view({ draft: { ...emptyDraft(machines), kind: "http", url: "https://a.example/mcp?x=1&y=2" } })));
+  const h = flat(renderMcpForm(view({ draft: { ...emptyDraft(machines, true), kind: "http", url: "https://a.example/mcp?x=1&y=2" } })));
   assert.match(h, /value="https:\/\/a.example\/mcp\?x=1&amp;y=2"/);
   assert.match(h, /for="mcp-token-env"/);
   assert.match(h, /for="mcp-token-file"/);
@@ -47,7 +48,7 @@ test("somebody who is no admin is not offered an address", () => {
 });
 
 test("without a computer the program choice says what to do first", () => {
-  const h = flat(renderMcpForm(view({ machines: [], draft: { ...emptyDraft([]), kind: "program" } })));
+  const h = flat(renderMcpForm(view({ machines: [], draft: { ...emptyDraft([], true), kind: "program" } })));
   assert.match(h, /Pair a computer in Devices first/);
   assert.match(h, /<button class="btn primary" type="submit" disabled>/);
 });

@@ -1035,7 +1035,12 @@ pub async fn update_chat(
     if let Some(list) = b.mcp {
         // CHAT-01: only names from [[mcp]] in kompanion.toml, or of a server the user added (MCP-ADD).
         let mine = crate::mcp_added::all(&s, &u.id).await;
-        if let Some(bad) = list.iter().find(|n| !(mine.iter().any(|m| &m.name == *n) || (n.as_str() == crate::chat_tools::WEB && s.config.search.searxng_url.is_some()) || n.as_str() == crate::chat_tools::KNOWLEDGE || n.as_str() == crate::chat_tools::HISTORY || n.as_str() == crate::chat_tools::MEMORY)) {
+        let had: String = sqlx::query_scalar("SELECT mcp FROM chats WHERE id = ?").bind(&id).fetch_one(&s.db).await?;
+        let had: Vec<String> = serde_json::from_str(&had).unwrap_or_default();
+        let known = |n: &str| mine.iter().any(|m| m.name == n) || (n == crate::chat_tools::WEB && s.config.search.searxng_url.is_some()) || [crate::chat_tools::KNOWLEDGE, crate::chat_tools::HISTORY, crate::chat_tools::MEMORY].contains(&n);
+        // A server that was removed or got another name is still in the chat's old list: it goes out, and is no reason to refuse.
+        let list: Vec<String> = list.into_iter().filter(|n| known(n) || !had.contains(n)).collect();
+        if let Some(bad) = list.iter().find(|n| !known(n)) {
             return Err(ApiError::BadRequest(format!("There is no tool server {bad}.")));
         }
         sqlx::query("UPDATE chats SET mcp = ? WHERE id = ?")

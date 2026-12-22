@@ -1,7 +1,8 @@
 //! MCP-ADD: the command line of a local program as separate words. No shell ever sees it: no variables, no `;`, no `*`.
 //! (Claude wrote this after three failed model drafts.)
 
-/// The words a shell would give for this line, with "..." and '...' and a backslash before one character.
+/// The words a shell would give for this line, with "..." and '...' and a backslash before a space, a quote or a
+/// backslash. Before anything else it is a plain character, so C:\Tools\x stays as typed.
 pub fn split(line: &str) -> Result<Vec<String>, String> {
     if line.len() > 4000 {
         return Err("The command is too long.".into());
@@ -20,10 +21,8 @@ pub fn split(line: &str) -> Result<Vec<String>, String> {
                 quote = Some(c);
                 word.get_or_insert_default();
             }
-            (None, '\\') => {
-                let next = chars.next().ok_or("The command ends with a backslash.")?;
-                word.get_or_insert_default().push(next);
-            }
+            (None, '\\') if chars.peek().is_none() => return Err("The command ends with a backslash.".into()),
+            (None, '\\') if matches!(chars.peek(), Some(' ' | '\t' | '"' | '\'' | '\\')) => word.get_or_insert_default().extend(chars.next()),
             (Some(q), c) if c == q => quote = None,
             (Some('"'), '\\') if matches!(chars.peek(), Some('"' | '\\')) => word.get_or_insert_default().extend(chars.next()),
             _ => word.get_or_insert_default().push(c),
