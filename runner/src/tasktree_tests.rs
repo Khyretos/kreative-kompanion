@@ -24,7 +24,7 @@ fn repo(tag: &str) -> PathBuf {
 #[test]
 fn a_task_gets_its_own_copy_and_branch_and_the_users_folder_stays_as_it_was() {
     let r = repo("own");
-    let t = ensure(&r, "fix-login-1a2b").unwrap().unwrap();
+    let t = ensure(&r, "fix-login-1a2b", &[]).unwrap().unwrap();
     assert_eq!(t.branch, "kompanion/fix-login-1a2b");
     assert_eq!(t.top, r.join(".kompanion/worktrees/fix-login-1a2b"));
     assert_eq!(t.folder, t.top);
@@ -40,10 +40,10 @@ fn a_task_gets_its_own_copy_and_branch_and_the_users_folder_stays_as_it_was() {
 #[test]
 fn a_second_run_finds_the_same_copy_with_its_changes() {
     let r = repo("again");
-    let first = ensure(&r, "t1").unwrap().unwrap();
+    let first = ensure(&r, "t1", &[]).unwrap().unwrap();
     fs::write(first.folder.join("new.txt"), "x").unwrap();
     sh(&r, &["commit", "-q", "--allow-empty", "-m", "main moved"]);
-    let second = ensure(&r, "t1").unwrap().unwrap();
+    let second = ensure(&r, "t1", &[]).unwrap().unwrap();
     assert!(!second.created);
     assert_eq!((second.folder.clone(), second.branch.clone()), (first.folder, first.branch));
     assert_eq!(second.base, first.base, "the base stays the commit the branch started from");
@@ -55,7 +55,7 @@ fn a_second_run_finds_the_same_copy_with_its_changes() {
 #[test]
 fn a_project_in_a_subfolder_keeps_its_copy_inside_that_subfolder() {
     let r = repo("sub");
-    let t = ensure(&r.join("app"), "t1").unwrap().unwrap();
+    let t = ensure(&r.join("app"), "t1", &[]).unwrap().unwrap();
     assert_eq!(t.top, r.join("app/.kompanion/worktrees/t1"));
     assert_eq!(t.folder, t.top.join("app"));
     assert!(t.folder.join("b.txt").exists());
@@ -67,10 +67,10 @@ fn without_git_or_without_a_commit_there_is_no_copy() {
     let base = std::env::temp_dir().join(format!("kk-tree-{}-none", std::process::id()));
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(&base).unwrap();
-    assert!(ensure(&base, "t1").unwrap().is_none());
+    assert!(ensure(&base, "t1", &[]).unwrap().is_none());
     assert!(!base.join(".kompanion").exists());
     sh(&base, &["init", "-q", "-b", "main"]);
-    assert!(ensure(&base, "t1").unwrap().is_none());
+    assert!(ensure(&base, "t1", &[]).unwrap().is_none());
     assert!(!base.join(".kompanion").exists());
 }
 
@@ -78,7 +78,7 @@ fn without_git_or_without_a_commit_there_is_no_copy() {
 fn a_strange_name_is_refused() {
     let r = repo("name");
     for bad in ["", "../x", "a/b", "-x", "A", "a b", "a..b", &"a".repeat(61)] {
-        assert!(ensure(&r, bad).is_err(), "{bad:?}");
+        assert!(ensure(&r, bad, &[]).is_err(), "{bad:?}");
         assert!(remove(&r, bad, true).is_err(), "{bad:?}");
     }
     assert!(!r.join(".kompanion").exists());
@@ -87,7 +87,7 @@ fn a_strange_name_is_refused() {
 #[test]
 fn changes_lists_open_files_and_commits() {
     let r = repo("changes");
-    let t = ensure(&r, "t1").unwrap().unwrap();
+    let t = ensure(&r, "t1", &[]).unwrap().unwrap();
     let c = changes(&r, "t1").unwrap().unwrap();
     assert_eq!((c.open.len(), c.commits), (0, 0));
     fs::write(t.folder.join("a.txt"), "changed\n").unwrap();
@@ -102,7 +102,7 @@ fn changes_lists_open_files_and_commits() {
 #[test]
 fn a_copy_with_open_work_is_kept_unless_the_user_said_so_and_the_branch_always_stays() {
     let r = repo("remove");
-    let t = ensure(&r, "t1").unwrap().unwrap();
+    let t = ensure(&r, "t1", &[]).unwrap().unwrap();
     fs::write(t.folder.join("new.txt"), "x").unwrap();
     let e = remove(&r, "t1", false).unwrap_err();
     assert!(e.contains("1 file") && e.contains("not committed"), "{e}");
@@ -113,7 +113,7 @@ fn a_copy_with_open_work_is_kept_unless_the_user_said_so_and_the_branch_always_s
     assert!(!t.top.exists());
     assert_eq!(sh(&r, &["log", "-1", "--format=%s", "kompanion/t1"]), "work");
     // The task runs again: its branch comes back with the work on it.
-    let again = ensure(&r, "t1").unwrap().unwrap();
+    let again = ensure(&r, "t1", &[]).unwrap().unwrap();
     assert!(again.created && again.folder.join("new.txt").exists());
     fs::write(again.folder.join("open.txt"), "x").unwrap();
     remove(&r, "t1", true).unwrap();
@@ -127,7 +127,7 @@ fn a_folder_in_the_way_is_never_touched() {
     let p = r.join(".kompanion/worktrees/t1");
     fs::create_dir_all(&p).unwrap();
     fs::write(p.join("mine.txt"), "x").unwrap();
-    assert!(ensure(&r, "t1").is_err());
+    assert!(ensure(&r, "t1", &[]).is_err());
     assert!(remove(&r, "t1", true).is_err());
     assert!(p.join("mine.txt").exists());
 }
@@ -141,13 +141,50 @@ fn the_repos_own_hooks_do_not_run_and_a_link_out_of_the_folder_is_refused() {
     fs::create_dir_all(hook.parent().unwrap()).unwrap();
     fs::write(&hook, "#!/bin/sh\ntouch \"$(git rev-parse --git-common-dir)/ran\"\n").unwrap();
     fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
-    ensure(&r, "t1").unwrap().unwrap();
+    ensure(&r, "t1", &[]).unwrap().unwrap();
     assert!(!r.join(".git/ran").exists());
 
     let r = repo("link");
     let outside = r.parent().unwrap().join("outside");
     fs::create_dir_all(&outside).unwrap();
     std::os::unix::fs::symlink(&outside, r.join(".kompanion")).unwrap();
-    assert!(ensure(&r, "t1").is_err());
+    assert!(ensure(&r, "t1", &[]).is_err());
     assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+}
+
+#[test]
+fn a_task_that_builds_on_others_starts_with_their_work_and_leaves_their_copies_alone() {
+    let r = repo("after");
+    let a = ensure(&r, "a", &[]).unwrap().unwrap();
+    fs::write(a.folder.join("a.txt"), "from a\n").unwrap();
+    fs::write(a.folder.join("new.txt"), "new from a\n").unwrap();
+    let b = ensure(&r, "b", &[]).unwrap().unwrap();
+    fs::write(b.folder.join("app/b.txt"), "from b\n").unwrap();
+    sh(&b.folder, &["commit", "-q", "-am", "b"]);
+    remove(&r, "b", false).unwrap(); // its branch still has the work
+
+    let before = sh(&a.folder, &["status", "--porcelain"]);
+    let c = ensure(&r, "c", &["a".into(), "b".into(), "gone".into()]).unwrap().unwrap();
+    assert_eq!(fs::read_to_string(c.folder.join("a.txt")).unwrap(), "from a\n");
+    assert_eq!(fs::read_to_string(c.folder.join("new.txt")).unwrap(), "new from a\n");
+    assert_eq!(fs::read_to_string(c.folder.join("app/b.txt")).unwrap(), "from b\n");
+    assert_eq!(c.base, sh(&c.folder, &["rev-parse", "HEAD"]), "what it builds on is not its own change");
+    assert_eq!(sh(&c.folder, &["status", "--porcelain"]), "");
+    assert_eq!(sh(&a.folder, &["status", "--porcelain"]), before);
+    assert_eq!(sh(&a.folder, &["rev-parse", "HEAD"]), a.base, "no commit appeared on the other task's branch");
+    assert_eq!(fs::read_to_string(r.join("a.txt")).unwrap(), "one\n");
+}
+
+#[test]
+fn work_that_does_not_fit_together_makes_no_copy() {
+    let r = repo("clash");
+    for (name, text) in [("a", "from a\n"), ("b", "from b\n")] {
+        let t = ensure(&r, name, &[]).unwrap().unwrap();
+        fs::write(t.folder.join("a.txt"), text).unwrap();
+    }
+    let e = ensure(&r, "c", &["a".into(), "b".into()]).unwrap_err();
+    assert!(e.contains("the work of b does not fit"), "{e}");
+    assert!(!r.join(".kompanion/worktrees/c").exists());
+    assert_eq!(sh(&r, &["branch", "--list", "kompanion/c"]), "");
+    assert!(ensure(&r, "d", &["a".into()]).unwrap().unwrap().created, "it works again without the clash");
 }

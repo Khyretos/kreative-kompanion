@@ -159,6 +159,8 @@ work there. A second run of the task goes on in the same copy.
 
 - The folder needs the write and shell rights; without a standing grant the user gets a card. A "no" keeps the work in the
   folder itself, and so do a folder without git (or without a commit) and an older runner. The chat says which one it is.
+- A task that depends on other tasks starts with their work: the runner saves each of their copies as a commit no branch
+  shows and merges it into the new copy. Work that does not fit together stops the task with the reason.
 - An error never falls back to the user's own files: the task stops and says why.
 - The copies stay out of `git status` through `.git/info/exclude`, which is never committed.
 - A copy with work that is not committed is not removed unless the user said so, and the branch always stays.

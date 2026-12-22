@@ -13,8 +13,9 @@ pub struct Tree {
     /// The project's folder inside the copy: `top`, or the same subfolder of the repo the user works in.
     pub folder: PathBuf,
     pub branch: String,
-    /// The commit the branch started from.
+    /// The commit the task's own work starts after. For a copy that was there already: where it left the user's branch.
     pub base: String,
+    /// False when the task goes on: its copy was there, or its branch from an earlier copy.
     pub created: bool,
 }
 
@@ -28,10 +29,21 @@ pub struct Changes {
 
 /// Runs git in `dir` without the repo's own hooks: making a copy must not start a program of the repo.
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    git_with(dir, args, None)
+}
+
+/// Like git(), with an index of its own when asked: saving the files then leaves the copy's index alone.
+fn git_with(dir: &Path, args: &[&str], index: Option<&Path>) -> Result<String, String> {
     let mut cmd = Command::new("git");
     cmd.current_dir(dir).args(["-c", if cfg!(windows) { "core.hooksPath=NUL" } else { "core.hooksPath=/dev/null" }]).args(args);
     for k in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"] {
         cmd.env_remove(k);
+    }
+    if let Some(i) = index {
+        cmd.env("GIT_INDEX_FILE", i);
+    }
+    for who in ["AUTHOR", "COMMITTER"] {
+        cmd.env(format!("GIT_{who}_NAME"), "Kompanion").env(format!("GIT_{who}_EMAIL"), "kompanion@localhost");
     }
     let out = cmd.env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).output().map_err(|e| format!("git could not start: {e}"))?;
     if out.status.success() {
@@ -61,16 +73,55 @@ fn is_tree(folder: &Path, top: &Path) -> bool {
         .is_ok_and(|out| out.split('\0').filter_map(|l| l.strip_prefix("worktree ")).any(|p| fs::canonicalize(p).is_ok_and(|p| p == want)))
 }
 
-/// The task's copy, made when it is not there yet. None: no git here, or no commit yet, so the task
-/// works in the folder itself.
-pub fn ensure(folder: &Path, name: &str) -> Result<Option<Tree>, String> {
+/// Saves the copy as it is now, open work and new files included, as a commit that no branch shows; the
+/// copy's own index, files and branch stay as they are. Without open work it is the last commit itself.
+fn save(top: &Path, why: &str) -> Result<String, String> {
+    let head = git(top, &["rev-parse", "HEAD"])?;
+    let own = top.join(git(top, &["rev-parse", "--git-path", "index"])?);
+    let index = own.with_file_name("kompanion-index");
+    // A copy of the index, so git does not have to read every file again.
+    if own.exists() {
+        fs::copy(&own, &index).map_err(|e| format!("{}: {e}", index.display()))?;
+    }
+    let saved = git_with(top, &["add", "--all", "--", ":/"], Some(&index)).and_then(|_| git_with(top, &["write-tree"], Some(&index)));
+    let _ = fs::remove_file(&index);
+    let tree = saved?;
+    if tree == git(top, &["rev-parse", "HEAD^{tree}"])? {
+        return Ok(head);
+    }
+    git(top, &["commit-tree", &tree, "-p", &head, "-m", why])
+}
+
+/// Brings the work of the tasks this one builds on into a new copy. Err: two of them change the same lines.
+fn start_from(folder: &Path, top: &Path, after: &[String]) -> Result<(), String> {
+    for dep in after {
+        check_name(dep)?;
+        let other = top_of(folder, dep);
+        let from = if is_tree(folder, &other) {
+            save(&other, &format!("The work of {dep}"))?
+        } else if let Ok(tip) = git(folder, &["rev-parse", "--verify", "-q", &format!("refs/heads/kompanion/{dep}")]) {
+            tip
+        } else {
+            continue; // done on another computer, or its branch is gone: it was merged or thrown away
+        };
+        if let Err(e) = git(top, &["merge", "--quiet", "--no-edit", "-m", &format!("Start from {dep}"), &from]) {
+            let _ = git(top, &["merge", "--abort"]);
+            return Err(format!("the work of {dep} does not fit with the files this task starts from: {e}"));
+        }
+    }
+    Ok(())
+}
+
+/// The task's copy, made when it is not there yet; a new one starts with the work of the tasks in `after`.
+/// None: no git here, or no commit yet, so the task works in the folder itself.
+pub fn ensure(folder: &Path, name: &str, after: &[String]) -> Result<Option<Tree>, String> {
     check_name(name)?;
     let Ok(prefix) = git(folder, &["rev-parse", "--show-prefix"]) else { return Ok(None) };
     let Ok(head) = git(folder, &["rev-parse", "--verify", "-q", "HEAD^{commit}"]) else { return Ok(None) };
     let branch = format!("kompanion/{name}");
     let top = top_of(folder, name);
-    let created = !is_tree(folder, &top);
-    if created {
+    let mut fresh = false;
+    if !is_tree(folder, &top) {
         if fs::symlink_metadata(&top).is_ok() {
             return Err(format!("{} is in the way", top.display()));
         }
@@ -89,12 +140,20 @@ pub fn ensure(folder: &Path, name: &str) -> Result<Option<Tree>, String> {
             git(folder, &["worktree", "add", "--quiet", text(&top)?, &branch])?;
         } else {
             git(folder, &["worktree", "add", "--quiet", "-b", &branch, text(&top)?, &head])?;
+            if let Err(e) = start_from(folder, &top, after) {
+                // Made a moment ago and nothing worked in it yet, so there is nothing to lose.
+                let _ = git(folder, &["worktree", "remove", "--force", text(&top)?]);
+                let _ = git(folder, &["branch", "--quiet", "-D", &branch]);
+                return Err(e);
+            }
+            fresh = true;
         }
     }
-    let base = git(folder, &["merge-base", "HEAD", &branch]).unwrap_or(head);
+    // What a new task builds on is not its own change, so its base comes after that.
+    let base = if fresh { git(&top, &["rev-parse", "HEAD"])? } else { git(folder, &["merge-base", "HEAD", &branch]).unwrap_or(head) };
     let sub = prefix.trim_end_matches('/');
     let inside = if sub.is_empty() { top.clone() } else { top.join(sub) };
-    Ok(Some(Tree { top, folder: inside, branch, base, created }))
+    Ok(Some(Tree { top, folder: inside, branch, base, created: fresh }))
 }
 
 /// Keeps the copies out of the user's `git status` through .git/info/exclude, which is never committed.
