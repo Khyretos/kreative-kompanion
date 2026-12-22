@@ -138,6 +138,9 @@ async fn vectors_find_chunks_worded_differently() {
     let both = search(&db, "u1", "timer", Some(&unit(0)), None, None, 5).await.unwrap();
     assert_eq!(both[0].doc, "timer.md");
     assert!(search(&db, "someone-else", "event", Some(&unit(1)), None, None, 5).await.unwrap().is_empty());
+    // A removed vector makes its chunk pending again.
+    sqlx::query("DELETE FROM knowledge_vec WHERE rowid = ?").bind(ids[0]).execute(&db).await.unwrap();
+    assert_eq!(pending_chunks(&db, 10).await.unwrap().iter().map(|p| p.0).collect::<Vec<_>>(), [ids[0]]);
     // Deleting a document removes its vectors too.
     let (doc,): (i64,) = sqlx::query_as("SELECT id FROM knowledge_doc WHERE name = 'signals.md'").fetch_one(&db).await.unwrap();
     assert!(delete_doc(&db, "u1", doc).await.unwrap());

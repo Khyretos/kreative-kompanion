@@ -1,0 +1,57 @@
+[
+  {
+    "name": "ms500-knowledge-pending",
+    "role": "worker/rust",
+    "mode": "patch",
+    "out": "server/src/knowledge.rs",
+    "focus": [
+      "pub async fn pending_chunks"
+    ],
+    "check": "python3 docs/qwen-situations/machine-stats-500/check.py knowledge",
+    "precheck": false,
+    "prompt": "In `pending_chunks`, the subquery reads the sqlite-vec virtual table `knowledge_vec` once per chunk, which loads every stored vector from disk (48 MB) each time. Change only the subquery: look the id up in sqlite-vec's plain id table `knowledge_vec_rowids` instead (`SELECT 1 FROM knowledge_vec_rowids v WHERE v.rowid = k.id`). Keep the rest of the query, the binds and the return type. Add one doc comment line above the function that says why the id table is used. Do not add tests."
+  },
+  {
+    "name": "ms500-db-options",
+    "role": "worker/rust",
+    "mode": "patch",
+    "out": "server/src/main.rs",
+    "focus": [
+      "use sqlx::sqlite::",
+      "let db = SqlitePoolOptions::new"
+    ],
+    "check": "python3 docs/qwen-situations/machine-stats-500/check.py main",
+    "precheck": false,
+    "prompt": "Two changes in this file. 1) Add a function `fn db_options(path: &std::path::Path) -> Result<SqliteConnectOptions>` directly above the `#[tokio::main]` attribute of `async fn main` if that attribute is visible, otherwise directly below the `use sqlx::sqlite::...` line's `use` group. It returns `Ok(SqliteConnectOptions::from_str(&format!(\"sqlite://{}\", path.display()))?.create_if_missing(true).journal_mode(SqliteJournalMode::Wal).synchronous(SqliteSynchronous::Normal).foreign_keys(true))`. Its doc comment says: with WAL, NORMAL waits for the disk only at a checkpoint and not at every commit; the database cannot get damaged, but a power cut can lose the last few writes. 2) In `main`, replace the inline `SqliteConnectOptions::from_str(...)` chain inside `.connect_with(...)` by `db_options(&config.database)?`. Import `SqliteSynchronous` in the existing `use sqlx::sqlite::{...}` line. Keep `.max_connections(8)`, `.await` and `.with_context(...)` as they are. Do not add tests."
+  },
+  {
+    "name": "ms500-gpu-samples",
+    "role": "worker/rust",
+    "mode": "patch",
+    "out": "server/src/gpus/mod.rs",
+    "focus": [
+      "^use ",
+      "^const SAMPLE_EVERY",
+      "async fn store",
+      "pub fn spawn"
+    ],
+    "check": "python3 docs/qwen-situations/machine-stats-500/check.py gpus",
+    "precheck": false,
+    "prompt": "`store` writes each GPU sample in its own transaction and then scans the whole table for old rows, every 10 seconds, while it holds the database's only write lock. Change it like this. 1) Replace `async fn store(s: &AppState, ledgers: &[GpuLedger])` by `async fn store(db: &sqlx::SqlitePool, ledgers: &[GpuLedger]) -> sqlx::Result<()>`: open one transaction with `db.begin().await?`, run the same INSERT for each ledger on `&mut *tx` with `?`, then `tx.commit().await?` and `Ok(())`. No DELETE in it. 2) Add `async fn prune(db: &sqlx::SqlitePool) -> sqlx::Result<()>` below it with the two DELETE statements (gpu_sample and gpu_event, same 24 hour bind), each with `.execute(db).await?`. 3) Add `const PRUNE_EVERY: Duration = Duration::from_secs(3600);` next to `SAMPLE_EVERY`, with a doc comment. 4) In `spawn`, before `loop {`, add `let mut pruned: Option<Instant> = None;`. In the `if sampled {` block call `store(&s.db, &now).await` and log an error with `tracing::warn!(error = %e, \"gpu sample not saved\")`; then, if `pruned.is_none_or(|t| t.elapsed() >= PRUNE_EVERY)`, call `prune(&s.db).await`: on Ok set `pruned = Some(Instant::now())`, on Err log `tracing::warn!(error = %e, \"old gpu samples not removed\")`. Import `std::time::Instant` if it is not imported yet. Change nothing else. Do not add tests."
+  },
+  {
+    "name": "ms500-last-seen",
+    "role": "worker/rust",
+    "mode": "patch",
+    "out": "server/src/hoststats.rs",
+    "focus": [
+      "^const (MIN|IDLE)_INTERVAL",
+      "^struct Remote",
+      "pub async fn report",
+      "let mut history = remote.remove"
+    ],
+    "check": "python3 docs/qwen-situations/machine-stats-500/check.py hoststats",
+    "precheck": false,
+    "prompt": "`report` writes `last_seen` to the database on every report (up to once a second per computer) and answers with error 500 when that write hits a locked database, although the reading itself is already kept in memory. Change it like this. 1) Next to `IDLE_INTERVAL` add `const SEEN_EVERY: Duration = Duration::from_secs(15);` with a doc comment: how often a computer's last_seen is written; its readers look back 90 seconds or more. 2) Add the field `seen_saved: Option<Instant>` to `struct Remote`, with a doc comment: when last_seen was last written. 3) Above `report` add `fn seen_due(saved: Option<Instant>, old_version: Option<&str>, version: Option<&str>, now: Instant) -> bool`: true when `saved` is None, when `version` is Some and differs from `old_version`, or when `now.duration_since(t) >= SEEN_EVERY`. 4) Above `report` add `async fn save_seen(db: &sqlx::SqlitePool, id: &str, version: Option<&str>) -> bool`: runs the existing UPDATE machines statement with the same three binds; returns true on Ok; on Err logs `tracing::warn!(machine = %id, error = %e, \"last_seen not saved, trying again at the next report\")` and returns false. 5) In `report`: compute `let version: Option<String>` once from the `x-kompanion-runner` header (same code as now, at most 20 characters) before the block that locks `s.host.remote`. That block now evaluates to a bool `due`: take the old entry out with `remote.remove(&id)`, call `seen_due` with the old entry's `seen_saved` and `version`, keep its history, and insert the new `Remote` with `version: version.clone()` and the old `seen_saved` carried over. 6) Replace the UPDATE at the end of `report` by: if `due` and `save_seen(&s.db, &id, version.as_deref()).await`, then lock `s.host.remote` again and set `seen_saved = Some(Instant::now())` on the entry for `id` if it is still there. A failed write must not make `report` return an error. Never hold the lock over an `.await`. Change nothing else. Do not add tests."
+  }
+]

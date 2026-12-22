@@ -11,7 +11,7 @@ pub mod timeline;
 pub mod gaming_policy;
 pub mod gaming;
 
-use std::{collections::HashMap, sync::Mutex, time::Duration};
+use std::{collections::HashMap, sync::Mutex, time::{Duration, Instant}};
 
 use axum::{Json, extract::State};
 use serde_json::Value;
@@ -21,6 +21,8 @@ use ledger::{GpuLedger, Holding};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 const SAMPLE_EVERY: Duration = Duration::from_secs(10);
+/// How often samples and events older than a day are removed (a scan of the whole table).
+const PRUNE_EVERY: Duration = Duration::from_secs(3600);
 
 /// The last ledger, for GET /api/gpus between samples.
 static LAST: Mutex<Option<Vec<GpuLedger>>> = Mutex::new(None);
@@ -154,10 +156,12 @@ pub async fn list(State(s): State<AppState>) -> ApiResult<Json<Vec<GpuLedger>>> 
     Ok(Json(current(&s).await))
 }
 
-async fn store(s: &AppState, ledgers: &[GpuLedger]) {
+/// Keeps one sample per GPU, all in one transaction.
+async fn store(db: &sqlx::SqlitePool, ledgers: &[GpuLedger]) -> sqlx::Result<()> {
+    let mut tx = db.begin().await?;
     let at = util::now();
     for g in ledgers {
-        let _ = sqlx::query(
+        sqlx::query(
             "INSERT INTO gpu_sample (gpu_id, at, used_mib, reserved_mib, other_mib, holdings, watts) VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&g.id)
@@ -167,11 +171,24 @@ async fn store(s: &AppState, ledgers: &[GpuLedger]) {
         .bind(g.other_mib as i64)
         .bind(serde_json::to_string(&g.holdings).unwrap_or_default())
         .bind(g.watts)
-        .execute(&s.db)
-        .await;
+        .execute(&mut *tx)
+        .await?;
     }
-    let _ = sqlx::query("DELETE FROM gpu_sample WHERE at < ?").bind(util::minutes_ago(24 * 60)).execute(&s.db).await;
-    let _ = sqlx::query("DELETE FROM gpu_event WHERE at < ?").bind(util::minutes_ago(24 * 60)).execute(&s.db).await;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Removes samples and events older than a day.
+async fn prune(db: &sqlx::SqlitePool) -> sqlx::Result<()> {
+    sqlx::query("DELETE FROM gpu_sample WHERE at < ?")
+        .bind(util::minutes_ago(24 * 60))
+        .execute(db)
+        .await?;
+    sqlx::query("DELETE FROM gpu_event WHERE at < ?")
+        .bind(util::minutes_ago(24 * 60))
+        .execute(db)
+        .await?;
+    Ok(())
 }
 
 /// The GPU area's API routes (TEN-02: main.rs merges them only when the area is on).
@@ -194,6 +211,7 @@ pub fn spawn(s: AppState) {
     }
     crate::util::supervise("gpus", move || { let s = s.clone(); async move {
         let mut tick = tokio::time::interval(SAMPLE_EVERY);
+        let mut pruned: Option<Instant> = None;
         loop {
             let sampled = tokio::select! {
                 _ = tick.tick() => true,
@@ -201,7 +219,16 @@ pub fn spawn(s: AppState) {
             };
             let now = build(&s).await;
             if sampled {
-                store(&s, &now).await;
+                if let Err(e) = store(&s.db, &now).await {
+                    tracing::warn!(error = %e, "gpu sample not saved");
+                }
+                if pruned.is_none_or(|t| t.elapsed() >= PRUNE_EVERY) {
+                    if let Err(e) = prune(&s.db).await {
+                        tracing::warn!(error = %e, "old gpu samples not removed");
+                    } else {
+                        pruned = Some(Instant::now());
+                    }
+                }
             }
             jobs::round(&s, &now).await;
             // M6-03: coder/artist switch of the A770 (off unless GPU_ROLE_GPU is set).
@@ -286,5 +313,21 @@ mod tests {
         assert_eq!(c.gpus.len(), 2);
         assert!(!c.gpus[0].schedulable && c.gpus[1].schedulable);
         assert_eq!(c.gpus[1].holders[0].kind, "app");
+    }
+
+    #[tokio::test]
+    async fn samples_are_kept_for_a_day() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!().run(&db).await.unwrap();
+        sqlx::query("INSERT INTO gpu_sample (gpu_id, at, reserved_mib, other_mib, holdings) VALUES ('a770', ?, 0, 0, '[]')")
+            .bind(util::minutes_ago(24 * 60 + 5))
+            .execute(&db)
+            .await
+            .unwrap();
+        store(&db, &[l(2000, 100), l(1000, 100)]).await.unwrap();
+        let count = || sqlx::query_scalar::<_, i64>("SELECT count(*) FROM gpu_sample").fetch_one(&db);
+        assert_eq!(count().await.unwrap(), 3);
+        prune(&db).await.unwrap();
+        assert_eq!(count().await.unwrap(), 2);
     }
 }
