@@ -95,6 +95,20 @@ fn going_back_puts_every_file_back_and_can_be_undone() {
 }
 
 #[test]
+fn what_was_staged_after_the_point_does_not_come_back_in_a_commit() {
+    let (r, c) = start("staged");
+    fs::write(c.join("a.txt"), "good\n").unwrap();
+    save_point(&r, "t1", "Good").unwrap().unwrap();
+    fs::write(c.join("new.txt"), "discarded\n").unwrap();
+    fs::write(c.join("a.txt"), "bad\n").unwrap();
+    sh(&c, &["add", "-A"]);
+    restore(&r, "t1", "1").unwrap();
+    assert_eq!(read(c.join("a.txt")).as_deref(), Some("good\n"));
+    assert_eq!(sh(&c, &["diff", "--cached", "--name-only"]), "");
+    assert_eq!(sh(&c, &["status", "--porcelain"]), "M a.txt", "only what the point has over the last commit");
+}
+
+#[test]
 fn a_commit_of_the_worker_after_the_point_stays_in_the_branch() {
     let (r, c) = start("commit");
     save_point(&r, "t1", "Before the start").unwrap().unwrap();

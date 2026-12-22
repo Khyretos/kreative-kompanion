@@ -15,6 +15,13 @@ fn a_command_line_becomes_the_words_a_shell_would_give() {
 }
 
 #[test]
+fn a_windows_path_stays_as_typed() {
+    let words = w(r#"C:\Tools\server.exe --root D:\work "C:\Program Files\x""#);
+    assert_eq!(words, [r"C:\Tools\server.exe", "--root", r"D:\work", r"C:\Program Files\x"]);
+    assert_eq!(w(&show(&words)), words);
+}
+
+#[test]
 fn nothing_a_shell_would_do_more_is_done() {
     assert_eq!(w("run $HOME `id` $(id) a;b *.txt"), ["run", "$HOME", "`id`", "$(id)", "a;b", "*.txt"]);
 }
