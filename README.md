@@ -37,6 +37,7 @@ The banner source is `docs/branding/banner.html`; `docs/branding/render-banner.m
 - Sign-in with password or OIDC single sign-on; new people get an account on their first SSO sign-in; separate data per user.
 - Runner on each PC (`runner/`): pairing with a one-time code, CPU/RAM/disk/GPU stats, tools limited to the folders and time you grant (Access tab), with approval cards for anything else.
 - Tasks run by themselves on a computer: a plan with a "done when", steps under your grants, a check command, review and up to three fix rounds; progress live in the task's own chat.
+- Each task works in its own copy of the project (a git worktree in `.kompanion/worktrees/`) on its own branch, so two tasks never touch each other's files or yours. A folder without git works as before.
 - Capabilities page: models, computers, tools, MCP servers, indexes and skills, live.
 - Knowledge for chats: collections of your documents (uploads of Markdown, text, HTML and PDF, or Open WebUI's collections kept in step), searched by words and by meaning, linked to projects; answers cite their sources (`docs/knowledge.md`).
 - Voice: push-to-talk with Whisper and replies read aloud with Kokoro, both on your own server; nothing is stored.

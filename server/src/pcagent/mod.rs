@@ -1027,6 +1027,20 @@ async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job:
     }
 }
 
+/// TREE-01: asks the computer for a task's own copy; without a standing grant the user gets a card first.
+/// The computer's (state, answer), as they are; "denied" when the user said no.
+pub async fn task_tree(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, run_id: &str, folder: &str, name: &str) -> (String, String) {
+    let job = json!({ "tool": "task_tree", "action": "ensure", "folder": folder, "name": name });
+    let said = step(s, user_id, chat_id, machine_id, &job, true, Some(run_id), 4000).await;
+    sqlx::query_as("SELECT state, COALESCE(result, '') FROM pc_actions WHERE run_id = ? AND json_extract(tool, '$.tool') = 'task_tree' ORDER BY created_at DESC, rowid DESC LIMIT 1")
+        .bind(run_id)
+        .fetch_optional(&s.db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(("failed".into(), said))
+}
+
 /// IMAGE-01: separates the text for the model from the picture (a data URL) in a step's answer.
 const PICTURE_MARK: &str = "\n\u{1}picture\u{1}";
 

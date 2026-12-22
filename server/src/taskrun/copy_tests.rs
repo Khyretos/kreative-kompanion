@@ -1,0 +1,44 @@
+use super::*;
+
+#[test]
+fn a_copy_is_named_after_the_task_and_stays_unique() {
+    assert_eq!(copy_name("Fix the login page!", "019A2B3C-4D5E-7000"), "fix-the-login-page-019a2b3c");
+    assert_eq!(copy_name("  Añadir  test -- para `x`  ", "abcdef1234"), "a-adir-test-para-x-abcdef12");
+    assert_eq!(copy_name("修正", "abcdef1234"), "task-abcdef12");
+    let long = copy_name(&"word ".repeat(40), "abcdef1234");
+    assert!(long.len() <= 49 && long.ends_with("-abcdef12") && !long.contains("--"), "{long}");
+    assert_eq!(copy_name("x", "t1"), "x-t1");
+}
+
+#[test]
+fn the_check_runs_in_the_copy_also_when_it_names_the_folder() {
+    let (from, to) = ("/home/k/app", "/home/k/app/.kompanion/worktrees/x-1");
+    assert_eq!(moved("cargo test", from, to), "cargo test");
+    assert_eq!(moved("cd /home/k/app && make", from, to), format!("cd {to} && make"));
+    assert_eq!(moved("make -C '/home/k/app' && /home/k/app/run.sh", from, to), format!("make -C '{to}' && {to}/run.sh"));
+    assert_eq!(moved("ls /home/k/app-old /home/k/app2 /home/k/app.bak", from, to), "ls /home/k/app-old /home/k/app2 /home/k/app.bak");
+    assert_eq!(moved("ls /mnt/home/k/app", from, to), "ls /mnt/home/k/app");
+    assert_eq!(moved("Fix the bug in /home/k/app. Then stop", from, to), format!("Fix the bug in {to}. Then stop"));
+    assert_eq!(moved("a:/home/k/app:b", from, to), format!("a:{to}:b"));
+    assert_eq!(moved("echo é/home/k/app", from, to), "echo é/home/k/app");
+}
+
+#[test]
+fn a_folder_inside_a_copy_leads_back_to_the_users_folder() {
+    assert_eq!(users_folder("/home/k/app"), "/home/k/app");
+    assert_eq!(users_folder("/home/k/app/.kompanion/worktrees/x-1"), "/home/k/app");
+    assert_eq!(users_folder("/home/k/repo/app/.kompanion/worktrees/x-1/app"), "/home/k/repo/app");
+    assert_eq!(users_folder("/home/k/.kompanion-notes/app"), "/home/k/.kompanion-notes/app");
+}
+
+#[test]
+fn the_runners_answer_is_a_copy_none_or_an_error() {
+    let json = r#"{"folder":"/p/.kompanion/worktrees/x-1","branch":"kompanion/x-1","base":"abc","created":true,"userOpen":2}"#;
+    let c = answer("done", json).unwrap().unwrap();
+    assert_eq!((c.folder.as_str(), c.user_open), ("/p/.kompanion/worktrees/x-1", 2));
+    let text = started(&c);
+    assert!(text.contains("`kompanion/x-1`") && text.contains("2 files with changes that are not committed"), "{text}");
+    assert_eq!(answer("done", "none\n"), Ok(None));
+    assert_eq!(answer("failed", " disk full "), Err("disk full".into()));
+    assert!(answer("done", "?").is_err());
+}

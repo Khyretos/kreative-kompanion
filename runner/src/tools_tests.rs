@@ -168,3 +168,30 @@ fn shell_needs_shell_and_reports_exit() {
     let _ = std::fs::remove_dir_all(&b);
     let _ = std::fs::remove_dir_all(&b2);
 }
+
+#[test]
+fn a_tasks_own_copy_needs_write_and_shell_on_the_folder() {
+    let git = |dir: &std::path::Path, args: &[&str]| {
+        assert!(std::process::Command::new("git").current_dir(dir).args(["-c", "user.name=T", "-c", "user.email=t@example.com"]).args(args).status().unwrap().success());
+    };
+    for (tag, rights, ok) in [(95, r#""read","write""#, false), (96, r#""read","shell""#, false), (97, r#""write","shell""#, true)] {
+        let (b, g) = setup(tag, rights);
+        git(&b.join("inside"), &["init", "-q", "-b", "main"]);
+        git(&b.join("inside"), &["add", "a.txt"]);
+        git(&b.join("inside"), &["commit", "-q", "-m", "first"]);
+        std::fs::write(b.join("inside/open.txt"), "x").unwrap();
+        let call = |action: &str| run(&g, &Tool::TaskTree { action: action.into(), folder: p(&b, "inside"), name: "t1".into(), force: false }, NOW);
+        let r = call("ensure");
+        assert_eq!(r.ok, ok, "{rights}: {}", r.output);
+        assert_eq!(b.join("inside/.kompanion").exists(), ok);
+        if ok {
+            let v: serde_json::Value = serde_json::from_str(&r.output).unwrap();
+            assert_eq!((v["branch"].as_str(), v["userOpen"].as_u64()), (Some("kompanion/t1"), Some(1)));
+            assert!(call("changes").output.contains(r#""commits":0"#));
+            assert!(call("remove").ok && !call("remove").ok && !call("other").ok);
+        } else {
+            assert!(r.output.starts_with("not granted"), "{}", r.output);
+        }
+        let _ = std::fs::remove_dir_all(&b);
+    }
+}
