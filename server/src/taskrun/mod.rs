@@ -620,9 +620,20 @@ async fn own_copy(s: &AppState, r: &mut Run) -> Result<(), String> {
         note(s, r, &format!("I work in your own folder: the runner on {} is too old to give a task its own copy. Update it for that.", r.machine_name)).await;
         return Ok(());
     }
+    // A task that waited for others starts with their work, which is not in the user's own files yet.
+    let after: Vec<String> = sqlx::query_scalar(
+        "SELECT t.copy_name FROM task_deps d JOIN tasks t ON t.id = d.depends_on
+         WHERE d.task_id = ? AND t.copy_name IS NOT NULL AND t.machine_id = ? AND t.folder = ? ORDER BY t.updated_at",
+    )
+    .bind(&r.task_id)
+    .bind(&r.machine_id)
+    .bind(&r.folder)
+    .fetch_all(&s.db)
+    .await
+    .map_err(|e| e.to_string())?;
     let old: Option<String> = sqlx::query_scalar("SELECT copy_name FROM tasks WHERE id = ?").bind(&r.task_id).fetch_one(&s.db).await.map_err(|e| e.to_string())?;
     let name = old.unwrap_or_else(|| copy::copy_name(&r.title, &r.task_id));
-    let (state, result) = pcagent::task_tree(s, &r.user_id, &r.chat_id, &r.machine_id, &r.run_id, &r.folder, &name).await;
+    let (state, result) = pcagent::task_tree(s, &r.user_id, &r.chat_id, &r.machine_id, &r.run_id, &r.folder, &name, &after).await;
     // No answer in time is not a no: that ends below as an error, and nothing was changed.
     if state == "denied" && result.is_empty() {
         note(s, r, "You said no to an own copy, so I work in your own folder.").await;
@@ -632,7 +643,7 @@ async fn own_copy(s: &AppState, r: &mut Run) -> Result<(), String> {
         note(s, r, "This folder has no git history, so I work in the folder itself.").await;
         return Ok(());
     };
-    let saved = sqlx::query("UPDATE tasks SET copy_name = ?, branch = ?, base = ? WHERE id = ?").bind(&name).bind(&c.branch).bind(&c.base).bind(&r.task_id).execute(&s.db).await;
+    let saved = sqlx::query("UPDATE tasks SET copy_name = ?, branch = ?, base = CASE WHEN ? THEN ? ELSE COALESCE(base, ?) END WHERE id = ?").bind(&name).bind(&c.branch).bind(c.created).bind(&c.base).bind(&c.base).bind(&r.task_id).execute(&s.db).await;
     saved.map_err(|e| e.to_string())?;
     let _ = sqlx::query("UPDATE runs SET folder = ? WHERE id = ?").bind(&c.folder).bind(&r.run_id).execute(&s.db).await;
     note(s, r, &copy::started(&c)).await;
