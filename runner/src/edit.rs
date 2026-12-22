@@ -138,7 +138,8 @@ mod tests {
     fn setup_test_dir(name: &str) -> PathBuf {
         let dir = env::temp_dir().join(format!("kk-edit-{}-{}", name, process::id()));
         fs::create_dir_all(&dir).expect("Failed to create test dir");
-        dir
+        // Windows can hand out the temp folder as a short 8.3 path; edit_file compares the resolved one.
+        dir.canonicalize().expect("Failed to resolve test dir")
     }
 
     fn cleanup(dir: &Path) {
