@@ -61,6 +61,20 @@ fn an_open_pull_request_for_the_branch_is_used_again() {
 }
 
 #[test]
+fn an_open_pull_request_on_a_later_page_is_found_and_none_ends_the_search() {
+    let other = r#"[{"head":{"ref":"other"},"html_url":"SITE/ada/app/pulls/9"}]"#;
+    let mine = r#"[{"head":{"ref":"kompanion/t1"},"html_url":"SITE/ada/app/pulls/2"}]"#;
+    let (at, t) = site(vec![(422, "{}".into()), (200, other.into()), (200, mine.into())]);
+    let a = ask(&at);
+    assert_eq!(send(&a, &api(&a), "Basic x").unwrap(), format!("{at}/ada/app/pulls/2"));
+    assert!(t.join().unwrap()[2].contains("page=2 "));
+    let (at, t) = site(vec![(422, r#"{"message":"no commits"}"#.into()), (200, other.into()), (200, "[]".into())]);
+    let a = ask(&at);
+    assert_eq!(send(&a, &api(&a), "Basic x").unwrap_err(), "the site answered 422: no commits");
+    t.join().unwrap();
+}
+
+#[test]
 fn a_no_says_why_and_an_address_elsewhere_is_not_shown() {
     for (code, body, want) in [
         (403, r#"{"message":"token abc"}"#, "the login that git has here may not make pull requests"),

@@ -72,9 +72,13 @@ fn send(a: &Ask, url: &str, auth: &str) -> Result<String, String> {
     }
     if matches!(code, 409 | 422) {
         // Most often: this branch has an open pull request already, and the push just added to it.
-        let (_, open) = read(agent.get(&format!("{url}?state=open")).header("Authorization", auth).header("Accept", "application/json").header("User-Agent", "kompanion-runner").call())?;
-        if let Some(link) = open.as_array().into_iter().flatten().find(|p| p["head"]["ref"] == a.branch).and_then(|p| address(p, a)) {
-            return Ok(link);
+        // GitHub calls the length of a page per_page, Forgejo limit.
+        for page in 1..=20 {
+            let (_, open) = read(agent.get(&format!("{url}?state=open&per_page=50&limit=50&page={page}")).header("Authorization", auth).header("Accept", "application/json").header("User-Agent", "kompanion-runner").call())?;
+            let Some(open) = open.as_array().filter(|l| !l.is_empty()) else { break };
+            if let Some(link) = open.iter().find(|p| p["head"]["ref"] == a.branch).and_then(|p| address(p, a)) {
+                return Ok(link);
+            }
         }
     }
     let why: String = v["message"].as_str().unwrap_or("").chars().take(200).collect();

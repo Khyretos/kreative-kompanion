@@ -90,6 +90,8 @@ pub fn restore(folder: &Path, name: &str, id: &str) -> Result<String, String> {
         // The index matches the files, so git changes only the files that differ and leaves ignored ones alone.
         git_with(&top, &["read-tree", "-m", "-u", tree, &target], Some(index))
     })?;
+    // What was staged before belongs to the files that are gone now: without this the next commit would bring it back.
+    git(&top, &["reset", "-q"])?;
     Ok(format!("back to: {}", point.label))
 }
 
