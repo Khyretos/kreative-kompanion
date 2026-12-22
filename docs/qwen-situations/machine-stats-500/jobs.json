@@ -4,9 +4,7 @@
     "role": "worker/rust",
     "mode": "patch",
     "out": "server/src/knowledge.rs",
-    "focus": [
-      "pub async fn pending_chunks"
-    ],
+    "focus": ["pub async fn pending_chunks"],
     "check": "python3 docs/qwen-situations/machine-stats-500/check.py knowledge",
     "precheck": false,
     "prompt": "In `pending_chunks`, the subquery reads the sqlite-vec virtual table `knowledge_vec` once per chunk, which loads every stored vector from disk (48 MB) each time. Change only the subquery: look the id up in sqlite-vec's plain id table `knowledge_vec_rowids` instead (`SELECT 1 FROM knowledge_vec_rowids v WHERE v.rowid = k.id`). Keep the rest of the query, the binds and the return type. Add one doc comment line above the function that says why the id table is used. Do not add tests."
@@ -16,10 +14,7 @@
     "role": "worker/rust",
     "mode": "patch",
     "out": "server/src/main.rs",
-    "focus": [
-      "use sqlx::sqlite::",
-      "let db = SqlitePoolOptions::new"
-    ],
+    "focus": ["use sqlx::sqlite::", "let db = SqlitePoolOptions::new"],
     "check": "python3 docs/qwen-situations/machine-stats-500/check.py main",
     "precheck": false,
     "prompt": "Two changes in this file. 1) Add a function `fn db_options(path: &std::path::Path) -> Result<SqliteConnectOptions>` directly above the `#[tokio::main]` attribute of `async fn main` if that attribute is visible, otherwise directly below the `use sqlx::sqlite::...` line's `use` group. It returns `Ok(SqliteConnectOptions::from_str(&format!(\"sqlite://{}\", path.display()))?.create_if_missing(true).journal_mode(SqliteJournalMode::Wal).synchronous(SqliteSynchronous::Normal).foreign_keys(true))`. Its doc comment says: with WAL, NORMAL waits for the disk only at a checkpoint and not at every commit; the database cannot get damaged, but a power cut can lose the last few writes. 2) In `main`, replace the inline `SqliteConnectOptions::from_str(...)` chain inside `.connect_with(...)` by `db_options(&config.database)?`. Import `SqliteSynchronous` in the existing `use sqlx::sqlite::{...}` line. Keep `.max_connections(8)`, `.await` and `.with_context(...)` as they are. Do not add tests."
@@ -29,12 +24,7 @@
     "role": "worker/rust",
     "mode": "patch",
     "out": "server/src/gpus/mod.rs",
-    "focus": [
-      "^use ",
-      "^const SAMPLE_EVERY",
-      "async fn store",
-      "pub fn spawn"
-    ],
+    "focus": ["^use ", "^const SAMPLE_EVERY", "async fn store", "pub fn spawn"],
     "check": "python3 docs/qwen-situations/machine-stats-500/check.py gpus",
     "precheck": false,
     "prompt": "`store` writes each GPU sample in its own transaction and then scans the whole table for old rows, every 10 seconds, while it holds the database's only write lock. Change it like this. 1) Replace `async fn store(s: &AppState, ledgers: &[GpuLedger])` by `async fn store(db: &sqlx::SqlitePool, ledgers: &[GpuLedger]) -> sqlx::Result<()>`: open one transaction with `db.begin().await?`, run the same INSERT for each ledger on `&mut *tx` with `?`, then `tx.commit().await?` and `Ok(())`. No DELETE in it. 2) Add `async fn prune(db: &sqlx::SqlitePool) -> sqlx::Result<()>` below it with the two DELETE statements (gpu_sample and gpu_event, same 24 hour bind), each with `.execute(db).await?`. 3) Add `const PRUNE_EVERY: Duration = Duration::from_secs(3600);` next to `SAMPLE_EVERY`, with a doc comment. 4) In `spawn`, before `loop {`, add `let mut pruned: Option<Instant> = None;`. In the `if sampled {` block call `store(&s.db, &now).await` and log an error with `tracing::warn!(error = %e, \"gpu sample not saved\")`; then, if `pruned.is_none_or(|t| t.elapsed() >= PRUNE_EVERY)`, call `prune(&s.db).await`: on Ok set `pruned = Some(Instant::now())`, on Err log `tracing::warn!(error = %e, \"old gpu samples not removed\")`. Import `std::time::Instant` if it is not imported yet. Change nothing else. Do not add tests."
