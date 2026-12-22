@@ -146,7 +146,6 @@ test("saved points: folded away, newest first, each with a way back; none while 
   assert.ok(!flat(renderChanges(view({ points, copy: false }))).includes("chg-points"));
 });
 
-<<<<<<< HEAD
 const target = { remote: "origin", base: "main", site: "https://git.example.com", repo: "ada/app" };
 test("a pull request: the button, and a form that says where the work goes", () => {
   assert.ok(!flat(renderChanges(view())).includes("chg-ship"), "an older runner cannot do it");
@@ -180,7 +179,8 @@ test("the pull request stays one click away, also when it has to be made by hand
   assert.match(by, /compare\/main\.\.\.x" target="_blank" rel="noopener">Make it on the site<\/a>/);
   assert.match(flat(renderChanges(view({ ship: target, said: { committed: true, pushed: false, made: false, link: null, why: "rejected" } }))), /The work is committed, but not sent: rejected\./);
   assert.ok(!flat(renderChanges(view({ prUrl: "javascript:alert(1)" }))).includes("javascript:"));
-=======
+});
+
 test("a comment of a stopped task says so and can be sent again", () => {
   const sent = [comment({ state: "sent" })];
   const working = flat(renderChanges(view({ running: true, comments: sent })));
@@ -189,5 +189,4 @@ test("a comment of a stopped task says so and can be sent again", () => {
   const stopped = flat(renderChanges(view({ comments: sent })));
   assert.match(stopped, /The worker stopped before this was done/);
   assert.match(stopped, /data-action="chg-send"[^>]*>.*Send 1 comment/);
->>>>>>> claude/saved-points
 });
