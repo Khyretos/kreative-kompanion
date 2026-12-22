@@ -2,8 +2,8 @@
 # cross-compiled with osxcross like 3dco+ does. Tauri's bundler only runs on macOS, so the
 # .app is put together here from release/macos/Info.plist. Ad-hoc signed with rcodesign to
 # enable notifications; not notarized (first start needs right-click > Open).
-ARG OSXCROSS_VERSION=26.1-r0
-FROM crazymax/osxcross:${OSXCROSS_VERSION}-ubuntu AS osxcross
+# Literal tag: Renovate cannot update one that is put together from an ARG and a suffix.
+FROM crazymax/osxcross:26.1-r0-ubuntu AS osxcross
 
 # rcodesign (apple-codesign, MPL-2.0) for the ad-hoc signature.
 FROM rust:1.100-bookworm AS rcodesign
