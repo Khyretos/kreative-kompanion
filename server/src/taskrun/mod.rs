@@ -4,6 +4,7 @@
 //! command runs, and a reviewer reads the result. Up to 3 fix rounds (1 at Low effort), then the
 //! task needs the user. Everything shows in the task's own chat.
 //! (Claude rewrote the loop after two failed model drafts; parse.rs is the model's.)
+pub mod copy;
 pub mod ladder;
 pub mod parse;
 pub mod protect;
@@ -181,9 +182,19 @@ struct Run {
     budget: Option<crate::scheduler::Budget>,
     /// KG-04: the fix rounds the current ladder rung may use (None: the effort level's).
     rung_rounds: Option<i64>,
+    /// TREE-01: the branch of the task's own copy; `folder` is then the copy. None: the user's folder itself.
+    branch: Option<String>,
 }
 
 impl Run {
+    /// From here on the run works in the copy, also where the task or its check names the user's folder.
+    fn enter(&mut self, c: copy::Copy) {
+        self.check = self.check.as_ref().map(|x| copy::moved(x, &self.folder, &c.folder));
+        self.description = copy::moved(&self.description, &self.folder, &c.folder);
+        self.folder = c.folder;
+        self.branch = Some(c.branch);
+    }
+
     /// The level one role's calls use: the task's, else the role's default, else Auto's pick.
     fn effort_for(&self, role: &RoleAssignment) -> crate::effort::Effort {
         crate::effort::Effort::for_role(self.effort, &role.effort, self.picked)
@@ -219,6 +230,7 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
     if state == "running" {
         return Err(ApiError::BadRequest("This task is already running.".into()));
     }
+    let description = crate::changes::with_comments(&s.db, &id, description).await;
     if description.trim().is_empty() {
         return Err(ApiError::BadRequest("Write what the task should do first (goal, steps, done when).".into()));
     }
@@ -228,7 +240,7 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
         .fetch_optional(&s.db)
         .await?;
     let Some((machine_name,)) = machine else { return Err(ApiError::NotFound) };
-    let folder = b.folder.trim().trim_end_matches('/').to_string();
+    let folder = copy::users_folder(b.folder.trim()).trim_end_matches('/').to_string();
     if !folder.starts_with('/') || folder.split('/').any(|c| c == "..") {
         return Err(ApiError::BadRequest("Use an absolute folder.".into()));
     }
@@ -264,7 +276,7 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
     let effort = b.effort.as_deref().and_then(crate::effort::Effort::parse).unwrap_or_else(|| crate::effort::Effort::parse(&task_effort).unwrap_or_default());
     let check = Some(b.check.trim().to_string()).filter(|c| !c.is_empty());
     sqlx::query(
-        "UPDATE tasks SET machine_id = ?, folder = ?, check_cmd = ?, chat_id = ?, state = 'running', progress = 0, effort = ?,
+        "UPDATE tasks SET machine_id = ?, folder = ?, check_cmd = ?, chat_id = ?, state = 'running', progress = 0, effort = ?, reviewed_at = NULL,
          step = 'planning', updated_at = ? WHERE id = ? AND user_id = ?",
     )
     .bind(&b.machine_id)
@@ -309,6 +321,7 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
         tests_may_change: b.tests_may_change,
         budget,
         rung_rounds: None,
+        branch: None,
     };
     let _ = sqlx::query(
         "UPDATE runs SET protected = ?, tests_may_change = ?, effort = ? WHERE id = ?",
@@ -367,6 +380,7 @@ async fn finish_with(s: &AppState, r: &Run, state: &str, step: &str, replan: boo
         .await;
     s.bus.send(&r.user_id, Event::Changed { what: "tasks", machine_id: None });
     if state == "done" {
+        crate::changes::run_ended(&s.db, &r.task_id, take_notes(&r.task_id).is_empty()).await;
         let _ = crate::capmatrix::record(&s.db, &r.worker.provider_id, &r.worker.model_id, crate::capmatrix::task_type(&r.title, &r.description), true).await;
         crate::statesum::refresh_for_task(s.db.clone(), r.task_id.clone(), r.user_id.clone());
     }
@@ -374,7 +388,7 @@ async fn finish_with(s: &AppState, r: &Run, state: &str, step: &str, replan: boo
         crate::planner_web::spawn_replan(s.clone(), r.user_id.clone(), r.task_id.clone(), step.to_string());
     }
     let text = match state {
-        "done" => format!("Done: **{}** ({step}). [Open the task](#task={})", r.title, r.task_id),
+        "done" => format!("Done: **{}** ({step}).{} [Open the task](#task={})", r.title, where_it_is(r), r.task_id),
         _ => format!("**{}** needs you: {step}. [Open the task](#task={})", r.title, r.task_id),
     };
     // Post first, so the notification can open the thread at this message.
@@ -446,12 +460,18 @@ async fn propose_lessons(s: &AppState, r: &Run, findings: &[String], cards: &[St
 }
 
 fn worker_prompt(r: &Run) -> String {
+    let copy = if r.branch.is_some() {
+        " This folder is the task's own copy of the project (a git worktree on its own branch): what git ignores, such as \
+         installed packages and build output, may be missing; install or build it here when a step needs it. Never switch branches."
+    } else {
+        ""
+    };
     format!(
         "You are Kreative Kompanion's worker on {}. Work only inside {}. Use the tools; steps outside your \
          grants wait for the user's approval. Make the smallest change that does the step, look before you \
          change, and never create files the task doesn't need. To find your way, ask repo_map, repo_symbols and \
          repo_decisions before reading files. When the step is done, answer with one short \
-         line saying what you did.",
+         line saying what you did.{copy}",
         r.machine_name, r.folder
     )
 }
@@ -589,6 +609,50 @@ async fn check_gate(s: &AppState, r: &Run, review: &mut parse::Review) -> Option
     }
 }
 
+/// Where the changes of a task with its own copy are, for its last message.
+fn where_it_is(r: &Run) -> String {
+    r.branch.as_ref().map(|b| format!(" The changes are on the branch `{b}`, in `{}`, not in your own folder.", r.folder)).unwrap_or_default()
+}
+
+/// TREE-01: moves the run into the task's own copy. A folder without git, a runner that is too old and a
+/// "no" from the user keep the work in the folder itself, and the chat says so. Err: why it cannot go on;
+/// an error never means working in the user's own files after all.
+async fn own_copy(s: &AppState, r: &mut Run) -> Result<(), String> {
+    if !pcagent::tools::runner_copies(s.host.runner_version(&r.machine_id).as_deref()) {
+        note(s, r, &format!("I work in your own folder: the runner on {} is too old to give a task its own copy. Update it for that.", r.machine_name)).await;
+        return Ok(());
+    }
+    // A task that waited for others starts with their work, which is not in the user's own files yet.
+    let after: Vec<String> = sqlx::query_scalar(
+        "SELECT t.copy_name FROM task_deps d JOIN tasks t ON t.id = d.depends_on
+         WHERE d.task_id = ? AND t.copy_name IS NOT NULL AND t.machine_id = ? AND t.folder = ? ORDER BY t.updated_at",
+    )
+    .bind(&r.task_id)
+    .bind(&r.machine_id)
+    .bind(&r.folder)
+    .fetch_all(&s.db)
+    .await
+    .map_err(|e| e.to_string())?;
+    let old: Option<String> = sqlx::query_scalar("SELECT copy_name FROM tasks WHERE id = ?").bind(&r.task_id).fetch_one(&s.db).await.map_err(|e| e.to_string())?;
+    let name = old.unwrap_or_else(|| copy::copy_name(&r.title, &r.task_id));
+    let (state, result) = pcagent::task_tree(s, &r.user_id, &r.chat_id, &r.machine_id, &r.run_id, &r.folder, &name, &after).await;
+    // No answer in time is not a no: that ends below as an error, and nothing was changed.
+    if state == "denied" && result.is_empty() {
+        note(s, r, "You said no to an own copy, so I work in your own folder.").await;
+        return Ok(());
+    }
+    let Some(c) = copy::answer(&state, &result)? else {
+        note(s, r, "This folder has no git history, so I work in the folder itself.").await;
+        return Ok(());
+    };
+    let saved = sqlx::query("UPDATE tasks SET copy_name = ?, branch = ?, base = CASE WHEN ? THEN ? ELSE COALESCE(base, ?) END WHERE id = ?").bind(&name).bind(&c.branch).bind(c.created).bind(&c.base).bind(&c.base).bind(&r.task_id).execute(&s.db).await;
+    saved.map_err(|e| e.to_string())?;
+    let _ = sqlx::query("UPDATE runs SET folder = ? WHERE id = ?").bind(&c.folder).bind(&r.run_id).execute(&s.db).await;
+    note(s, r, &copy::started(&c)).await;
+    r.enter(c);
+    Ok(())
+}
+
 async fn run(s: AppState, mut r: Run) {
     let began = std::time::Instant::now();
     let started = util::now();
@@ -607,6 +671,16 @@ async fn run(s: AppState, mut r: Run) {
     if let Some(why) = why {
         note(&s, &r, &why).await;
         return finish(&s, &r, "needs_input", "folder not found").await;
+    }
+    // TREE-01: then the task's own copy, so it never works in the user's files or in another task's.
+    progress(&s, &r, 0.0, "making its own copy").await;
+    let made = own_copy(&s, &mut r).await;
+    if stopped_here(&s, &r).await {
+        return;
+    }
+    if let Err(why) = made {
+        note(&s, &r, &format!("I could not make the task's own copy, so I changed nothing: {why}")).await;
+        return finish(&s, &r, "needs_input", "no own copy could be made").await;
     }
 
     // KG-04: the worker role first; when it cannot finish, the next `[[ladder]]` rung tries, and
@@ -947,10 +1021,17 @@ mod tests {
         let r = Run {
             user_id: "u".into(), task_id: "t".into(), title: "T".into(), description: "D".into(), chat_id: "c".into(),
             machine_id: "m".into(), machine_name: "soucouyant".into(), folder: "/home/k/app".into(), check: None,
-            orchestrator: role(), worker: role(), reviewer: role(), run_id: "r".into(), effort: crate::effort::Effort::Auto, picked: crate::effort::Effort::Auto, protected: vec![], tests_may_change: false, tests_allowed: vec![], budget: None, rung_rounds: None,
+            orchestrator: role(), worker: role(), reviewer: role(), run_id: "r".into(), effort: crate::effort::Effort::Auto, picked: crate::effort::Effort::Auto, protected: vec![], tests_may_change: false, tests_allowed: vec![], budget: None, rung_rounds: None, branch: None,
         };
         let p = worker_prompt(&r);
-        assert!(p.contains("/home/k/app") && p.contains("soucouyant"));
+        assert!(p.contains("/home/k/app") && p.contains("soucouyant") && !p.contains("own copy"));
+        assert_eq!(where_it_is(&r), "");
+        // TREE-01: in its own copy, the worker, the check and the task's text name the copy.
+        let mut r = Run { check: Some("cd /home/k/app && make".into()), description: "Fix /home/k/app/a.rs".into(), ..r };
+        let to = "/home/k/app/.kompanion/worktrees/t-1";
+        r.enter(copy::Copy { folder: to.into(), branch: "kompanion/t-1".into(), base: "abc".into(), created: true, user_open: 0 });
+        assert_eq!((r.check.as_deref(), r.description.as_str()), (Some(format!("cd {to} && make").as_str()), format!("Fix {to}/a.rs").as_str()));
+        assert!(worker_prompt(&r).contains(to) && worker_prompt(&r).contains("own copy") && where_it_is(&r).contains("`kompanion/t-1`"));
     }
 
     #[test]
@@ -958,7 +1039,7 @@ mod tests {
         let mut r = Run {
             user_id: "u".into(), task_id: "t".into(), title: "T".into(), description: "D".into(), chat_id: "c".into(),
             machine_id: "m".into(), machine_name: "x".into(), folder: "/f".into(), check: None,
-            orchestrator: role(), worker: role(), reviewer: role(), run_id: "r".into(), effort: crate::effort::Effort::High, picked: crate::effort::Effort::Auto, protected: vec![], tests_may_change: false, tests_allowed: vec![], budget: None, rung_rounds: None,
+            orchestrator: role(), worker: role(), reviewer: role(), run_id: "r".into(), effort: crate::effort::Effort::High, picked: crate::effort::Effort::Auto, protected: vec![], tests_may_change: false, tests_allowed: vec![], budget: None, rung_rounds: None, branch: None,
         };
         let before = rounds_for(&r);
         assert!(before >= 2);

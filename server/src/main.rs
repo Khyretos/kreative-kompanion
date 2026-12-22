@@ -5,6 +5,7 @@ mod api;
 mod auth;
 mod capabilities;
 mod capmatrix;
+mod changes;
 mod config;
 mod facts;
 mod model_vision;
@@ -424,6 +425,12 @@ async fn main() -> anyhow::Result<()> {
         .route("/tasks/{id}/start", post(taskrun::start))
         .route("/tasks/{id}/stop", post(taskrun::stop))
         .route("/tasks/{id}/interject", post(overseer::interject))
+        .route("/tasks/{id}/changes", get(changes::get))
+        .route("/tasks/{id}/comments", post(changes::comment))
+        .route("/tasks/{id}/comments/send", post(changes::send))
+        .route("/tasks/{id}/comments/{comment}", axum::routing::delete(changes::delete_comment))
+        .route("/tasks/{id}/reviewed", post(changes::reviewed))
+        .route("/tasks/{id}/copy/remove", post(changes::remove_copy))
         .route("/overseer/tasks", post(overseer::create_tasks))
         .route("/tasks/{id}/runs", get(runs::of_task))
         .route("/tasks/{id}/costs", get(costs::of_task))

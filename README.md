@@ -39,6 +39,8 @@ The banner source is `docs/branding/banner.html`; `docs/branding/render-banner.m
 - Tasks run by themselves on a computer: a plan with a "done when", steps under your grants, a check command, review and up to three fix rounds; progress live in the task's own chat.
 - One work list in the sidebar, grouped by what a task needs: Needs you, Working, Ready to review, Done. A task shows its route: Plan, Code, Checks, Review, You.
 - Models and tools page: models, computers, tools, MCP servers, indexes and skills, live.
+- Each task works in its own copy of the project (a git worktree in `.kompanion/worktrees/`) on its own branch, so two tasks never touch each other's files or yours. A folder without git works as before.
+- The Changes screen of a task shows every changed file and line. A comment on a line goes to the worker, which changes it in the same copy. From there the changes are called good, or the copy is removed; the branch stays.
 - Knowledge for chats: collections of your documents (uploads of Markdown, text, HTML and PDF, or Open WebUI's collections kept in step), searched by words and by meaning, linked to projects; answers cite their sources (`docs/knowledge.md`).
 - Voice: push-to-talk with Whisper and replies read aloud with Kokoro, both on your own server; nothing is stored.
 - Asset library: index of your game assets with previews, AI tags, packs, licences, and per game the assets it needs and uses.

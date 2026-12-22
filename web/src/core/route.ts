@@ -1,5 +1,6 @@
 // LOOK-01: a task's route: Plan, Code, Checks, Review, You; only what the task itself says.
 import type { Task } from "../api/types";
+import { toReview } from "./worklist";
 
 export type StopState = "todo" | "now" | "done" | "failed" | "you";
 
@@ -28,10 +29,10 @@ function stage(t: Task): number {
 }
 
 function stopState(t: Task, i: number, at: number): StopState {
+  if (toReview(t)) return i === YOU ? "you" : "done";
   switch (t.state) {
     case "done": return "done";
     case "queued": return "todo";
-    case "in_review": return i === YOU ? "you" : "done";
     case "needs_input":
     case "waiting_resources": return i === YOU ? "you" : i < at ? "done" : "todo";
     default: return i < at ? "done" : i > at ? "todo" : t.state === "failed" ? "failed" : "now";
@@ -47,7 +48,7 @@ function stopDetail(t: Task, id: Stop["id"], state: StopState): string {
     return round ? `Round ${round[1]}` : "";
   }
   if (id !== "you" || state !== "you") return "";
-  return t.state === "in_review" ? "Look and merge" : t.state === "needs_input" ? "Answer the question" : "Say when it may run";
+  return toReview(t) ? (t.branch ? "Look at the changes" : "Look and merge") : t.state === "needs_input" ? "Answer the question" : "Say when it may run";
 }
 
 export function routeOf(t: Task): Stop[] {

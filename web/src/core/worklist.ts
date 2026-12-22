@@ -38,6 +38,9 @@ function changedLines(t: Task): WorkRow["lines"] {
   return lines;
 }
 
+/** REVIEW-01: finished, with changes in its own copy that the user did not call good yet. */
+export const toReview = (t: Task): boolean => t.state === "in_review" || (t.state === "done" && !!t.branch && !t.reviewedAt);
+
 export function workList(tasks: readonly Task[], projects: readonly Project[], agents: readonly AgentInfo[], showArchived: boolean, now = Date.now()): WorkList {
   const byProject = new Map(projects.map((p) => [p.id, p]));
   const asking = new Map(agents.filter((a) => a.kind === "task" && a.state === "approval").map((a) => [a.id, a]));
@@ -74,10 +77,10 @@ export function workList(tasks: readonly Task[], projects: readonly Project[], a
         .map((t) => row(t, withPlace(t.step, t.runner, "In progress"), "muted", age(since.get(t.id) ?? t.updatedAt))),
     ],
     waiting: inState("queued").sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((t) => row(t, t.step, "muted", "")),
-    review: inState("in_review").map((t) => row(t, t.step || "Ready to look at", "muted", age(t.updatedAt))),
+    review: free.filter(toReview).sort(newest).map((t) => row(t, t.step || "Ready to look at", "muted", age(t.updatedAt))),
     done: [
       ...inState("failed").map((t) => row(t, t.step ? `Failed: ${t.step}` : "Failed", "bad", age(t.updatedAt))),
-      ...inState("done").map((t) => row(t, "Done", "muted", age(t.updatedAt))),
+      ...inState("done").filter((t) => !toReview(t)).map((t) => row(t, "Done", "muted", age(t.updatedAt))),
     ],
   };
 }

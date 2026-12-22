@@ -62,7 +62,7 @@ export interface AppState {
   openTaskId?: string; // task shown in detail
   taskScope: "project" | "all";
   pane: "main" | "left" | "right"; // which pane is visible on a phone
-  section: "chat" | "devices" | "assets" | "capabilities" | "studio" | "settings"; // what the middle of the screen shows
+  section: "chat" | "changes" | "devices" | "assets" | "capabilities" | "studio" | "settings"; // what the middle of the screen shows
   studioTypes?: import("./views/studio").StudioType[]; // STU-01, loaded when the Studio opens
   studioRuns?: import("./views/studio").StudioRun[];
   studioPicked: string[]; // STU-D1: runs selected for "Delete N"

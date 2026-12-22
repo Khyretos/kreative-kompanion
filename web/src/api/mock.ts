@@ -1,5 +1,6 @@
 // A fake server so the UI can be built and tried before the real one exists.
 // Everything here is example data.
+import { DEMO_BRANCH, DEMO_PATCH } from "./mock-changes";
 import { AUDIO_TYPES } from "./http";
 import type { AccessEvent, GrantView } from "../views/access";
 import type { KompanionApi, Lesson, ServerEvent } from "./client";
@@ -222,8 +223,9 @@ const tasks: Task[] = [
   {
     id: "t2", projectId: "p-kk", title: "Write unit tests for ModuleLoader",
     state: "in_review", progress: 0.9, step: "11 of 11 tests pass", role: "reviewer",
-    model: "DeepSeek", runner: "soucouyant (Linux)", workspace: "Container · 2 cores · 4 GB", chatId: "c-modules",
+    model: "DeepSeek", runner: "soucouyant (Linux)", workspace: "Container · 2 cores · 4 GB", chatId: "c-modules", branch: DEMO_BRANCH,
     events: [
+      { kind: "diff", at: ago(13), file: "tests/CMakeLists.txt", added: 2, removed: 1 },
       { kind: "diff", at: ago(12), file: "tests/ModuleLoaderTests.cpp", added: 118, removed: 0 },
       { kind: "tool", at: ago(10), tool: "shell", detail: "ctest --output-on-failure  (11/11 passed)", ok: true },
       { kind: "step", at: ago(9), text: "Cheap checks passed, sent to the reviewer" },
@@ -1286,6 +1288,52 @@ export class MockApi implements KompanionApi {
     const t = tasks.find((x) => x.id === taskId);
     if (!t || t.state !== "running") throw new Error("This task isn't running.");
     setTimeout(() => { t.state = "needs_input"; t.step = "stopped by you"; this.emit({ type: "task", task: structuredClone(t) }); }, 200);
+  }
+  // REVIEW-01: one task has a copy; its comments live in memory. ?demo&changes=allow starts without rights.
+  private comments: import("../views/changes").ReviewComment[] = [];
+  private copyGone = false;
+  private withCopy(taskId: string): Task {
+    const t = tasks.find((x) => x.id === taskId);
+    if (!t?.branch) throw new Error("This task worked in your own folder, so it has no copy to look at.");
+    return t;
+  }
+  async taskChanges(taskId: string, allow: boolean): Promise<import("./types").TaskChanges> {
+    const t = this.withCopy(taskId);
+    await new Promise((r) => setTimeout(r, 150));
+    const place = { branch: DEMO_BRANCH, folder: "/home/kees/projects/kk-engine", running: t.state === "running", comments: structuredClone(this.comments) };
+    if (!allow && new URLSearchParams(location.search).get("changes") === "allow") return { ...place, needsAllow: true };
+    return { ...place, patch: DEMO_PATCH, cut: 0, copy: !this.copyGone, open: this.copyGone ? 0 : 2, commits: 0 };
+  }
+  async addTaskComment(taskId: string, c: import("../views/changes").CommentPlace & { body: string }) {
+    this.withCopy(taskId);
+    this.comments.push({ id: id("k"), ...c, body: c.body.trim(), state: "open", createdAt: new Date().toISOString() });
+    return { comments: structuredClone(this.comments) };
+  }
+  async deleteTaskComment(_taskId: string, comment: string) {
+    this.comments = this.comments.filter((c) => c.id !== comment || c.state !== "open");
+    return { comments: structuredClone(this.comments) };
+  }
+  async sendTaskComments(taskId: string) {
+    const t = this.withCopy(taskId);
+    for (const c of this.comments) if (c.state === "open") c.state = "sent";
+    t.state = "running"; t.step = "step 1/1: your comments"; t.progress = 0.4;
+    this.emit({ type: "task", task: structuredClone(t) });
+    setTimeout(() => {
+      for (const c of this.comments) if (c.state === "sent") c.state = "done";
+      t.state = "done"; t.step = "done after 1 round(s)"; t.progress = 1; t.reviewedAt = null;
+      this.emit({ type: "task", task: structuredClone(t) });
+    }, 2500);
+  }
+  async reviewedTask(taskId: string) {
+    const t = this.withCopy(taskId);
+    t.state = "done"; t.step = "Done"; t.progress = 1; t.reviewedAt = new Date().toISOString();
+    this.emit({ type: "task", task: structuredClone(t) });
+  }
+  async removeTaskCopy(taskId: string, force: boolean, _allow: boolean) {
+    this.withCopy(taskId);
+    if (!force) throw new Error("2 files with work that is not committed, so the copy stays");
+    this.copyGone = true;
+    return { text: `removed; the branch ${DEMO_BRANCH} stays` };
   }
   /** Demo: there is no running reply loop to stop, so this does nothing. */
   async stopChat(chatId: string) {

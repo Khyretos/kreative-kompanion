@@ -151,6 +151,34 @@ The app must feel quick and reactive. Nothing may need a page reload.
 3. Every page gets a Playwright test: do an action, then check the screen changed
    without a reload.
 
+### A copy and a branch per task (TREE-01, 2026-12-22)
+
+When a task starts, the server asks the runner (0.6.6 or newer) for the task's own copy: a git worktree at
+`<folder>/.kompanion/worktrees/<name>` on the branch `kompanion/<name>`. The worker, the check command and the reviewer all
+work there. A second run of the task goes on in the same copy.
+
+- The folder needs the write and shell rights; without a standing grant the user gets a card. A "no" keeps the work in the
+  folder itself, and so do a folder without git (or without a commit) and an older runner. The chat says which one it is.
+- A task that depends on other tasks starts with their work: the runner saves each of their copies as a commit no branch
+  shows and merges it into the new copy. Work that does not fit together stops the task with the reason.
+- An error never falls back to the user's own files: the task stops and says why.
+- The copies stay out of `git status` through `.git/info/exclude`, which is never committed.
+- A copy with work that is not committed is not removed unless the user said so, and the branch always stays.
+
+### Looking at the changes (REVIEW-01, 2026-12-22)
+
+`GET /api/tasks/{id}/changes` asks the runner (0.6.7 or newer) for the task's patch: its copy against the commit it started
+from, work that is not committed included, or the branch when the copy is gone. The app (`core/diff.ts`, `views/changes.ts`,
+`changespage.ts`) draws it. Too many bytes: whole files are left out from the end, and the screen says how many.
+
+- Comments live in `task_comments`, tied to file, side and line, with the text of the line. Sending them starts the task again
+  in the same copy, with the comments in the worker's prompt. They are open, then sent, then done when that run ends well.
+- A finished task with a branch waits under "Ready to review" until "Looks good" is pressed (`tasks.reviewed_at`); a new run
+  clears that.
+- Reading needs the rights on the folder. When they ended, the screen asks, and gives them for that one step only.
+- Removing a copy with work that is not committed is refused, unless the app sends `force`, and it does that only after
+  naming the number of files in a question. The branch always stays.
+
 ### Layout of the app
 
 Left sidebar: chats and projects. Middle: the conversation with the project's

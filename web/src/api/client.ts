@@ -193,6 +193,15 @@ export interface KompanionApi {
   stopAction(id: string): Promise<void>;
   /** Stops a running W2 task (and its running step). */
   stopTask(id: string): Promise<void>;
+  /** REVIEW-01: what a task changed; `allow` gives the rights for this one step. */
+  taskChanges(id: string, allow: boolean): Promise<import("./types").TaskChanges>;
+  addTaskComment(id: string, c: import("../views/changes").CommentPlace & { body: string }): Promise<Pick<import("./types").TaskChanges, "comments">>;
+  deleteTaskComment(id: string, comment: string): Promise<Pick<import("./types").TaskChanges, "comments">>;
+  /** The open comments go to the worker: into the running run, or as a new one. */
+  sendTaskComments(id: string): Promise<void>;
+  reviewedTask(id: string): Promise<void>;
+  /** `force`: the user read that work which is not committed goes away, and said yes. */
+  removeTaskCopy(id: string, force: boolean, allow: boolean): Promise<{ needsAllow?: boolean; text?: string }>;
   /** Stops the reply a chat is working on (the plain-chat loop checks the flag before each step). */
   stopChat(id: string): Promise<void>;
   /** AGENTS-01: the agents working now (chat answers and running tasks). */

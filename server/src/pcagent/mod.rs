@@ -943,15 +943,7 @@ async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job:
         changed(s, user_id);
         let before = current_grant(s, machine_id, target).await;
         let expires = if always { util::in_hours(24) } else { in_minutes(10) };
-        let grant = json!({ "tool": "add_grant", "grant": {
-            "target": target, "rights": rights, "granted_by": user_name(s, user_id).await,
-            "granted_at": util::now(), "expires": expires,
-        } });
-        let ok = match access::queue_job(&s.db, machine_id, user_id, &grant, None).await {
-            Ok(job_id) => wait_job(s, &job_id).await.0 == "done",
-            Err(_) => false,
-        };
-        if !ok {
+        if !give(s, user_id, machine_id, target, rights, expires).await {
             set_action(s, &id, "failed", "The computer did not confirm the grant.").await;
             changed(s, user_id);
             return "failed: the computer did not confirm the grant, so nothing was run.".into();
@@ -996,18 +988,7 @@ async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job:
 
     // A one-step grant goes away again; an earlier grant on that target comes back.
     if let (Some(before), Some((target, _))) = (restore, &needed) {
-        // Update the server's copy at once: the next step must not count on a grant that is
-        // being removed (a run report showed a step refused while marked "standing grant").
-        let _ = sqlx::query("DELETE FROM machine_grants WHERE machine_id = ? AND target = ?")
-            .bind(machine_id)
-            .bind(target)
-            .execute(&s.db)
-            .await;
-        let _ = access::queue_job(&s.db, machine_id, user_id, &json!({ "tool": "revoke_grant", "target": target }), None).await;
-        if let Some(g) = before {
-            let _ = access::queue_job(&s.db, machine_id, user_id, &json!({ "tool": "add_grant", "grant": g }), None).await;
-        }
-        log_access(s, machine_id, user_id, "revoked", target, "one step done").await;
+        take_back(s, user_id, machine_id, target, before).await;
     }
     // IMAGE-01: the picture goes to the model as an image; the card and the stored result keep only a note.
     let mut picture = None;
@@ -1025,6 +1006,78 @@ async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job:
         Some(url) => with_picture("The step ran. State: done.\nOutput:\nThe picture follows in the next message.", &url),
         None => model_result(&state, &result, budget),
     }
+}
+
+/// Gives rights on a target on the computer; false when the computer did not confirm it.
+async fn give(s: &AppState, user_id: &str, machine_id: &str, target: &str, rights: &[&str], expires: String) -> bool {
+    let grant = json!({ "tool": "add_grant", "grant": {
+        "target": target, "rights": rights, "granted_by": user_name(s, user_id).await,
+        "granted_at": util::now(), "expires": expires,
+    } });
+    match access::queue_job(&s.db, machine_id, user_id, &grant, None).await {
+        Ok(job_id) => wait_job(s, &job_id).await.0 == "done",
+        Err(_) => false,
+    }
+}
+
+/// Takes one-step rights away again and brings back the grant that was there before.
+async fn take_back(s: &AppState, user_id: &str, machine_id: &str, target: &str, before: Option<Value>) {
+    // Update the server's copy at once: the next step must not count on a grant that is
+    // being removed (a run report showed a step refused while marked "standing grant").
+    let _ = sqlx::query("DELETE FROM machine_grants WHERE machine_id = ? AND target = ?")
+        .bind(machine_id)
+        .bind(target)
+        .execute(&s.db)
+        .await;
+    let _ = access::queue_job(&s.db, machine_id, user_id, &json!({ "tool": "revoke_grant", "target": target }), None).await;
+    if let Some(g) = before {
+        let _ = access::queue_job(&s.db, machine_id, user_id, &json!({ "tool": "add_grant", "grant": g }), None).await;
+    }
+    log_access(s, machine_id, user_id, "revoked", target, "one step done").await;
+}
+
+/// REVIEW-01: a step the user asked for by pressing a button, so no card. Without a standing grant the rights are
+/// given for this step only; the caller made sure the user allowed that. The computer's (state, answer).
+pub async fn by_user(s: &AppState, user_id: &str, machine_id: &str, job: &Value) -> (String, String) {
+    let mut given = None;
+    if !covered(s, machine_id, job).await
+        && let Some((target, rights)) = tools::grant_for(job)
+    {
+        let before = current_grant(s, machine_id, &target).await;
+        if !give(s, user_id, machine_id, &target, &rights, in_minutes(10)).await {
+            return ("failed".into(), "The computer did not confirm the rights, so nothing was done. Is it on?".into());
+        }
+        log_access(s, machine_id, user_id, "granted", &target, "one step, 10 min").await;
+        given = Some((target, before));
+    }
+    let answer = match access::queue_job(&s.db, machine_id, user_id, job, None).await {
+        Ok(job_id) => {
+            let answer = wait_job(s, &job_id).await;
+            // The answer can be a megabyte of code: it is shown, not kept.
+            let _ = sqlx::query("UPDATE machine_jobs SET result = '' WHERE id = ?").bind(&job_id).execute(&s.db).await;
+            answer
+        }
+        Err(e) => ("failed".to_string(), e.to_string()),
+    };
+    if let Some((target, before)) = given {
+        take_back(s, user_id, machine_id, &target, before).await;
+    }
+    answer
+}
+
+#[allow(clippy::too_many_arguments)]
+/// TREE-01: asks the computer for a task's own copy; without a standing grant the user gets a card first.
+/// The computer's (state, answer), as they are; "denied" when the user said no.
+pub async fn task_tree(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, run_id: &str, folder: &str, name: &str, after: &[String]) -> (String, String) {
+    let job = json!({ "tool": "task_tree", "action": "ensure", "folder": folder, "name": name, "after": after });
+    let said = step(s, user_id, chat_id, machine_id, &job, true, Some(run_id), 4000).await;
+    sqlx::query_as("SELECT state, COALESCE(result, '') FROM pc_actions WHERE run_id = ? AND json_extract(tool, '$.tool') = 'task_tree' ORDER BY created_at DESC, rowid DESC LIMIT 1")
+        .bind(run_id)
+        .fetch_optional(&s.db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(("failed".into(), said))
 }
 
 /// IMAGE-01: separates the text for the model from the picture (a data URL) in a step's answer.

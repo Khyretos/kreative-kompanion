@@ -40,6 +40,13 @@ test("it is your turn when it asks or is ready", () => {
   assert.equal(states(task("needs_input", "the review found a problem", 0.85)), "done done done todo you");
 });
 
+test("finished in its own copy: your turn, until you said it is good", () => {
+  const t = (more: object) => task("done", "", 1, { branch: "kompanion/x", ...more });
+  assert.equal(states(t({})), "done done done done you");
+  assert.equal(routeOf(t({}))[4].detail, "Look at the changes");
+  assert.equal(states(t({ reviewedAt: "2026-12-22T10:00:00Z" })), "done done done done done");
+});
+
 test("done is done everywhere, failed shows where", () => {
   assert.equal(states(task("done", "", 1)), "done done done done done");
   assert.equal(states(task("failed", "the build broke", 0.4)), "done failed todo todo todo");

@@ -132,7 +132,7 @@ export function renderSidebar(s: AppState): SafeHtml {
       <button class="btn primary new-chat" data-action="new-chat" aria-label="New chat" title="New chat">${icon("plus")}</button>
     </div>
     <nav class="nav" aria-label="Work, projects and chats">
-      ${renderWorkList(workList(s.tasks, s.projects, s.agents, !!s.showArchived), { taskId: s.section === "chat" ? s.openTaskId : undefined, chatId: s.section === "chat" ? s.activeChatId : undefined, toggled: s.navCollapsed })}
+      ${renderWorkList(workList(s.tasks, s.projects, s.agents, !!s.showArchived), { taskId: s.section === "chat" || s.section === "changes" ? s.openTaskId : undefined, chatId: s.section === "chat" ? s.activeChatId : undefined, toggled: s.navCollapsed })}
       ${pinned.length ? html`
         <div class="nav-head">${fold("pinned", "pin", "Pinned", pinned.length)}</div>
         ${closed("pinned") ? "" : html`<ul class="loose">${pinned.map((c) => chatRow(c))}</ul>`}` : ""}
@@ -182,7 +182,7 @@ export function renderSidebar(s: AppState): SafeHtml {
 
 /** LOOK-01: the phone's bottom bar: the work list and the three pages used most. */
 export function renderBottomBar(s: AppState): SafeHtml {
-  const work = s.section === "chat";
+  const work = s.section === "chat" || s.section === "changes"; // the changes belong to a task in the list
   const tab = (on: boolean, ico: string, label: string, target: SafeHtml) =>
     html`<button type="button" ${target} ${on ? html`aria-current="page"` : ""}>${icon(ico)}<span>${label}</span></button>`;
   return html`

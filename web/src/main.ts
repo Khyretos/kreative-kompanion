@@ -25,6 +25,7 @@ import { paneProject, store, loadPcChoice, savePcChoice, type AppState } from ".
 import { showConnect } from "./views/connect";
 import { renderBottomBar, renderSidebar } from "./views/sidebar";
 import { renderDevices } from "./views/devices";
+import { changesActions, changesMaybeStale, changesTask, openChanges, setupChanges } from "./changespage";
 import { renderRoute } from "./views/routeline";
 import { backStep } from "./back";
 import { accept as acceptFiles, release as releaseFiles, renderPending, type Pending } from "./views/attach";
@@ -170,6 +171,7 @@ async function start(server: Server): Promise<void> {
         </div>
         <div class="composer-wrap"><div id="lessons"></div><div id="pc-actions"></div>${composer()}</div>
       </main>
+      <section class="pane changes-pane" id="changes" aria-label="Changes"></section>
       <section class="pane devices-pane" id="devices" aria-label="Devices"></section>
       <section class="pane assets-pane" id="assets" aria-label="Library"></section>
       <section class="pane caps-pane" id="caps" aria-label="Models and tools"></section>
@@ -196,6 +198,7 @@ async function start(server: Server): Promise<void> {
   applyLigatures();
   api.voiceInfo().then((voice) => store.set({ voice }), () => store.set({ voice: { enabled: false, voices: [] } }));
   wire(shellRoot);
+  setupChanges(api, $("#changes"));
   void loadAgents();
   await openChat(chats[0]?.id);
   await followHash();
@@ -398,6 +401,10 @@ function render(s: AppState, prev: AppState): void {
   if (s.section !== prev.section || firstRender) watchCapabilities(s.section === "capabilities");
   if (s.section === "capabilities" && changed(s, prev, ["capabilities", "section", "gpuTimeline", "gpuRange", "features", "knowledge", "knowledgeUploads", "projects"])) mount($("#caps"), renderCapabilities(s.capabilities, s.gpuTimeline, s.gpuRange, s.features.gpus, renderKnowledge(s.knowledge, s.projects, s.knowledgeUploads)));
   if (s.section === "devices" && changed(s, prev, ["section", "devicesTab", "machines", "today", "machinesRefresh", "tasks", "pairing", "gpuOpen", "gpuPins", "cardStyle", "grants", "accessHistory"])) remount($("#devices"), renderDevices(s));
+  if (s.section === "changes" && changed(s, prev, ["tasks", "projects"])) {
+    const at = (x: AppState) => x.tasks.find((t) => t.id === changesTask())?.state;
+    changesMaybeStale(at(s), at(prev));
+  }
   if (changed(s, prev, ["section", "features"])) mount($("#bottom-bar"), renderBottomBar(s));
   if (s.section === "studio") {
     // The form and the library render apart, so a finished image doesn't touch what is being typed.
@@ -1165,6 +1172,8 @@ function wire(shell: HTMLElement): void {
       await openChat(chatId);
     },
     devices: () => showDevices(store.get().devicesTab),
+    "open-changes": (el) => openChanges(el.dataset.id ?? ""),
+    ...changesActions,
     // LOOK-01: the phone's Work button: the work list, from any page.
     work: () => store.set({ section: "chat", pane: "left", chatMenuId: undefined }),
     assets: () => store.set({ section: "assets", pane: "main", chatMenuId: undefined }),

@@ -154,7 +154,7 @@ test("the work list groups by what a task needs, and a task opens with its chat 
   await expect(page.locator("#conv-head h1")).toHaveText("Write unit tests for ModuleLoader");
   await expect(page.locator("#conv-head .eyebrow")).toHaveText("kk-engine");
   await expect(page.locator("#route-slot .route-stop.s-done")).toHaveCount(4);
-  await expect(page.locator('#route-slot [aria-current="step"]')).toContainText("Look and merge");
+  await expect(page.locator('#route-slot [aria-current="step"]')).toContainText("Look at the changes");
   await expect(page.locator("#right .detail-title")).toHaveText("Write unit tests for ModuleLoader");
   await expect(page.locator("#right .route"), "the route shows once").toHaveCount(0);
 
