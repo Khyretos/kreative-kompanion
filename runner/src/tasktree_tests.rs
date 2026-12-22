@@ -114,7 +114,7 @@ fn a_copy_with_open_work_is_kept_unless_the_user_said_so_and_the_branch_always_s
     assert_eq!(sh(&r, &["log", "-1", "--format=%s", "kompanion/t1"]), "work");
     // The task runs again: its branch comes back with the work on it.
     let again = ensure(&r, "t1", &[]).unwrap().unwrap();
-    assert!(again.created && again.folder.join("new.txt").exists());
+    assert!(!again.created && again.folder.join("new.txt").exists());
     fs::write(again.folder.join("open.txt"), "x").unwrap();
     remove(&r, "t1", true).unwrap();
     assert!(!again.top.exists());
