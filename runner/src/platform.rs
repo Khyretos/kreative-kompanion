@@ -122,6 +122,14 @@ pub fn plain_path_str(p: &str) -> String {
     }
 }
 
+/// The path as other programs take it: Git and cmd refuse the `\\\\?\\` form that canonicalize gives on Windows.
+pub fn plain_path(p: &Path) -> PathBuf {
+    match p.to_str() {
+        Some(s) if cfg!(windows) => PathBuf::from(plain_path_str(s)),
+        _ => p.to_path_buf(),
+    }
+}
+
 /// True when `path` is the folder `target` or inside it, compared component-wise as text: on Windows (`windows` true) case-insensitive and with `/` and `\\` equal, on unix exact. A trailing separator on the target is ignored, the target `/` matches every unix path.
 pub fn starts_with_target(windows: bool, path: &str, target: &str) -> bool {
     let p = plain_path_str(path);

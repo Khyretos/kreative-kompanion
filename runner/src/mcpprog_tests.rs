@@ -38,7 +38,7 @@ fn list(tag: &str) -> (PathBuf, PathBuf) {
     let d = std::env::temp_dir().join(format!("kk-mcpprog-{}-{tag}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    let d = d.canonicalize().unwrap();
+    let d = crate::platform::plain_path(&d.canonicalize().unwrap());
     std::fs::write(d.join("s.py"), SERVER).unwrap();
     std::fs::write(d.join("keys.env"), "WORD=hello\n").unwrap();
     (d.join("programs.json"), d)
