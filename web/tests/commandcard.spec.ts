@@ -49,7 +49,11 @@ test("one header row (type and time together, risk and state on the right) and t
   // The running one is open and ticks; open, the command scrolls instead of being cut.
   const run = card(page, "running");
   await expect(run).toHaveAttribute("open", "");
-  await expect(run.locator(".step-time.elapsed")).toHaveText(/^0:1\d$/);
+  // It started 12 seconds before the demo answered; how far it is by now depends on the machine.
+  const seconds = async () => { const [m, s] = (await run.locator(".step-time.elapsed").innerText()).split(":").map(Number); return m * 60 + s; };
+  const first = await seconds();
+  expect(first).toBeGreaterThanOrEqual(12);
+  await expect.poll(seconds).toBeGreaterThan(first);
   await expect(run.locator(".risk-tag")).toHaveText("changes files");
   await expect(run.locator(".step-line")).toContainText("cmake --build build -j && ctest");
 });
