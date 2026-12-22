@@ -276,7 +276,8 @@ fn task_tree(grants: &Grants, folder: &str, now: &str, act: impl FnOnce(&Path) -
             return Outcome { ok: false, output: format!("not granted: {right:?} on {}", dir.display()) };
         }
     }
-    match act(&dir) {
+    // Git works here, and the server gets paths of it back.
+    match act(&crate::platform::plain_path(&dir)) {
         Ok(output) => Outcome { ok: true, output },
         Err(output) => Outcome { ok: false, output },
     }
