@@ -25,7 +25,7 @@ async function add(page: Page, title: string, kind: string, parent?: string, dep
     await page.locator("#dep-options [role=option]:visible", { hasText: d }).click();
   }
   await page.click('#task-editor button[type="submit"]');
-  await expect(page.locator(".task-detail h3")).toHaveText(title);
+  await expect(page.locator(".task-detail .detail-title")).toHaveText(title);
   await page.click('[data-action="close-task"]');
 }
 
@@ -63,7 +63,7 @@ test("a goal with a milestone, tasks and a dependency shows as a tree", async ({
   await expect(links.locator('[data-action="open-task"]', { hasText: "Engine milestone" })).toBeVisible();
   await expect(links.locator('[data-action="open-task"]', { hasText: "Write docs" })).toBeVisible();
   await links.locator('[data-action="open-task"]', { hasText: "Write docs" }).click();
-  await expect(page.locator(".task-detail h3")).toHaveText("Write docs");
+  await expect(page.locator(".task-detail .detail-title")).toHaveText("Write docs");
   await page.click('[data-action="close-task-done"]');
   await page.click('[data-action="close-task"]');
   await expect(row(page, "Ship build").locator(".chip.waits")).toHaveCount(0);

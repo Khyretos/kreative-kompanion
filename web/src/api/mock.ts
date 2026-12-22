@@ -89,6 +89,7 @@ const chats: Chat[] = [
   { id: "c-nohboard", title: "Wayland input capture", projectId: "p-nohboard", updatedAt: ago(60 * 24 * 4) },
   { id: "c-blender", title: "Blender scene", updatedAt: ago(60 * 24 * 5) },
   { id: "c-sources", title: "Sourced answer", updatedAt: ago(60 * 24 * 6) },
+  { id: "c-modules", title: "Write unit tests for ModuleLoader", projectId: "p-kk", updatedAt: ago(60 * 24 * 7) },
   { id: "c-loose", title: "Which local model next?", updatedAt: ago(60 * 3) },
 ];
 
@@ -124,10 +125,16 @@ const contexts: Record<string, ChatContext> = {
 
 const adminSettings: AdminSettings = {
   appName: "Kreative Kompanion", smtpHost: "", smtpPort: 587, smtpTls: "starttls", smtpUser: "", smtpFrom: "", smtpReplyTo: "",
-  colorBrand: "#5c398e", colorLinkDark: "#f3941f", colorLinkLight: "#8f4700", colorAccent: "#f3941f",
+  colorBrand: "#5c398e", colorLinkDark: "#c9b2f7", colorLinkLight: "#5c398e", colorAccent: "#c9b2f7",
 };
 
 const messages: Message[] = [
+  // LOOK-01: the chat of the task that is ready to review, so its route shows above a real conversation.
+  { id: "m-mod1", chatId: "c-modules", author: "user", at: ago(60 * 24 * 7), text: "Add tests for the module loader. Cover a missing file and a wrong version." },
+  {
+    id: "m-mod2", chatId: "c-modules", author: "orchestrator", at: ago(60 * 24 * 7 - 6),
+    text: "The loader now has 11 tests, and all of them pass. They showed one real bug: a module with the wrong version loaded as empty instead of giving an error. I fixed that too.",
+  },
   // BLD-01: a Blender render from a chat tool, shown as a picture in the answer.
   { id: "m-bl1", chatId: "c-blender", author: "user", at: ago(60 * 24 * 5), text: "Render a monkey on a plane." },
   {
@@ -214,8 +221,8 @@ const tasks: Task[] = [
   },
   {
     id: "t2", projectId: "p-kk", title: "Write unit tests for ModuleLoader",
-    state: "in_review", progress: 0.9, step: "DeepSeek is reviewing", role: "reviewer",
-    model: "DeepSeek", runner: "soucouyant (Linux)", workspace: "Container · 2 cores · 4 GB",
+    state: "in_review", progress: 0.9, step: "11 of 11 tests pass", role: "reviewer",
+    model: "DeepSeek", runner: "soucouyant (Linux)", workspace: "Container · 2 cores · 4 GB", chatId: "c-modules",
     events: [
       { kind: "diff", at: ago(12), file: "tests/ModuleLoaderTests.cpp", added: 118, removed: 0 },
       { kind: "tool", at: ago(10), tool: "shell", detail: "ctest --output-on-failure  (11/11 passed)", ok: true },
@@ -462,7 +469,7 @@ export class MockApi implements KompanionApi {
       t.progress = Math.min(1, t.progress + 0.03);
       if (t.progress >= 1) {
         t.state = "in_review";
-        t.step = "DeepSeek is reviewing";
+        t.step = "The tests pass";
         t.events.push({ kind: "step", at: new Date().toISOString(), text: "Cheap checks passed, sent to the reviewer" });
       } else if (t.progress > 0.8 && t.step !== "Running the tests") {
         t.step = "Running the tests";
@@ -713,7 +720,7 @@ export class MockApi implements KompanionApi {
       done: mine.filter((t) => t.state === "done").length,
       total: mine.length,
       running: mine.filter((t) => t.state === "running").length,
-      needsYou: mine.filter((t) => t.state === "needs_input" || t.state === "failed").length,
+      needsYou: mine.filter((t) => t.state === "needs_input" || t.state === "waiting_resources" || t.state === "failed").length,
       inReview: mine.filter((t) => t.state === "in_review").length,
       goals: [],
       next: mine.filter((t) => t.state === "queued").slice(0, 3).map((t) => ({ id: t.id, title: t.title, ready: true })),

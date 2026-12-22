@@ -9,12 +9,12 @@ export type CardStyle = Partial<Record<CardKind, KindStyle>>;
 
 export const KINDS: CardKind[] = ["read", "edit", "run", "network", "system", "git"];
 
-/** Defaults from the Kreative Kompas palette: purple first, orange second. */
+/** Defaults from the Kreative Kompas palette, all purple: orange stays for what needs the user (LOOK-01). */
 export const DEFAULT_STYLE: Record<CardKind, KindStyle> = {
   read: { label: "Read", color: "#5c398e" },      // violet
-  edit: { label: "Edit", color: "#f3941f" },      // orange
+  edit: { label: "Edit", color: "#8f6ad6" },      // middle violet
   run: { label: "Run command", color: "#cca9ff" }, // lilac
-  network: { label: "Network", color: "#fde7cc" }, // orange tint
+  network: { label: "Network", color: "#e4d8fb" }, // light lilac
   system: { label: "Package / system", color: "#bf4eff" }, // neon (a background highlight, never text)
   git: { label: "Git", color: "#2c1f3f" },        // plum-2
 };

@@ -82,7 +82,7 @@ for (const scheme of ["dark", "light"] as const) {
     await setColour(page, "run", "#000000");
     await page.keyboard.press("Escape");
     await expect(page.locator("#settings")).toBeHidden();
-    await expect(page.locator(".pc-action .card-kind").first()).toHaveCSS("border-left-color", "rgb(255, 255, 255)");
+    await expect(page.locator(".pc-action .card-kind").first()).toHaveCSS("border-top-color", "rgb(255, 255, 255)");
     expect(await failures(page)).toEqual([]);
   });
 }

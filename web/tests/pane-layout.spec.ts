@@ -50,12 +50,14 @@ test.describe("Right pane and composer layout", () => {
     expect(a).not.toBe("rgba(0, 0, 0, 0)");
   });
 
-  test("the Computer picker lines up with the message box", async ({ page }) => {
+  test("the Computer picker sits inside the message box", async ({ page }) => {
     await openDemo(page);
     await page.click("#left .new-chat");
     const box = async (sel: string) => page.locator(sel).first().evaluate((e) => { const r = e.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right) }; });
     const pick = await box(".pc-pick");
     const composer = await box("#composer");
-    expect(pick).toEqual(composer);
+    // LOOK-01: the picker is one of the chips in the box, no longer a row of its own above it.
+    expect(pick.l).toBeGreaterThan(composer.l);
+    expect(pick.r).toBeLessThan(composer.r);
   });
 });

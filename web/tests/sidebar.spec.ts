@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openDevices } from "./nav";
 
 // SIDEBAR-FIX: at every sidebar width (from the 260 px minimum up) and on a 390 px phone, the values on the
 // right of each row (badges, counts, times, the options button) stay fully inside the sidebar; titles give way
@@ -55,9 +56,9 @@ for (const scheme of ["light", "dark"] as const) {
 }
 
 // The right panel (tasks, machines…) has values on the right of its rows too (counts, GB, watts, states).
-async function rightOffenders(page: import("@playwright/test").Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const pane = document.querySelector("#right") as HTMLElement;
+async function rightOffenders(page: import("@playwright/test").Page, sel = "#right"): Promise<string[]> {
+  return page.evaluate((sel) => {
+    const pane = document.querySelector(sel) as HTMLElement;
     const limit = pane.getBoundingClientRect().right - 0.5;
     const out: string[] = [];
     if (pane.scrollWidth > pane.clientWidth + 1) out.push(`pane scrolls sideways (${pane.scrollWidth} > ${pane.clientWidth})`);
@@ -71,21 +72,30 @@ async function rightOffenders(page: import("@playwright/test").Page): Promise<st
       if (r.right > limit) out.push(`${el.tagName.toLowerCase()}.${el.className} "${(el.textContent ?? "").trim().slice(0, 24)}" ends at ${Math.round(r.right)} > ${Math.round(limit)}`);
     }
     return out;
-  });
+  }, sel);
 }
 
 for (const scheme of ["light", "dark"] as const) {
-  for (const tab of ["tasks", "machines"]) {
+  for (const tab of ["tasks", "activity"]) {
     test(`right panel ${tab} keeps its values visible at the minimum width (${scheme})`, async ({ page }) => {
       await page.setViewportSize({ width: 1400, height: 900 });
       await page.emulateMedia({ colorScheme: scheme });
       await page.addInitScript(() => localStorage.setItem("kk.layout", JSON.stringify({ right: 260 })));
       await page.goto("/?demo");
       await page.click("button.found-server");
-      await page.locator(`[data-action="tab"][data-tab="${tab}"]`).first().click();
+      await page.locator(`#right [data-action="tab"][data-tab="${tab}"]`).click();
       const box = await page.locator("#right").boundingBox();
       expect(Math.round(box!.width)).toBeLessThanOrEqual(262);
       await expect.poll(() => rightOffenders(page), { timeout: 4000 }).toEqual([]);
     });
   }
+  // LOOK-01: the computers have a page of their own; it is at its narrowest beside the sidebar just above phone width.
+  test(`the Devices page keeps its values visible when it is narrow (${scheme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 900 });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/?demo");
+    await page.click("button.found-server");
+    await openDevices(page, "machines");
+    await expect.poll(() => rightOffenders(page, "#devices"), { timeout: 4000 }).toEqual([]);
+  });
 }

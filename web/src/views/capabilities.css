@@ -9,19 +9,20 @@
 
 .caps { max-width: 72rem; margin: 0 auto; padding: 0.75rem 1rem 2rem; }
 .caps-head { padding: 0.25rem 0 0.5rem; }
-.caps-title h1 { font-size: 1.25rem; line-height: 1.3; }
 .caps-title p { font-size: 0.85rem; }
 
 .caps-group { margin-top: 1.25rem; }
-.caps-group h2 { font-size: 0.95rem; font-weight: 600; margin-bottom: 0.5rem; display: flex; gap: 0.4rem; align-items: baseline; }
+.caps-group h2 { margin-bottom: 0.6rem; display: flex; gap: 0.4rem; align-items: baseline; }
 .caps-group h2 .muted { font-weight: 400; font-variant-numeric: tabular-nums; }
 
 .caps-cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
 
 .task.cap { display: flex; flex-direction: column; min-width: 0; background: var(--surface); transition: transform 160ms ease; }
 .cap:hover { transform: translateY(-1px); }
-.cap.s-failed { border-left: 3px solid var(--bad); }
-.cap.s-needs_input { border-left: 3px solid var(--attn); }
+.cap.s-failed { border: 1px solid var(--bad); }
+/* A warning about a thing (little memory left, a licence): orange stays for what waits for the user. */
+.task.cap.s-needs_input { border: 1px solid var(--bad); }
+.cap.s-needs_input .chip.state { color: var(--bad); }
 .cap .task-main { flex: 1; align-content: start; min-width: 0; cursor: default; }
 .cap button.task-main { cursor: pointer; text-align: left; }
 .cap-head { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }

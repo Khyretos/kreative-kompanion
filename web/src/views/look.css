@@ -1,0 +1,528 @@
+/* LOOK-01: shared looks: titles, section heads, item titles, details; selected, pointed at, focused; the work list, the route line, the Devices page and the phone's bottom bar. */
+
+/* Part 1, text levels */
+.page-title {
+    margin: 0;
+    font-size: 1.625rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    color: var(--fg-strong);
+    overflow-wrap: anywhere;
+}
+
+.section-head {
+    margin: 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--muted);
+    text-transform: none;
+}
+
+.section-head.attn {
+    color: var(--attn);
+}
+
+.section-head .count {
+    font-weight: 500;
+    color: var(--muted);
+    margin-left: 0.35rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.item-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--fg-strong);
+}
+
+.item-detail {
+    font-size: 0.8125rem;
+    font-weight: 400;
+    line-height: 1.4;
+    color: var(--muted);
+}
+
+.item-detail.attn {
+    color: var(--attn);
+}
+
+.item-detail.bad {
+    color: var(--bad);
+}
+
+/* Part 2, the work list */
+.work {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--line);
+}
+
+.work-group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+}
+
+.work-group .section-head {
+    padding: 0.25rem 0.625rem 0;
+}
+
+.work-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+}
+
+.work-row {
+    position: relative;
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+    padding: 0.5rem 0.625rem;
+    border-radius: 10px;
+    text-align: left;
+}
+
+.work-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--muted);
+}
+
+.work-project {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.work-time {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+
+.work-title,
+.work-detail {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.work-title {
+    font-weight: 500;
+}
+
+.lines {
+    flex: none;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+}
+
+.lines .add {
+    color: var(--good);
+}
+
+.lines .del {
+    color: var(--bad);
+}
+
+.work-fold {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.35rem 0;
+    color: inherit;
+    font: inherit;
+    border-radius: 6px;
+}
+
+.work-fold .icon {
+    width: 0.95rem;
+    height: 0.95rem;
+    color: var(--muted);
+}
+
+.work-fold > span:first-child {
+    flex: 1;
+}
+
+.work-failed {
+    color: var(--bad);
+    font-weight: 500;
+}
+
+.work-more {
+    width: 100%;
+    padding: 0.35rem 0.625rem;
+    border-radius: 8px;
+    font-size: 0.8125rem;
+    color: var(--link);
+    text-align: left;
+}
+
+.work-empty {
+    padding: 0.5rem 0.625rem;
+}
+
+/* Part 3, one look for each state */
+@media (hover: hover) {
+    .work-row:hover,
+    .work-more:hover,
+    .work-fold:hover,
+    .page-link:hover {
+        background: var(--hover);
+    }
+
+    .tabs [role="tab"]:not([aria-selected="true"]):hover {
+        color: var(--fg);
+        background: var(--hover);
+    }
+}
+
+.work-row[aria-current],
+.page-link[aria-current],
+.nav-item[aria-current] {
+    background: var(--surface-2);
+    box-shadow: inset 3px 0 0 var(--accent);
+    color: var(--fg-strong);
+}
+
+.work-row[aria-current] .work-title,
+.nav-item[aria-current] .nav-title,
+.project-head[aria-current] .project-name,
+.page-link[aria-current] {
+    font-weight: 700;
+}
+
+.work-row:focus-visible,
+.work-more:focus-visible,
+.work-fold:focus-visible,
+.page-link:focus-visible,
+.bottom-bar button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.tabs [role="tab"][aria-selected="true"] {
+    color: var(--fg-strong);
+    font-weight: 700;
+    background: transparent;
+    box-shadow: inset 0 -3px 0 var(--accent);
+    border-radius: 0;
+}
+
+.tabs [role="tab"] {
+    font-weight: 500;
+    color: var(--muted);
+    padding: 0.5rem 0.6rem;
+}
+
+/* Part 4, the route line */
+.route-slot:empty {
+    display: none;
+}
+
+.route-slot {
+    padding: 0.75rem 1.25rem 0;
+}
+
+.route {
+    container-type: inline-size;
+    width: min(46rem, 100%);
+    margin-inline: auto;
+    padding: 0.9rem 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--card);
+    display: grid;
+    gap: 0.6rem;
+}
+
+.route-text {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--muted);
+}
+
+.route-text .attn {
+    color: var(--attn);
+    font-weight: 600;
+}
+
+.route-stops {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.route-stop {
+    position: relative;
+    display: grid;
+    justify-items: start;
+    align-content: start;
+    gap: 0.15rem;
+    padding-right: 0.75rem;
+    min-width: 0;
+}
+
+.route-dot {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin-bottom: 0.3rem;
+    border-radius: 50%;
+    border: 2px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+}
+
+.route-dot .icon {
+    width: 0.85rem;
+    height: 0.85rem;
+}
+
+.route-stop:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 11px;
+    left: 30px;
+    right: 6px;
+    height: 2px;
+    background: var(--line);
+}
+
+.route-stop.s-done:not(:last-child)::after {
+    background: var(--brand);
+}
+
+.route-stop.s-done .route-dot {
+    background: var(--user-bubble);
+    border-color: var(--user-bubble);
+    color: var(--accent);
+}
+
+.route-stop.s-now .route-dot {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.route-stop.s-you .route-dot {
+    background: var(--attn);
+    border-color: var(--attn);
+    color: var(--on-attn);
+}
+
+.route-stop.s-failed .route-dot {
+    background: var(--bad);
+    border-color: var(--bad);
+    color: var(--bg);
+}
+
+.route-name {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.route-stop.s-done .route-name,
+.route-stop.s-now .route-name,
+.route-stop.s-you .route-name,
+.route-stop.s-failed .route-name {
+    color: var(--fg-strong);
+}
+
+.route-detail {
+    font-size: 0.8125rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.route-cost {
+    margin: 0;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.8125rem;
+    color: var(--muted);
+}
+
+@container (min-width: 30rem) {
+    .route-text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+@container (max-width: 29.99rem) {
+    .route-stops {
+        gap: 4px;
+    }
+
+    .route-stop {
+        padding-right: 0;
+    }
+
+    .route-stop:not(:last-child)::after {
+        display: none;
+    }
+
+    .route-dot {
+        width: 100%;
+        height: 5px;
+        margin: 0;
+        border: 0;
+        border-radius: 3px;
+        background: var(--line);
+        box-shadow: none;
+    }
+
+    .route-dot .icon,
+    .route-name,
+    .route-detail {
+        display: none;
+    }
+
+    .route-stop.s-done .route-dot,
+    .route-stop.s-now .route-dot {
+        background: var(--accent);
+    }
+
+    .route-stop.s-now .route-dot {
+        opacity: 0.6;
+    }
+}
+
+/* Part 5, the Devices page and the phone's bottom bar */
+.shell .devices-pane {
+    display: none;
+    background: var(--bg);
+    overflow-y: auto;
+}
+
+.shell[data-section="devices"] .center,
+.shell[data-section="devices"] .right,
+.shell[data-section="devices"] .resize-handle[data-side="right"],
+.shell[data-section="devices"] .collapse-btn[data-side="right"] {
+    display: none;
+}
+
+.shell[data-section="devices"] .devices-pane {
+    display: block;
+    grid-column: 2 / -1;
+    grid-row: 1;
+}
+
+.devices {
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 1.5rem 2rem 2rem;
+}
+
+.devices .tabs {
+    border-bottom: 1px solid var(--line);
+    margin: 0.75rem 0 0;
+}
+
+.devices .task-groups {
+    padding: 1rem 0;
+    overflow: visible;
+}
+
+.devices .group h3 {
+    padding-left: 0;
+}
+
+.devices .today {
+    grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+}
+
+.devices .refresh,
+.devices .pair {
+    max-width: 28rem;
+}
+
+.devices .gpu-head {
+    justify-content: flex-start;
+}
+
+.devices .machines {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+    gap: 1rem;
+    align-items: start;
+}
+
+.devices .machine {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 1.1rem;
+}
+
+.bottom-bar {
+    display: none;
+}
+
+@media (max-width: 760px) {
+    .shell[data-section="devices"] .devices-pane {
+        grid-column: 1 / -1;
+    }
+
+    .devices {
+        padding: 0.75rem 1rem 2rem;
+    }
+
+    .bottom-bar {
+        position: absolute;
+        inset: auto 0 0 0;
+        z-index: 25;
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
+        height: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+        padding-bottom: env(safe-area-inset-bottom, 0);
+        background: var(--surface);
+        border-top: 1px solid var(--line);
+    }
+
+    .bottom-bar button {
+        display: grid;
+        justify-items: center;
+        align-content: center;
+        gap: 2px;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: var(--muted);
+    }
+
+    .bottom-bar .icon {
+        width: 22px;
+        height: 22px;
+    }
+
+    .bottom-bar [aria-current] {
+        color: var(--accent);
+        font-weight: 700;
+        box-shadow: inset 0 3px 0 var(--accent);
+    }
+
+    .shell[data-section="chat"]:not([data-pane="left"]) .bottom-bar {
+        display: none;
+    }
+}

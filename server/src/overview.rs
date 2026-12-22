@@ -141,7 +141,7 @@ pub fn progress(rows: &[TaskRow], deps: &[(String, String)]) -> Value {
         .collect();
     json!({
         "done": count(&["done"]), "total": tasks.len(), "running": count(&["running"]),
-        "needsYou": count(&["needs_input", "failed", "refused"]), "inReview": count(&["in_review"]),
+        "needsYou": count(&["needs_input", "waiting_resources", "failed", "refused"]), "inReview": count(&["in_review"]),
         "goals": goals, "next": next,
     })
 }

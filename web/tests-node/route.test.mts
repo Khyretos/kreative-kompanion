@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+
+// LOOK-01: the route of a task (Plan, Code, Checks, Review, You), core/route.ts.
+const out = await build({
+  entryPoints: [new URL("../src/core/route.ts", import.meta.url).pathname],
+  bundle: true, format: "esm", platform: "node", write: false, logLevel: "silent",
+});
+const { routeOf, routeText } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`);
+
+const task = (state: string, step = "", progress = 0, more: object = {}) => ({ id: "t", projectId: "p", title: "T", state, step, progress, role: "worker", model: "Qwen", events: [], ...more });
+const states = (t: object) => routeOf(t).map((s: { state: string }) => s.state).join(" ");
+
+test("five stops, always in the same order", () => {
+  assert.deepEqual(routeOf(task("queued")).map((s: { id: string }) => s.id), ["plan", "code", "checks", "review", "you"]);
+  assert.deepEqual(routeOf(task("queued")).map((s: { label: string }) => s.label), ["Plan", "Code", "Checks", "Review", "You"]);
+});
+
+test("a task that waits to start has done nothing", () => assert.equal(states(task("queued")), "todo todo todo todo todo"));
+
+test("a running task is where its step says", () => {
+  assert.equal(states(task("running", "checking the folder")), "now todo todo todo todo");
+  assert.equal(states(task("running", "planning")), "now todo todo todo todo");
+  assert.equal(states(task("running", "Step 2/5: add the flag", 0.16)), "done now todo todo todo");
+  assert.equal(states(task("running", "review, round 1", 0.85)), "done done done now todo");
+});
+
+test("a running task without a known step goes by its progress", () => {
+  assert.equal(states(task("running", "", 0)), "now todo todo todo todo");
+  assert.equal(states(task("running", "Building in the container", 0.62)), "done now todo todo todo");
+  assert.equal(states(task("running", "", 0.8)), "done done now todo todo");
+  assert.equal(states(task("running", "", 0.9)), "done done done now todo");
+});
+
+test("it is your turn when it asks or is ready", () => {
+  assert.equal(states(task("in_review", "", 0.9)), "done done done done you");
+  assert.equal(states(task("needs_input", "which one?", 0.3)), "done todo todo todo you");
+  assert.equal(states(task("waiting_resources", "Needs the GPU", 0)), "todo todo todo todo you");
+  assert.equal(states(task("needs_input", "the review found a problem", 0.85)), "done done done todo you");
+});
+
+test("done is done everywhere, failed shows where", () => {
+  assert.equal(states(task("done", "", 1)), "done done done done done");
+  assert.equal(states(task("failed", "the build broke", 0.4)), "done failed todo todo todo");
+  assert.equal(states(task("failed", "", 0)), "failed todo todo todo todo");
+});
+
+test("details say only what is known", () => {
+  const d = (t: object) => Object.fromEntries(routeOf(t).map((s: { id: string; detail: string }) => [s.id, s.detail]));
+  assert.deepEqual(d(task("queued")), { plan: "", code: "", checks: "", review: "", you: "" });
+  assert.deepEqual(d(task("running", "Step 1/2: x", 0.1, { runner: "Desktop" })), { plan: "", code: "Qwen on Desktop", checks: "", review: "", you: "" });
+  assert.equal(d(task("running", "Step 1/2: x", 0.1)).code, "Qwen");
+  assert.equal(d(task("running", "review, round 2", 0.85)).review, "Round 2");
+  assert.equal(d(task("in_review")).you, "Look and merge");
+  assert.equal(d(task("needs_input")).you, "Answer the question");
+  assert.equal(d(task("waiting_resources")).you, "Say when it may run");
+  assert.equal(d(task("in_review", "", 0.9, { events: [
+    { kind: "review", at: "", model: "DeepSeek", verdict: "fail", note: "a" }, { kind: "review", at: "", model: "DeepSeek", verdict: "pass", note: "b" }] })).review, "DeepSeek: pass");
+});
+
+test("one sentence for a screen reader and the phone", () => {
+  assert.equal(routeText(routeOf(task("in_review"))), "Planned, coded, checked, reviewed. Your turn.");
+  assert.equal(routeText(routeOf(task("running", "Step 1/2: x", 0.1))), "Planned. Now: Code.");
+  assert.equal(routeText(routeOf(task("queued"))), "Not started yet.");
+  assert.equal(routeText(routeOf(task("done"))), "Planned, coded, checked, reviewed. Done.");
+  assert.equal(routeText(routeOf(task("failed", "", 0.4))), "Planned. Failed at: Code.");
+});

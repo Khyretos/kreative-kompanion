@@ -53,6 +53,8 @@ struct Row {
     /// ending, a model call or a step of a running run); none for a task Kompanion never ran.
     active_runs: i64,
     last_activity: Option<String>,
+    /// LOOK-01: the task's own chat (made when Kompanion first ran it), so a click on the task opens it.
+    chat_id: Option<String>,
 }
 
 fn to_json(r: Row, deps: Vec<String>) -> Value {
@@ -61,11 +63,11 @@ fn to_json(r: Row, deps: Vec<String>) -> Value {
         "state": r.state, "position": r.position, "progress": r.progress, "step": r.step,
         "role": r.role, "model": r.model, "source": r.source, "updatedAt": r.updated_at, "effort": r.effort, "events": [],
         "parentId": r.parent_id, "kind": r.kind, "dependsOn": deps,
-        "activeRun": r.active_runs > 0, "lastActivity": r.last_activity,
+        "activeRun": r.active_runs > 0, "lastActivity": r.last_activity, "chatId": r.chat_id,
     })
 }
 
-const COLUMNS: &str = "id, project_id, title, description, state, position, progress, step, role, model, source, updated_at, effort, parent_id, kind,
+const COLUMNS: &str = "id, project_id, title, description, state, position, progress, step, role, model, source, updated_at, effort, parent_id, kind, chat_id,
     (SELECT COUNT(*) FROM runs r WHERE r.task_id = tasks.id AND r.status = 'running') AS active_runs,
     (SELECT MAX(x) FROM (
         SELECT MAX(COALESCE(r.ended_at, r.started_at)) AS x FROM runs r WHERE r.task_id = tasks.id
@@ -507,13 +509,16 @@ mod tests {
             "INSERT INTO runs (id, task_id, user_id, chat_id, machine_id, folder, started_at, status) VALUES ('r1','tb','u1','c1','m1','/x','2026-10-24T10:00:00Z','running')",
             "INSERT INTO calls (id, user_id, chat_id, run_id, role, provider_id, model_id, reason, request, response, ms, at) VALUES ('k1','u1','c1','r1','worker','p','m','r','{}','\"\"',1,'2026-10-24T10:05:00Z')",
             "INSERT INTO pc_actions (id, chat_id, user_id, machine_id, tool, summary, state, created_at, run_id) VALUES ('a1','c1','u1','m1','{}','ls','running','2026-10-24T10:06:00Z','r1')",
+            "UPDATE tasks SET chat_id = 'c1' WHERE id = 'tb'",
         ] {
             sqlx::query(q).execute(&db).await.unwrap();
         }
         let a = to_json(one(&db, "ta", "u1").await.unwrap(), vec![]);
         assert_eq!((a["activeRun"].as_bool(), a["lastActivity"].as_str()), (Some(false), None));
+        assert!(a["chatId"].is_null(), "a task that never ran has no chat of its own");
         let b = to_json(one(&db, "tb", "u1").await.unwrap(), vec![]);
         assert_eq!((b["activeRun"].as_bool(), b["lastActivity"].as_str()), (Some(true), Some("2026-10-24T10:06:00Z")));
+        assert_eq!(b["chatId"].as_str(), Some("c1"));
         sqlx::query("UPDATE runs SET status = 'done', ended_at = '2026-10-24T10:09:00Z'").execute(&db).await.unwrap();
         let b = to_json(one(&db, "tb", "u1").await.unwrap(), vec![]);
         assert_eq!((b["activeRun"].as_bool(), b["lastActivity"].as_str()), (Some(false), Some("2026-10-24T10:09:00Z")));

@@ -1,5 +1,5 @@
-// Left pane: pinned chats, projects (expandable, with their chats and tasks),
-// loose chats, settings. Each chat has a menu: pin, rename, archive, delete.
+// Left pane: the work list (LOOK-01), pinned chats, projects (expandable, with their chats and
+// tasks), loose chats, and the app's other pages. Each chat has a menu: pin, rename, archive, delete.
 import { t } from "../core/i18n";
 import { html, type SafeHtml } from "../core/html";
 import { relTime } from "../core/time";
@@ -7,12 +7,14 @@ import type { AppState } from "../state";
 import type { Chat, Project, Task } from "../api/types";
 import { icon } from "./icons";
 import { logoUrl } from "../core/logo";
+import { workList } from "../core/worklist";
+import { renderWorkList } from "./worklist";
 
 const TASKS_SHOWN = 6;
 
 export function renderSidebar(s: AppState): SafeHtml {
   const chatRow = (c: Chat, showProject = false) => {
-    const active = c.id === s.activeChatId;
+    const active = c.id === s.activeChatId && s.section === "chat";
     const menuOpen = s.chatMenuId === c.id;
     const main = s.renamingChatId === c.id
       ? html`<form class="rename" data-id="${c.id}">
@@ -51,6 +53,9 @@ export function renderSidebar(s: AppState): SafeHtml {
   const pinned = s.chats.filter((c) => c.pinned);
   // PROJ-ARCHIVE: archived projects are hidden unless "Show archived" is on; then they come last.
   const newest = (a: Project, b: Project) => b.updatedAt.localeCompare(a.updatedAt);
+  // With another page open (Devices, Settings), only that page is marked: nothing in the lists below it.
+  const inChat = s.section === "chat";
+  const here = (id: string): boolean => inChat && s.activeProjectId === id;
   const active = s.projects.filter((p) => !p.archivedAt).sort(newest);
   const archived = s.projects.filter((p) => p.archivedAt).sort(newest);
   // The Chats list shows every chat (project chats with a badge), newest first.
@@ -73,7 +78,7 @@ export function renderSidebar(s: AppState): SafeHtml {
           return html`
           <li class="project ${open ? "open" : ""} ${p.archivedAt ? "archived" : ""} ${s.projectMenuId === p.id ? "menu-open" : ""}">
             <div class="project-row">
-              <button class="project-head ${s.activeProjectId === p.id ? "active" : ""}" data-action="project" data-id="${p.id}"
+              <button class="project-head ${here(p.id) ? "active" : ""}" data-action="project" data-id="${p.id}" ${here(p.id) ? html`aria-current="true"` : ""}
                 aria-expanded="${open ? "true" : "false"}" title="${p.description}">
                 ${icon(open ? "chevron-down" : "chevron-right")}${icon("folder")}<span class="project-name">${p.name}</span>${p.role && p.role !== "owner" ? html`<span class="chip shared-chip">shared by ${p.ownerName ?? "someone"}</span>` : ""}${p.archivedAt ? html`<span class="chip archived-chip">Archived</span>` : ""}
                 ${n ? html`<span class="badge attn" title="${n} waiting for you">${n}</span>` : ""}
@@ -91,12 +96,12 @@ export function renderSidebar(s: AppState): SafeHtml {
             </div>
             ${open ? html`
               <ul>
-                <li><button class="nav-item thread-row ${thread && s.activeChatId === thread.id ? "active" : ""}" data-action="open-thread" data-project="${p.id}"
-                  ${thread && s.activeChatId === thread.id ? html`aria-current="page"` : ""}>${icon("spark")}<span class="nav-title">Project thread</span></button></li>
+                <li><button class="nav-item thread-row ${inChat && thread && s.activeChatId === thread.id ? "active" : ""}" data-action="open-thread" data-project="${p.id}"
+                  ${inChat && thread && s.activeChatId === thread.id ? html`aria-current="page"` : ""}>${icon("spark")}<span class="nav-title">Project thread</span></button></li>
                 ${s.chats.filter((c) => c.projectId === p.id && !c.pinned && !c.thread).map((c) => chatRow(c))}
                 ${shown.slice(0, s.allTasksShown.has(p.id) ? undefined : TASKS_SHOWN).map((t) => html`
                   <li class="task-line state-${t.state}">
-                    <button class="nav-item ${s.openTaskId === t.id ? "active" : ""}" data-action="open-task" data-id="${t.id}" title="${t.title}">
+                    <button class="nav-item ${inChat && s.openTaskId === t.id ? "active" : ""}" data-action="open-task" data-id="${t.id}" ${inChat && s.openTaskId === t.id ? html`aria-current="true"` : ""} title="${t.title}">
                       <span class="task-dot" aria-hidden="true"></span><span class="nav-title">${t.title}</span>
                     </button>
                   </li>`)}
@@ -109,17 +114,25 @@ export function renderSidebar(s: AppState): SafeHtml {
           </li>`;
   };
 
+  // The app's other pages; the open one is marked like every selected row.
+  const page = (id: AppState["section"], ico: string, label: string) => html`
+      <button class="nav-item page-link ${s.section === id ? "active" : ""}" data-action="${id}" ${s.section === id ? html`aria-current="page"` : ""}>${icon(ico)} ${label}</button>`;
+
   return html`
     <div class="pane-head">
       <div class="server" title="${s.server?.url ?? ""}">
         <img class="server-logo" src="${logoUrl(s.logoVersion)}" alt="" width="28" height="28">
-        <span><strong>${s.server?.name ?? ""}</strong><small><span class="dot ok" aria-hidden="true"></span> Connected</small></span>
+        <strong class="server-name">${s.server?.name ?? ""}</strong>
+        <h1 class="page-title only-phone">Work</h1>
       </div>
       <button class="icon-btn only-phone" data-action="pane" data-pane="main" aria-label="Close">${icon("close")}</button>
     </div>
-    <button class="search-field" data-action="search" aria-keyshortcuts="Control+K">${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button>
-    <button class="btn new-chat" data-action="new-chat">${icon("plus")} New chat</button>
-    <nav class="nav" aria-label="Projects and chats">
+    <div class="find-row">
+      <button class="search-field" data-action="search" aria-keyshortcuts="Control+K">${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button>
+      <button class="btn primary new-chat" data-action="new-chat" aria-label="New chat" title="New chat">${icon("plus")}</button>
+    </div>
+    <nav class="nav" aria-label="Work, projects and chats">
+      ${renderWorkList(workList(s.tasks, s.projects, s.agents, !!s.showArchived), { taskId: s.section === "chat" ? s.openTaskId : undefined, chatId: s.section === "chat" ? s.activeChatId : undefined, toggled: s.navCollapsed })}
       ${pinned.length ? html`
         <div class="nav-head">${fold("pinned", "pin", "Pinned", pinned.length)}</div>
         ${closed("pinned") ? "" : html`<ul class="loose">${pinned.map((c) => chatRow(c))}</ul>`}` : ""}
@@ -154,17 +167,27 @@ export function renderSidebar(s: AppState): SafeHtml {
       ${closed("chats") ? "" : html`<ul class="loose">${loose.map((c) => chatRow(c, true))}</ul>`}
     </nav>
     <div class="account">
-      ${s.features.assets ? html`<button class="nav-item ${s.section === "assets" ? "active" : ""}" data-action="assets"
-        ${s.section === "assets" ? html`aria-current="page"` : ""}>${icon("box")} Assets</button>` : ""}
-      ${s.features.gpus ? html`<button class="nav-item ${s.section === "studio" ? "active" : ""}" data-action="studio"
-        ${s.section === "studio" ? html`aria-current="page"` : ""}>${icon("image")} Studio</button>` : ""}
-      <button class="nav-item ${s.section === "capabilities" ? "active" : ""}" data-action="capabilities"
-        ${s.section === "capabilities" ? html`aria-current="page"` : ""}>${icon("spark")} Capabilities</button>
-      <button class="nav-item settings-link" data-action="settings">${icon("gear")} Settings</button>
+      ${page("devices", "pc", "Devices")}
+      ${page("capabilities", "box", "Models and tools")}
+      ${s.features.gpus ? page("studio", "image", "Studio") : ""}
+      ${s.features.assets ? page("assets", "library", "Library") : ""}
+      ${page("settings", "gear", "Settings")}
       <div class="user-row">
         <span class="avatar" aria-hidden="true">${(s.userName ?? "?").slice(0, 1).toUpperCase()}</span>
         <span class="nav-title">${s.userName ?? ""}</span>
         <button class="btn small" data-action="logout">${icon("logout")} Sign out</button>
       </div>
     </div>`;
+}
+
+/** LOOK-01: the phone's bottom bar: the work list and the three pages used most. */
+export function renderBottomBar(s: AppState): SafeHtml {
+  const work = s.section === "chat";
+  const tab = (on: boolean, ico: string, label: string, target: SafeHtml) =>
+    html`<button type="button" ${target} ${on ? html`aria-current="page"` : ""}>${icon(ico)}<span>${label}</span></button>`;
+  return html`
+    ${tab(work, "tasks", "Work", html`data-action="work"`)}
+    ${tab(s.section === "devices", "pc", "Devices", html`data-action="devices"`)}
+    ${s.features.gpus ? tab(s.section === "studio", "image", "Studio", html`data-action="studio"`) : ""}
+    ${tab(s.section === "settings", "gear", "Settings", html`data-action="settings"`)}`;
 }

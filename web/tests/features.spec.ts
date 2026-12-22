@@ -12,7 +12,7 @@ test("all areas on: Assets in the menu, GPUs on the Capabilities page", async ({
   await openDemo(page);
   await expect(page.locator('[data-action="assets"]')).toBeVisible();
   await page.click('[data-action="capabilities"]');
-  await expect(page.locator("#caps h1")).toHaveText("Capabilities");
+  await expect(page.locator("#caps h1")).toHaveText("Models and tools");
   await expect(page.locator("#caps")).toContainText("GPUs");
 });
 
@@ -20,7 +20,7 @@ test("assets and gpus off: no Assets item, no GPU section", async ({ page }) => 
   await openDemo(page, { assets: false, gpus: false });
   await expect(page.locator('[data-action="assets"]')).toHaveCount(0);
   await page.click('[data-action="capabilities"]');
-  await expect(page.locator("#caps h1")).toHaveText("Capabilities");
+  await expect(page.locator("#caps h1")).toHaveText("Models and tools");
   await expect(page.locator(".tl-gpu")).toHaveCount(0);
   await expect(page.locator("#caps")).not.toContainText("No GPUs configured");
 });

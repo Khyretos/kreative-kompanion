@@ -18,7 +18,7 @@ async function open(opts = {}) {
   const page = await ctx.newPage();
   await page.goto(base + "/?demo");
   await page.click("button.found-server");
-  await page.locator("#left").waitFor();
+  await page.locator("#left").waitFor({ state: "attached" }); // on a phone the list starts out of sight
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
@@ -54,12 +54,14 @@ await page.locator(".tasks .task-main", { hasText: "Profile shader compile times
 await shot(page, "04-task.png");
 await page.click('[data-action="close-task"]');
 
-await page.click('[data-action="tab"][data-tab="machines"]');
+await page.click('#left [data-action="devices"]');
 await shot(page, "06-machines.png");
 
 await page.click('[data-action="tab"][data-tab="access"]');
 await shot(page, "07-access.png");
 
+await page.goto(base + "/?demo");
+await page.click("button.found-server");
 await page.click('[data-action="tab"][data-tab="activity"]');
 await shot(page, "08-activity.png");
 

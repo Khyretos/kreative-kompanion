@@ -92,7 +92,7 @@ export function webPushRow(s: AppState): SafeHtml {
 
 const DEFAULTS: AdminSettings = {
   appName: "", smtpHost: "", smtpPort: 587, smtpTls: "starttls", smtpUser: "", smtpFrom: "", smtpReplyTo: "",
-  colorBrand: "#5c398e", colorLinkDark: "#f3941f", colorLinkLight: "#8f4700", colorAccent: "#f3941f",
+  colorBrand: "#5c398e", colorLinkDark: "#c9b2f7", colorLinkLight: "#5c398e", colorAccent: "#c9b2f7",
 };
 
 const LANGS: [string, string][] = [["", "Detect"], ["en", "English"], ["es", "Spanish"], ["nl", "Dutch"]];

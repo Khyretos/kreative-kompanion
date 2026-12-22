@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 
 // UX-ROUND2: foldable sidebar headers, undo and redo in the message box, zoom, the message and picture menus with
 // reactions, step cards with a state icon, an editable title, a working Export and a stopping agent that explains itself.
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64");
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQ0lEQVR42u3PQQkAAAgEsItmGtMZ0gp+hcEKLF3zWgQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQErhbpB9jiDf0KyAAAAABJRU5ErkJggg==", "base64");
 
 async function openDemo(page: Page, query = "demo", width = 1500, height = 900): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.goto(`/?${query}`);
   await page.click("button.found-server");
-  await expect(page.locator("#left")).toBeVisible();
+  await expect(page.locator("#left")).toBeAttached(); // on a phone the chat shows first
 }
 
 async function answeredChat(page: Page): Promise<void> {

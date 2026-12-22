@@ -13,13 +13,13 @@ A self-hosted, FOSS companion. You talk to one orchestrator per project; tasks r
 | ![Sign-in with single sign-on](docs/screenshots/01-sign-in.png) | ![Connect to a server](docs/screenshots/02-connect.png) |
 | Sign-in with single sign-on (Keycloak or any OIDC provider) | Connect by link or find the server on your network |
 | ![Dashboard](docs/screenshots/03-dashboard.png) | ![Task](docs/screenshots/04-task.png) |
-| Projects, the orchestrator chat and the task board | A task: runs, review state, and where it runs |
+| One work list for all projects, the orchestrator chat and the task board | A task: runs, review state, and where it runs |
 | ![Run steps](docs/screenshots/05-run-steps.png) | ![Machines](docs/screenshots/06-machines.png) |
 | A task running step by step on a computer | CPU, RAM, GPU load and watts of every machine |
 | ![Access](docs/screenshots/07-access.png) | ![Activity](docs/screenshots/08-activity.png) |
 | Access grants per computer and folder | Activity: every step and grant, per computer |
-| ![Capabilities](docs/screenshots/09-capabilities.png) | ![Assets](docs/screenshots/10-assets.png) |
-| Capabilities: models, GPUs and the GPU timeline | The asset library with previews and AI tags |
+| ![Models and tools](docs/screenshots/09-capabilities.png) | ![Assets](docs/screenshots/10-assets.png) |
+| Models and tools: models, GPUs and the GPU timeline | The asset library with previews and AI tags |
 | ![Games](docs/screenshots/11-games.png) | ![Search](docs/screenshots/12-search.png) |
 | Games: what a game needs, picked from the library | One search for tasks, chats, projects, assets and settings (Ctrl K) |
 | ![Models and roles](docs/screenshots/13-models-and-roles.png) | ![Light theme](docs/screenshots/14-light-theme.png) |
@@ -35,9 +35,10 @@ The banner source is `docs/branding/banner.html`; `docs/branding/render-banner.m
 - Chat with any OpenAI-compatible or Anthropic model, streaming, a full log of every model call; roles (orchestrator, worker, reviewer and teacher) per project.
 - Overseer (the eye chip in the composer): an assistant that sees all your projects and tasks. Ask it for a status, plan a project with it (it proposes tasks you create with one click, a new project included), and let it add context to running tasks (Settings > Overseer, off by default: then it suggests and you send). Its model is the Overseer role, so a local model, Claude, OpenAI, DeepSeek or any OpenAI-compatible server works (`[[provider]]` examples in `server/kompanion.example.toml`).
 - Sign-in with password or OIDC single sign-on; new people get an account on their first SSO sign-in; separate data per user.
-- Runner on each PC (`runner/`): pairing with a one-time code, CPU/RAM/disk/GPU stats, tools limited to the folders and time you grant (Access tab), with approval cards for anything else.
+- Runner on each PC (`runner/`): pairing with a one-time code, CPU/RAM/disk/GPU stats, tools limited to the folders and time you grant (Devices > Access), with approval cards for anything else.
 - Tasks run by themselves on a computer: a plan with a "done when", steps under your grants, a check command, review and up to three fix rounds; progress live in the task's own chat.
-- Capabilities page: models, computers, tools, MCP servers, indexes and skills, live.
+- One work list in the sidebar, grouped by what a task needs: Needs you, Working, Ready to review, Done. A task shows its route: Plan, Code, Checks, Review, You.
+- Models and tools page: models, computers, tools, MCP servers, indexes and skills, live.
 - Knowledge for chats: collections of your documents (uploads of Markdown, text, HTML and PDF, or Open WebUI's collections kept in step), searched by words and by meaning, linked to projects; answers cite their sources (`docs/knowledge.md`).
 - Voice: push-to-talk with Whisper and replies read aloud with Kokoro, both on your own server; nothing is stored.
 - Asset library: index of your game assets with previews, AI tags, packs, licences, and per game the assets it needs and uses.

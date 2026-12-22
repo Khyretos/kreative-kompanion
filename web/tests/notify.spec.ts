@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openPage } from "./nav";
 
 // NOTIFY: which events, which channels, quiet hours, push in this browser, mail set by the server.
 async function settings(page: Page, scheme: "light" | "dark" = "dark", width = 1280): Promise<void> {
@@ -6,8 +7,7 @@ async function settings(page: Page, scheme: "light" | "dark" = "dark", width = 1
   await page.setViewportSize({ width, height: 900 });
   await page.goto("/?demo");
   await page.click("button.found-server");
-  if (width < 768) await page.locator('[data-action="pane"][data-pane="left"]').first().click().catch(() => undefined);
-  await page.locator('[data-action="settings"]').first().click();
+  await openPage(page, "settings");
   await expect(page.locator("#notify-form")).toBeVisible();
 }
 

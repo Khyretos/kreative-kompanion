@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openDevices } from "./nav";
 
 async function openDemo(page: Page): Promise<void> {
   await page.goto("/?demo");
@@ -35,7 +36,7 @@ test.describe("PC Agent approval cards", () => {
     // Finished steps leave the pinned area and show inline in the chat.
     await expect(page.locator("#messages details.step").last().locator("summary .step-status")).toHaveAttribute("title", "done");
     
-    await page.click('[data-action="tab"][data-tab="access"]');
+    await openDevices(page, "access");
     const section = page.locator("section.group", { hasText: "soucouyant" });
     // The demo already has a system grant ending in about 3 h (ACC-01). Wait for it to render,
     // then check Approve added no new 24 h grant (a bare count() raced the render).
@@ -52,7 +53,7 @@ test.describe("PC Agent approval cards", () => {
     
     await expect(page.locator("#messages details.step").last().locator("summary .step-status")).toHaveAttribute("title", "done");
     
-    await page.click('[data-action="tab"][data-tab="access"]');
+    await openDevices(page, "access");
     const section = page.locator("section.group", { hasText: "soucouyant" });
     const row = section.locator("li.grant-row").filter({ hasText: "system" }).filter({ hasText: "packages" });
     await expect(row).toHaveCount(1);

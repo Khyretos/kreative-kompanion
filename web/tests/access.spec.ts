@@ -1,11 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openDevices } from "./nav";
 
 // ACC-01 (Kees, 2026-10-06): one list of what Kompanion may do per computer: times, renew, permanent
 // only after an explicit "I understand", expired grants kept for a week.
 async function openAccess(page: Page): Promise<void> {
   await page.goto("/?demo");
   await page.click("button.found-server");
-  await page.locator('[data-action="tab"][data-tab="access"]').first().click();
+  await openDevices(page, "access");
   await expect(page.locator(".grant-row").first()).toBeVisible();
 }
 const souc = (page: Page) => page.locator('section.group[data-machine="soucouyant"]');

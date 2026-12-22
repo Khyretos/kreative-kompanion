@@ -53,9 +53,9 @@ for (const scheme of ["dark", "light"] as const) {
     const tiles = o.locator(".ov-tiles .ov-tile");
     await expect(tiles).toHaveCount(4);
     await expect(o.locator('.ov-tile[data-tile="progress"] .ov-num')).toHaveText(/^\d+\/\d+$/);
-    // kk-engine has nothing waiting for Kees, so the tile stays calm (orange only when > 0).
-    await expect(o.locator('.ov-tile[data-tile="needs"] .ov-num')).toHaveText("0");
-    await expect(o.locator('.ov-tile[data-tile="needs"]')).not.toHaveClass(/attn/);
+    // One kk-engine task waits for a yes on what it may use, and that counts too (LOOK-01), so the tile is orange.
+    await expect(o.locator('.ov-tile[data-tile="needs"] .ov-num')).toHaveText("1");
+    await expect(o.locator('.ov-tile[data-tile="needs"]')).toHaveClass(/attn/);
     await expect(o.locator('.ov-tile[data-tile="activity"] .ov-num')).not.toHaveText("");
     // About: clamped with "Show more", which opens the rest.
     const about = o.locator(".ov-about");
@@ -198,7 +198,7 @@ test("tiles follow the width of the overview, not the window; the progress bar i
   await expect.poll(columns("250px")).toBe(2);
   await expect.poll(columns("340px")).toBe(4);
   // The progress bar uses the primary plum (--brand), not the orange accent.
-  await expect(o.locator(".ov-bar > span")).toHaveCSS("background-color", "rgb(92, 57, 142)");
+  await expect(o.locator(".ov-bar > span")).toHaveCSS("background-color", "rgb(102, 64, 172)");
   const brand = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--brand").trim());
-  expect(brand.toLowerCase()).toBe("#5c398e");
+  expect(brand.toLowerCase()).toBe("#6640ac");
 });

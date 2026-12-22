@@ -15,7 +15,7 @@ test.describe("Overseer (OVR-01)", () => {
     const chip = page.locator("#overseer-slot .overseer-chip");
     await expect(chip).toHaveAttribute("aria-pressed", "false");
     await expect(chip).toHaveAttribute("title", /Turn on Loquendo/);
-    await expect(chip).toHaveCSS("border-top-left-radius", "5px");
+    await expect(chip).toHaveCSS("border-top-left-radius", "9px");
     await chip.click();
     await expect(chip).toHaveAttribute("aria-pressed", "true");
     await expect(chip).toContainText("Loquendo");
@@ -43,7 +43,7 @@ test.describe("Overseer (OVR-01)", () => {
     // UI-04: one compact 26px size, also at phone width.
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(chip).toBeVisible();
-    await expect.poll(() => chip.evaluate((el) => el.getBoundingClientRect().height)).toBe(26);
+    await expect.poll(() => chip.evaluate((el) => el.getBoundingClientRect().height)).toBe(34);
     expect(errors).toEqual([]);
   });
 

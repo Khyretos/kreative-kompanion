@@ -31,9 +31,9 @@ test.describe("Layout", () => {
     test(`no header control is clipped at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       
-      const tabs = ["tasks", "machines", "access"];
+      const tabs = ["tasks", "activity", "facts"];
       for (const tab of tabs) {
-        await page.click('[data-action="tab"][data-tab="' + tab + '"]');
+        await page.click('#right [data-action="tab"][data-tab="' + tab + '"]');
         
         const clipped = await page.evaluate(() => {
           const head = document.querySelector("#right .pane-head");

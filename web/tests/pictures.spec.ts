@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openPage } from "./nav";
 
 // VISION-01: whether a model sees pictures is shown with how that is known, and an admin can say it or test it. A model
 // behind an alias (OVMS "Coder" is a Qwen3.5 with a vision encoder) was wrongly treated as blind because of its name;
@@ -47,8 +48,7 @@ test("VISION-01: the controls fit a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/?demo");
   await page.click("button.found-server");
-  await page.locator('[data-action="pane"][data-pane="left"]').first().click().catch(() => undefined);
-  await page.locator('[data-action="settings"]').first().click();
+  await openPage(page, "settings");
   const coder = row(page, "deepseek-chat");
   await expect(coder.locator(".vis-select")).toBeVisible();
   await expect(async () => {

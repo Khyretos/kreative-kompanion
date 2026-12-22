@@ -70,8 +70,8 @@ const VIEWS: { name: string; open: (page: Page) => Promise<void> }[] = [
   { name: "studio", open: async (page) => { await page.locator('[data-action="studio"]').first().evaluate((el) => (el as HTMLElement).click()); } },
   { name: "search dialog", open: async (page) => { await page.locator('[data-action="search"]').first().evaluate((el) => (el as HTMLElement).click()); } },
   { name: "chat menu", open: async (page) => { await page.locator('[data-action="chat-menu"]').first().evaluate((el) => (el as HTMLElement).click()); } },
-  { name: "machines", open: async (page) => { await page.locator('[data-action="tab"][data-tab="machines"]').first().evaluate((el) => (el as HTMLElement).click()); } },
-  { name: "access", open: async (page) => { await page.locator('[data-action="tab"][data-tab="access"]').first().evaluate((el) => (el as HTMLElement).click()); } },
+  { name: "machines", open: async (page) => { for (const b of ['#left [data-action="devices"]', '[data-action="tab"][data-tab="machines"]']) await page.locator(b).first().evaluate((el) => (el as HTMLElement).click()); } },
+  { name: "access", open: async (page) => { for (const b of ['#left [data-action="devices"]', '[data-action="tab"][data-tab="access"]']) await page.locator(b).first().evaluate((el) => (el as HTMLElement).click()); } },
 ];
 
 for (const scheme of ["light", "dark"] as const) {

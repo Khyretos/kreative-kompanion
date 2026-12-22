@@ -23,7 +23,9 @@ import { saveText, onCodeAction, setCodeTheme, applyCodeTheme, applyLigatures, s
 import { onMediaAction } from "./core/media";
 import { paneProject, store, loadPcChoice, savePcChoice, type AppState } from "./state";
 import { showConnect } from "./views/connect";
-import { renderSidebar } from "./views/sidebar";
+import { renderBottomBar, renderSidebar } from "./views/sidebar";
+import { renderDevices } from "./views/devices";
+import { renderRoute } from "./views/routeline";
 import { backStep } from "./back";
 import { accept as acceptFiles, release as releaseFiles, renderPending, type Pending } from "./views/attach";
 import type { Attached } from "./core/attachments";
@@ -36,8 +38,8 @@ import { paneTabs, renderTasks, setAssetThumbs } from "./views/tasks";
 import { openFacts, renderFacts } from "./views/facts";
 import { filterDeps, setDep } from "./views/deppicker";
 import { composeDescription } from "./views/taskdesc";
-import { renderMachines, REFRESH_STEPS, setGpuView, markUpdating, unmarkUpdating } from "./views/machines";
-import { confirmPermanent, grantFromForm, renderAccess, type GrantView } from "./views/access";
+import { REFRESH_STEPS, markUpdating, unmarkUpdating } from "./views/machines";
+import { confirmPermanent, grantFromForm, type GrantView } from "./views/access";
 import { renderPcActions, renderPcPicker } from "./views/pcactions";
 import { renderLessons } from "./views/lessons";
 import { AssetsView } from "./views/assets";
@@ -161,18 +163,21 @@ async function start(server: Server): Promise<void> {
       <main class="pane center">
         <header class="conv-head" id="conv-head"></header>
         <div class="tasks-overview-slot" id="tasks-overview-slot"></div>
+        <div class="route-slot" id="route-slot"></div>
         <div class="messages" id="messages">
           <div class="empty-slot" id="empty-slot"></div>
           <div class="msg-list" id="msg-list" role="log" aria-live="polite"></div>
         </div>
-        <div class="composer-wrap"><div id="lessons"></div><div id="pc-actions"></div><div id="pc-slot"></div>${composer()}</div>
+        <div class="composer-wrap"><div id="lessons"></div><div id="pc-actions"></div>${composer()}</div>
       </main>
-      <section class="pane assets-pane" id="assets" aria-label="Assets"></section>
-      <section class="pane caps-pane" id="caps" aria-label="Capabilities"></section>
+      <section class="pane devices-pane" id="devices" aria-label="Devices"></section>
+      <section class="pane assets-pane" id="assets" aria-label="Library"></section>
+      <section class="pane caps-pane" id="caps" aria-label="Models and tools"></section>
       <section class="pane studio-pane" id="studio" aria-label="Studio"></section>
       <aside class="pane right" id="right" aria-label="Tasks"></aside>
       <div class="scrim" data-action="pane" data-pane="main"></div>
       <section class="pane settings-pane" id="settings" aria-label="Settings"></section>
+      <nav class="bottom-bar" id="bottom-bar" aria-label="Main"></nav>
     </div>`);
 
   const [projects, chats, tasks, providers, roles, machines, today, status] = await Promise.all([
@@ -203,8 +208,7 @@ async function followHash(): Promise<void> {
   if (!id) return;
   history.replaceState(null, "", location.pathname + location.search);
   if (kind === "task" && store.get().tasks.some((t) => t.id === id)) {
-    store.set({ openTaskId: id, rightTab: "tasks", pane: "right" });
-    $(".shell").dispatchEvent(new CustomEvent("kk-expand", { detail: "right" }));
+    await showTask(id);
   } else if (kind === "chat" && msg) {
     await jumpToMessage(id, msg);
   } else if (kind === "chat") {
@@ -244,8 +248,7 @@ function openSearchPalette(opener?: HTMLElement | null): void {
 async function goTo(r: SearchResult): Promise<void> {
   switch (r.kind) {
     case "task":
-      store.set({ openTaskId: r.id, rightTab: "tasks", pane: "right", section: "chat" });
-      $(".shell").dispatchEvent(new CustomEvent("kk-expand", { detail: "right" }));
+      await showTask(r.id);
       return;
     case "chat":
       await openChat(r.id);
@@ -289,11 +292,23 @@ async function goTo(r: SearchResult): Promise<void> {
   }
 }
 
-/** Opens a task's detail from outside the task list (a notification click). */
-function openTaskById(id: string): void {
-  store.set({ openTaskId: id, rightTab: "tasks", pane: "right", section: "chat" });
+/** The chat a task has of its own (made when Kompanion first ran it), when it is still there. */
+const taskChat = (s: AppState, id: string | undefined): string | undefined => {
+  const chatId = s.tasks.find((t) => t.id === id)?.chatId;
+  return chatId && s.chats.some((c) => c.id === chatId) ? chatId : undefined;
+};
+
+/** LOOK-01: opens a task from anywhere: its own chat in the middle (when it has one) and its detail in the
+ *  side panel, which opens even when it was collapsed. A phone shows the chat, else the detail. */
+async function showTask(id: string | undefined): Promise<void> {
+  const own = taskChat(store.get(), id);
+  if (own && own !== store.get().activeChatId) await openChat(own);
+  store.set({ openTaskId: id, rightTab: "tasks", pane: own ? "main" : "right", section: "chat" });
   $(".shell").dispatchEvent(new CustomEvent("kk-expand", { detail: "right" }));
 }
+
+/** Opens a task from outside the task list (a notification click). */
+const openTaskById = (id: string): void => void showTask(id).catch(showError);
 
 /** PC-SYNC: the chat's computer as the server keeps it (the same on every device), else this browser's last pick. */
 function chatPc(chatId: string | undefined): string | undefined {
@@ -318,11 +333,18 @@ async function openChat(chatId?: string): Promise<void> {
   store.set({ lessons: chatId ? await api.listLessons(chatId).catch(() => []) : [] });
 }
 
+/** LOOK-01: the Devices page, on its computers or on what may be done on them. */
+function showDevices(tab: AppState["devicesTab"]): void {
+  store.set({ section: "devices", devicesTab: tab, pane: "main", chatMenuId: undefined });
+  if (tab === "access") void loadAccess();
+}
+
 let messageList: KeyedList<MessageView> | undefined;
 
 let firstRender = true;
 let lastPcKey = "";
 let lastHeader = "";
+let lastRoute = "";
 
 /** True when any of these state fields changed since the last render. */
 const changed = (s: AppState, prev: AppState, keys: (keyof AppState)[]) => firstRender || keys.some((k) => s[k] !== prev[k]);
@@ -375,6 +397,8 @@ function render(s: AppState, prev: AppState): void {
   if (s.section === "assets" && (s.section !== prev.section || firstRender)) assetsView?.show();
   if (s.section !== prev.section || firstRender) watchCapabilities(s.section === "capabilities");
   if (s.section === "capabilities" && changed(s, prev, ["capabilities", "section", "gpuTimeline", "gpuRange", "features", "knowledge", "knowledgeUploads", "projects"])) mount($("#caps"), renderCapabilities(s.capabilities, s.gpuTimeline, s.gpuRange, s.features.gpus, renderKnowledge(s.knowledge, s.projects, s.knowledgeUploads)));
+  if (s.section === "devices" && changed(s, prev, ["section", "devicesTab", "machines", "today", "machinesRefresh", "tasks", "pairing", "gpuOpen", "gpuPins", "cardStyle", "grants", "accessHistory"])) remount($("#devices"), renderDevices(s));
+  if (changed(s, prev, ["section", "features"])) mount($("#bottom-bar"), renderBottomBar(s));
   if (s.section === "studio") {
     // The form and the library render apart, so a finished image doesn't touch what is being typed.
     if (s.section !== prev.section || firstRender) mount($("#studio"), h`<div class="studio">
@@ -386,7 +410,7 @@ function render(s: AppState, prev: AppState): void {
 
   if (changed(s, prev, ["chats", "projects", "tasks", "activeChatId", "activeProjectId", "expandedProjects",
     "chatMenuId", "movingChatId", "renamingChatId", "server", "userName", "logoVersion", "section", "allTasksShown", "openTaskId",
-    "projectMenuId", "showArchived", "newProjectOpen", "newProjectError", "navCollapsed"])) {
+    "projectMenuId", "showArchived", "newProjectOpen", "newProjectError", "navCollapsed", "agents", "features"])) {
     remount($("#left"), renderSidebar(s));
     const menu = document.querySelector<HTMLElement>(".chat-row.menu-open .menu, .project.menu-open .menu");
     if (menu) placeMenu(menu);
@@ -409,6 +433,12 @@ function render(s: AppState, prev: AppState): void {
       mount($("#conv-head"), head);
       if (chipFocused) document.getElementById("ov-chip")?.focus();
     }
+  }
+  // LOOK-01: the route of the task this chat belongs to.
+  if (changed(s, prev, ["tasks", "activeChatId", "taskCosts"])) {
+    const own = s.activeChatId ? s.tasks.find((x) => x.chatId === s.activeChatId) : undefined;
+    const line = own ? renderRoute(own, s.taskCosts?.taskId === own.id ? s.taskCosts.cost : null) : h``;
+    if (line.value !== lastRoute) { lastRoute = line.value; mount($("#route-slot"), line); }
   }
   if (s.editingTitle && !prev.editingTitle) {
     const input = document.querySelector<HTMLInputElement>("#conv-head form.title-edit input");
@@ -469,12 +499,10 @@ function render(s: AppState, prev: AppState): void {
   }
   lastPcKey = pcKey;
   const rightKeys: (keyof AppState)[] = s.rightTab === "tasks"
-    ? ["rightTab", "tasks", "projects", "openTaskId", "editingTaskId", "taskScope", "activeProjectId", "activeChatId", "chats", "projectAssets", "devSettings", "assetPick", "runCheck", "taskRuns", "taskCosts", "taskFilter", "collapsedGroups", "machines", "showArchived", "overviews", "overviewEditing", "overviewMore", "overviewActivityAll", "overviewPreview", "overviewOpen", "overviewOpen", "memberError", "paneProjectId"]
-    : s.rightTab === "access" ? ["rightTab", "grants", "accessHistory", "machines"]
+    ? ["rightTab", "section", "tasks", "projects", "openTaskId", "editingTaskId", "taskScope", "activeProjectId", "activeChatId", "chats", "projectAssets", "devSettings", "assetPick", "runCheck", "taskRuns", "taskCosts", "taskFilter", "collapsedGroups", "machines", "showArchived", "overviews", "overviewEditing", "overviewMore", "overviewActivityAll", "overviewPreview", "overviewOpen", "overviewOpen", "memberError", "paneProjectId"]
     : s.rightTab === "activity" ? ["rightTab", "activity", "activityFilter", "weeklyCosts"]
     : s.rightTab === "facts" ? ["rightTab", "facts", "factsKey", "factsQuery", "editingFactId", "factsHidden", "projects", "activeChatId", "paneProjectId"]
-    : s.rightTab === "agents" ? ["rightTab", "agents", "tasks"]
-    : ["rightTab", "machines", "today", "machinesRefresh", "tasks", "pairing", "gpuOpen", "gpuPins", "cardStyle"];
+    : ["rightTab", "agents", "tasks"];
   // Never rebuild the task editor under the user's hands; only when it opens or closes.
   const editing = s.rightTab === "tasks" && s.editingTaskId && s.editingTaskId === prev.editingTaskId && !firstRender;
   // The open task's W2 runs (for its report): loaded when it opens and when tasks change.
@@ -499,16 +527,10 @@ function render(s: AppState, prev: AppState): void {
       ${renderFacts({ view: s.factsKey === factsKey(s) ? s.facts : undefined, projectName: s.projects.find((p) => p.id === s.facts?.projectId)?.name, query: s.factsQuery, editingId: s.editingFactId, hidden: s.factsHidden })}` : s.rightTab === "activity" ? h`
       <div class="pane-head">${paneTabs(s)}
         <button class="icon-btn only-narrow" data-action="pane" data-pane="main" aria-label="Close">✕</button></div>
-      ${renderActivity(s.activity, s.activityFilter, s.weeklyCosts)}` : s.rightTab === "agents" ? h`
+      ${renderActivity(s.activity, s.activityFilter, s.weeklyCosts)}` : h`
       <div class="pane-head">${paneTabs(s)}
         <button class="icon-btn only-narrow" data-action="pane" data-pane="main" aria-label="Close">✕</button></div>
-      ${renderAgents(s.agents)}` : s.rightTab === "access" ? h`
-      <div class="pane-head">${paneTabs(s)}
-        <button class="icon-btn only-narrow" data-action="pane" data-pane="main" aria-label="Close">✕</button></div>
-      ${renderAccess(s.machines.filter((m) => m.id !== "server").map((m) => ({ id: m.id, name: m.name, os: m.os })), s.grants, s.accessHistory)}` : h`
-      <div class="pane-head">${paneTabs(s)}
-        <button class="icon-btn only-narrow" data-action="pane" data-pane="main" aria-label="Close">✕</button></div>
-      ${(setGpuView(s.gpuOpen, s.gpuPins), renderMachines(s.machines, s.today, s.machinesRefresh, s.pairing, s.machineName))}`);
+      ${renderAgents(s.agents)}`);
     showSelectedTab();
     // Task descriptions are markdown, rendered sanitised after mounting.
     for (const el of document.querySelectorAll<HTMLElement>("[data-md-task]")) {
@@ -1142,6 +1164,9 @@ function wire(shell: HTMLElement): void {
       if (!store.get().chats.some((c) => c.id === chatId)) store.set({ chats: await api.listChats() });
       await openChat(chatId);
     },
+    devices: () => showDevices(store.get().devicesTab),
+    // LOOK-01: the phone's Work button: the work list, from any page.
+    work: () => store.set({ section: "chat", pane: "left", chatMenuId: undefined }),
     assets: () => store.set({ section: "assets", pane: "main", chatMenuId: undefined }),
     capabilities: () => store.set({ section: "capabilities", pane: "main", chatMenuId: undefined }),
     // STU-01: the Studio section; the first type and its first size are picked.
@@ -1438,8 +1463,8 @@ function wire(shell: HTMLElement): void {
       requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-action="tasks-overview-filter"][data-filter="${el.dataset.filter}"]`)?.focus());
     },
     "tasks-overview-task": (el) => {
-      store.set({ tasksOverviewOpen: false, openTaskId: el.dataset.id, rightTab: "tasks", pane: "right", section: "chat" });
-      $(".shell").dispatchEvent(new CustomEvent("kk-expand", { detail: "right" }));
+      store.set({ tasksOverviewOpen: false });
+      return showTask(el.dataset.id);
     },
     "tasks-overview-back": () => {
       const id = store.get().tasksOverviewTaskId;
@@ -1803,11 +1828,7 @@ function wire(shell: HTMLElement): void {
     search: (el) => openSearchPalette(el),
     // Opens the task detail from anywhere (sidebar, chat, task list): back to the chat
     // section, Tasks tab, and the right panel shown even when it was collapsed.
-    "open-task": (el) => {
-      store.set({ openTaskId: el.dataset.id, rightTab: "tasks", pane: "right", section: "chat" });
-      // To .shell itself (resize.ts listens there; `shell` here is the outer root).
-      $(".shell").dispatchEvent(new CustomEvent("kk-expand", { detail: "right" }));
-    },
+    "open-task": (el) => showTask(el.dataset.id),
     "dev-run": (el) => {
       const project = el.dataset.project ?? "", kind = (el.dataset.kind ?? "test") as "build" | "test" | "run";
       (el as HTMLButtonElement).disabled = true;
@@ -1886,8 +1907,8 @@ function wire(shell: HTMLElement): void {
       store.set({ allTasksShown: all });
     },
     tab: (el) => {
+      if (el.dataset.tab === "machines" || el.dataset.tab === "access") return showDevices(el.dataset.tab);
       store.set({ rightTab: el.dataset.tab as AppState["rightTab"], openTaskId: undefined });
-      if (el.dataset.tab === "access") void loadAccess();
       // The list and the week's costs arrive in one update: each on its own drew the whole tab again
       // while its cards were being read or clicked.
       if (el.dataset.tab === "activity") {
@@ -2600,14 +2621,14 @@ function wire(shell: HTMLElement): void {
     }, showError);
   });
 
-  // Machines tab: poll at the chosen rate, or on "Live" let the server push
+  // Devices page: poll at the chosen rate, or on "Live" let the server push
   // over the event stream (renewing the 15 s watch). Nothing while hidden.
   let lastPoll = 0, lastWatch = 0;
   setInterval(() => {
     const s = store.get();
     if (document.hidden) return;
     const now = Date.now();
-    if (s.rightTab !== "machines") {
+    if (s.section !== "devices" || s.devicesTab !== "machines") {
       // Other tabs (the Run form lists computers): keep who is online current every 20 s,
       // re-rendering only when that changes. Before, a list loaded during a server restart
       // said "offline" until the page was reloaded.

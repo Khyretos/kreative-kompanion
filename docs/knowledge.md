@@ -4,7 +4,7 @@ Collections of documents a chat can search; answers cite "[collection / document
 
 ## Add documents in the app
 
-Capabilities page > Knowledge: type a name and Create; open Details; Add files (Markdown, text, HTML, PDF; PDF needs a text layer, scanned PDFs without text are refused); a progress bar per file; a refused file shows why; uploading a file with the same name again replaces it; the trash button removes a document; Delete collection removes all of it.
+Models and tools page > Knowledge: type a name and Create; open Details; Add files (Markdown, text, HTML, PDF; PDF needs a text layer, scanned PDFs without text are refused); a progress bar per file; a refused file shows why; uploading a file with the same name again replaces it; the trash button removes a document; Delete collection removes all of it.
 
 ## Collections per project
 
