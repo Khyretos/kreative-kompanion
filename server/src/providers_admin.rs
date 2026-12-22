@@ -177,7 +177,7 @@ pub async fn list(State(s): State<AppState>, Extension(u): Extension<User>) -> A
     Ok(Json(json!({ "providers": list, "secretDirs": dirs })))
 }
 
-async fn save(s: &AppState, p: &ProviderConfig, new: bool) -> ApiResult<()> {
+pub(crate) async fn save(s: &AppState, p: &ProviderConfig, new: bool) -> ApiResult<()> {
     let kind = if p.kind == ProviderKind::Anthropic { "anthropic" } else { "openai-compatible" };
     let sql = if new {
         "INSERT INTO custom_providers (name, kind, base_url, local, api_key_env, api_key_file, max_tokens, context_window, updated_at, id, created_at)

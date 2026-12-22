@@ -89,6 +89,8 @@ mod sharing;
 mod statesum;
 mod scheduler_web;
 mod thread;
+mod solo;
+mod firststart;
 mod util;
 mod voice;
 mod windshift;
@@ -361,6 +363,7 @@ async fn main() -> anyhow::Result<()> {
         windshift::spawn(state.db.clone(), ws);
     }
     admin::ensure_admin(&state.db).await?;
+    solo::prepare(&state).await?;
     auth::ensure_setup_code(&state).await?;
 
     let api = Router::new()
@@ -386,6 +389,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/search", get(search::search))
         .route("/mail-logo.png", get(admin::get_mail_logo))
         .route("/setup", post(auth::setup))
+        .route("/first-start", get(firststart::get).post(firststart::pick))
         .route("/login", post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/auth/oidc/start", get(oidc::start))

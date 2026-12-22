@@ -397,6 +397,8 @@ export interface ServerStatus {
   name: string;
   version: string;
   setupNeeded: boolean;
+  solo?: boolean; // SOLO-01: no accounts here; without a user the request came from another computer
+  firstStart?: boolean; // SOLO-01: this admin has not picked a model yet
   user: string | null;
   admin?: boolean;
   adult?: boolean; // STU-01c: may use the questionable and explicit Studio ratings

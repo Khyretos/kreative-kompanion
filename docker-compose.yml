@@ -9,12 +9,14 @@ services:
     image: ${KOMPANION_IMAGE:-kreative-kompanion:latest}
     restart: unless-stopped
     ports:
-      - "${KOMPANION_PORT:-8080}:8080" # every interface; KOMPANION_PORT=127.0.0.1:8080 keeps it to this computer
+      - "${KOMPANION_SOLO:+127.0.0.1:}${KOMPANION_PORT:-8080}:8080" # every interface; KOMPANION_PORT=127.0.0.1:8080 keeps it to this computer
     extra_hosts:
       - "host.docker.internal:host-gateway" # reach a model server on this PC (e.g. Ollama) on Linux too
     env_file:
       - path: .env # optional settings and API keys
         required: false
+    environment:
+      KOMPANION_SOLO: ${KOMPANION_SOLO:-} # 1: no account, for one person on this computer only (the port above follows it)
     volumes:
       - kompanion-data:/data
       - ${KOMPANION_SKILLS_LOCAL_DIR:-kompanion-skills-local}:/skills-local:ro # private skill cards of this setup (SK-03), may be empty

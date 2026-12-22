@@ -99,6 +99,28 @@ Optional, all in files next to `docker-compose.yml`:
 Update: `git pull && docker compose up -d --build`. The server refuses to start, with a clear message
 and without touching anything, on a database from a newer version.
 
+### Just for yourself, on one computer
+
+No account and no code: start it with `KOMPANION_SOLO=1 docker compose up -d` (or put `KOMPANION_SOLO=1` in `.env`) and open
+<http://localhost:8080>. It answers on this computer only. To use it from other devices later, take the setting out and start
+again: the setup code then makes your account, and everything you made stays yours.
+
+The first screen looks for models on this computer (Ollama, LM Studio, llama.cpp, vLLM, Jan) and lets you pick one.
+
+Ollama on Linux answers only programs outside Docker until you tell it otherwise. Run `sudo systemctl edit ollama`, add these
+lines, and run `sudo systemctl restart ollama`:
+
+```ini
+[Unit]
+After=docker.service
+
+[Service]
+Environment="OLLAMA_HOST=172.17.0.1"
+```
+
+That is Docker's own address on this computer (`docker network inspect bridge` shows it if yours differs), so your network cannot
+reach Ollama. The `ollama` command then needs the same setting: `export OLLAMA_HOST=172.17.0.1`.
+
 ### Behind a reverse proxy (HTTPS)
 
 Forward your domain to port 8080 and keep the Host header (Nginx Proxy Manager, Caddy and Traefik

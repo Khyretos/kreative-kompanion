@@ -63,6 +63,9 @@ export interface KompanionApi {
   status(): Promise<ServerStatus>;
   setup(code: string, name: string, password: string): Promise<void>;
   login(name: string, password: string): Promise<void>;
+  /** SOLO-01: the model servers found on the server's computer, and the model for every role (nothing = skip). */
+  firstStart(): Promise<import("../views/firststart").FoundServer[]>;
+  pickFirstModel(pick?: { server: string; model: string }): Promise<void>;
   /** Signs out; returns the provider's sign-out page when single sign-on was used. */
   logout(): Promise<string | null>;
   setTheme(theme: ThemeChoice): Promise<void>;

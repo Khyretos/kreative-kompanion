@@ -18,6 +18,9 @@ pub struct Config {
     /// `KOMPANION_SECURE_COOKIES` overrides it.
     #[serde(default)]
     pub secure_cookies: Option<bool>,
+    /// SOLO-01: no accounts, for one person on this computer (solo.rs). KOMPANION_SOLO=1 sets it.
+    #[serde(default)]
+    pub solo: bool,
     /// Name shown for this server in the Machines panel.
     #[serde(default)]
     pub machine_name: Option<String>,
@@ -476,13 +479,18 @@ fn yes() -> bool {
     true
 }
 
+/// Docker and Podman each leave a file.
+fn in_container() -> bool {
+    ["/.dockerenv", "/run/.containerenv"].iter().any(|f| std::path::Path::new(f).exists())
+}
+
 /// The config used when there is no kompanion.toml: the example file, which fits the Docker image.
 pub const DEFAULT_CONFIG: &str = include_str!("../kompanion.example.toml");
 
 impl Config {
     /// Reads KOMPANION_CONFIG (default kompanion.toml). Without that file the built-in default
     /// (server/kompanion.example.toml) is used, so `docker compose up -d` needs no config file.
-    /// KOMPANION_ORIGIN, KOMPANION_MACHINE_NAME, KOMPANION_NTFY_URL and KOMPANION_SECURE_COOKIES apply on top of either.
+    /// KOMPANION_ORIGIN, KOMPANION_MACHINE_NAME, KOMPANION_NTFY_URL, KOMPANION_SOLO and KOMPANION_SECURE_COOKIES apply on top of either.
     pub fn load() -> Result<Self> {
         let path = std::env::var("KOMPANION_CONFIG").unwrap_or_else(|_| "kompanion.toml".into());
         let text = match std::fs::read_to_string(&path) {
@@ -497,6 +505,7 @@ impl Config {
         let mut config: Config = toml::from_str(&text).with_context(|| format!("parsing {path}"))?;
         config.apply_env(|k| std::env::var(k).ok())?;
         config.validate()?;
+        config.keep_local(in_container());
         Ok(config)
     }
 
@@ -526,6 +535,13 @@ impl Config {
                 self.push.servers.push(url);
             }
         }
+        if let Some(v) = var("KOMPANION_SOLO").filter(|v| !v.trim().is_empty()) {
+            self.solo = match v.trim().to_ascii_lowercase().as_str() {
+                "1" | "true" | "yes" | "on" => true,
+                "0" | "false" | "no" | "off" => false,
+                _ => bail!("KOMPANION_SOLO must be 1 or 0, got {v}"),
+            };
+        }
         if let Some(v) = var("KOMPANION_SECURE_COOKIES").filter(|v| !v.trim().is_empty()) {
             self.secure_cookies = Some(match v.trim().to_ascii_lowercase().as_str() {
                 "1" | "true" | "yes" | "on" => true,
@@ -534,6 +550,15 @@ impl Config {
             });
         }
         Ok(())
+    }
+
+    /// SOLO-01: a server without accounts listens on this computer only. In a container it can't: there the published
+    /// port decides, and docker-compose.yml puts that on 127.0.0.1 with the same setting.
+    fn keep_local(&mut self, in_container: bool) {
+        if self.solo && !in_container {
+            let port = self.bind.rsplit_once(':').map_or("8080", |(_, p)| p);
+            self.bind = format!("127.0.0.1:{port}");
+        }
     }
 
     fn validate(&self) -> Result<()> {
@@ -623,6 +648,15 @@ mod tests {
         assert_eq!(config.secure_cookies, Some(false));
         assert_eq!(config.push.servers, ["https://ntfy.example.org"]);
         assert_eq!(config.machine_name.as_deref(), Some("homeserver"));
+        assert!(!config.solo);
+        config.keep_local(false);
+        assert_eq!(config.bind, "0.0.0.0:8080");
+        config.apply_env(|k: &str| (k == "KOMPANION_SOLO").then(|| "1".to_string())).unwrap();
+        config.keep_local(true);
+        assert_eq!(config.bind, "0.0.0.0:8080");
+        config.keep_local(false);
+        assert_eq!(config.bind, "127.0.0.1:8080", "without accounts it listens on this computer only");
+        assert!(config.apply_env(|k: &str| (k == "KOMPANION_SOLO").then(|| "maybe".to_string())).is_err());
         let bad = |k: &str| (k == "KOMPANION_ORIGIN").then(|| "kk.example.org".to_string());
         assert!(config.apply_env(bad).is_err());
     }

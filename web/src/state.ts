@@ -6,6 +6,7 @@ export interface AppState {
   server?: Server;
   userName?: string; // signed-in user
   isAdmin: boolean;
+  solo: boolean; // SOLO-01: this server has no accounts
   isAdult: boolean; // STU-01c: the adult-content right (Studio ratings)
   mcpInfo: Record<string, string>; // UI-02: description per tool server
   mcpServers: string[]; // CHAT-01: tool servers a chat can turn on
@@ -170,6 +171,7 @@ export const store = new Store<AppState>({
   overviewOpen: {},
   assetPick: { project: "", q: "", items: [], busy: false },
   isAdmin: false,
+  solo: false,
   isAdult: false,
   theme: "system",
   machinesRefresh: 5,
