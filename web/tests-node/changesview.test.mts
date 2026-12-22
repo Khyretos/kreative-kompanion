@@ -144,6 +144,7 @@ test("saved points: folded away, newest first, each with a way back; none while 
   assert.match(o, /<button class="btn small" type="button" data-action="chg-back" data-id="2" aria-label="Go back to Step 1: &lt;b&gt;"[^>]*>Go back<\/button>/);
   assert.ok(!flat(renderChanges(view({ points, running: true }))).includes("chg-points"));
   assert.ok(!flat(renderChanges(view({ points, copy: false }))).includes("chg-points"));
+});
 
 test("a comment of a stopped task says so and can be sent again", () => {
   const sent = [comment({ state: "sent" })];
