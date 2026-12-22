@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openDevices } from "./devices";
+import { openDevices } from "./nav";
 
 async function openDemo(page: Page): Promise<void> {
   await page.goto("/?demo");

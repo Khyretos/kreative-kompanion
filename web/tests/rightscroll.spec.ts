@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { openDevices } from "./devices";
+import { openDevices } from "./nav";
 
 test.describe("Devices page scroll stability", () => {
   test.beforeEach(async ({ page }) => {

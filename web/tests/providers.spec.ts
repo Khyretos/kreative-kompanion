@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openPage } from "./nav";
 
 // PROV-UI: admins add, change and remove model providers in Settings; New project in the sidebar.
 async function settings(page: Page, scheme: "light" | "dark" = "dark", width = 1280): Promise<void> {
@@ -6,9 +7,7 @@ async function settings(page: Page, scheme: "light" | "dark" = "dark", width = 1
   await page.setViewportSize({ width, height: 900 });
   await page.goto("/?demo");
   await page.click("button.found-server");
-  // On a phone the sidebar (with Settings) slides in from the ☰ first.
-  if (width < 768) await page.locator('[data-action="pane"][data-pane="left"]').first().click().catch(() => undefined);
-  await page.locator('[data-action="settings"]').first().click();
+  await openPage(page, "settings");
   await expect(page.locator(".providers-settings")).toBeVisible();
   await expect(page.locator('.provider[data-provider="ovms"]')).toContainText("Set in kompanion.toml");
 }

@@ -58,9 +58,9 @@ test.describe("Automatic mode chip (AUTO-01)", () => {
     await openChat(page);
     const chip = page.locator("#autorun-slot .autorun-chip");
     await expect(chip).toBeVisible();
-    await expect.poll(() => chip.evaluate((el) => el.getBoundingClientRect().height)).toBe(26);
+    await expect.poll(() => chip.evaluate((el) => el.getBoundingClientRect().height)).toBe(34);
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(chip).toBeVisible();
-    await expect.poll(() => chip.evaluate((el) => el.getBoundingClientRect().height)).toBe(26);
+    await expect.poll(() => chip.evaluate((el) => el.getBoundingClientRect().height)).toBe(34); // LOOK-01: 34 px (40 px on a touch screen)
   });
 });

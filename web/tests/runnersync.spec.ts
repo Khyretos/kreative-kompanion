@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { openDevices } from "./devices";
+import { openDevices } from "./nav";
 
 // RUNNER-SYNC: a paired computer whose runner is older than the server's shows an Update button
 // (not just a chip); clicking it queues the update and the button says so. Phone width, both themes.

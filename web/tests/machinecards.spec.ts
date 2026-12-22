@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openDevices } from "./devices";
+import { openDevices } from "./nav";
 
 // MACHINES-CARDS (Kees, 2026-10-18): the Access tab must show which checkboxes and buttons belong to which
 // computer. Each computer is a card with its name as a real header; its folder and system forms sit inside it,

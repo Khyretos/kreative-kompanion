@@ -56,8 +56,8 @@ test.describe("Effort chip", () => {
     await page.setViewportSize({ width: 375, height: 800 });
     await page.waitForTimeout(100);
     const box = await chip.boundingBox();
-    // UI-04: chips are compact (26px) on phones too; only icon-only buttons keep the big touch target.
-    expect(box?.height).toBeLessThanOrEqual(28);
+    // LOOK-01: every composer chip is 34 px high (40 px on a touch screen, which this window is not).
+    expect(box?.height).toBe(34);
   });
 
   test("the chip text reaches 7:1 contrast in dark and light", async ({ page }) => {

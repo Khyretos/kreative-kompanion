@@ -1,13 +1,13 @@
 // STU-C3: "Has a helmet" on the OC sheet makes a pair (helmet on, face visible) shown as one card with a toggle.
 import { test, expect, type Page } from "@playwright/test";
+import { openPage } from "./nav";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
 async function open(page: Page) {
   await page.goto("/?demo");
   await page.click("button.found-server");
-  await page.click('#conv-head [data-action="pane"][data-pane="left"]');
-  await page.click('[data-action="studio"]');
+  await openPage(page, "studio");
   return page.locator("#studio");
 }
 

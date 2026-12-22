@@ -1,12 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openPage } from "./nav";
 
 // STU-UI1 (Kees, 2026-10-07): uniform type cards (title + badges), the chosen type's details beside them.
 async function openStudio(page: Page): Promise<void> {
   await page.goto("/?demo");
   await page.click("button.found-server");
-  const menu = page.locator('#conv-head [data-action="pane"][data-pane="left"]');
-  if ((page.viewportSize()?.width ?? 1280) < 760) await menu.click();
-  await page.click('[data-action="studio"]');
+  await openPage(page, "studio");
   await expect(page.locator('#studio .studio-types [role="radio"]').first()).toBeVisible();
 }
 

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openDevices } from "./devices";
+import { openDevices } from "./nav";
 
 // ACC-01 (Kees, 2026-10-06): one list of what Kompanion may do per computer: times, renew, permanent
 // only after an explicit "I understand", expired grants kept for a week.

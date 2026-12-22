@@ -891,9 +891,9 @@ a.attach-chip:hover { border-color: var(--accent); }
   .composer-wrap { padding: 0.5rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom, 0px)); }
   .composer-hint .hint-text { display: none; }
   .tools-menu button { min-height: 44px; }
-  /* HIST-01: the Tools menu spans the composer's row, so it never runs off the left edge of a phone. */
-  .tools, .tools-slot { position: static; }
-  .tools-menu { inset: auto 0 calc(100% + 0.35rem) 0; min-width: 0; max-width: none; }
+  /* HIST-01: the Tools and effort menus span the composer's row, so they never run off the left edge of a phone. */
+  .tools, .tools-slot, .effort, .effort-slot { position: static; }
+  .tools-menu, .effort-menu { inset: auto 0 calc(100% + 0.35rem) 0; min-width: 0; max-width: none; }
   .role { grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1212,7 +1212,7 @@ button[aria-busy="true"]::after {
 .task-run button { justify-self: start; }
 
 /* UI-01: the weekly token summary, a card like the activity cards below it. */
-.act-week { margin: 0.5rem 0.75rem 0; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.act-week { margin: 0.5rem 0.75rem 0; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
 .act-week-head { margin: 0 0 0.35rem; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .act-week-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: 0.4rem 0.75rem; margin: 0; }
 .act-week-stats dt { font-size: 0.75rem; color: var(--muted); }

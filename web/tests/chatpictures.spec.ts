@@ -18,7 +18,7 @@ test("a Blender render shows in the chat, outside pictures do not", async ({ pag
   await expect(img).toHaveAttribute("loading", "lazy");
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBe(1);
   const css = await img.evaluate((el) => { const s = getComputedStyle(el); return { maxWidth: s.maxWidth, radius: s.borderTopLeftRadius, display: s.display }; });
-  expect(css).toEqual({ maxWidth: "100%", radius: "8px", display: "block" });
+  expect(css).toEqual({ maxWidth: "100%", radius: "9px", display: "block" });
   await expect(body).toContainText("Here is Suzanne");
   expect(outside).toEqual([]);
 });

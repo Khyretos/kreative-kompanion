@@ -1,9 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openPage } from "./nav";
 
 async function openDemo(page: Page): Promise<void> {
   await page.goto("/?demo");
   await page.click("button.found-server");
-  await expect(page.locator("#left")).toBeVisible();
+  await expect(page.locator("#left")).toBeAttached(); // on a phone the chat shows first
 }
 
 test.describe("Settings page", () => {
@@ -68,8 +69,7 @@ test.describe("Settings page on a phone", () => {
   });
 
   test("phone menu button opens the sidebar", async ({ page }) => {
-    await page.click('#conv-head [data-action="pane"][data-pane="left"]');
-    await page.click('[data-action="settings"]');
+    await openPage(page, "settings");
     await expect(page.locator("#settings [data-action=\"pane\"][data-pane=\"left\"]")).toBeVisible();
     
     await page.click('#settings [data-action="pane"][data-pane="left"]');

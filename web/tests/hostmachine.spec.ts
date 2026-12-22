@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { openDevices } from "./devices";
+import { openDevices } from "./nav";
 
 // HOST-01: the server's own computer is one card (its paired runner takes over the server entry), and
 // Pair offers "This server's computer" until it is paired.
