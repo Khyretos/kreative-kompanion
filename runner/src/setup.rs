@@ -198,6 +198,8 @@ pub fn install_service() -> Result<(), String> {
     if !output.status.success() {
         return Err(format!("schtasks: {}", String::from_utf8_lossy(&output.stderr).trim()));
     }
+    // An older one that still runs would keep the new one from starting (IgnoreNew). None runs on a first install.
+    let _ = Command::new("schtasks").args(crate::winsetup::end_args()).output();
     let output = Command::new("schtasks")
         .args(crate::winsetup::run_args())
         .output();

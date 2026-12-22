@@ -1796,3 +1796,10 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 .first-start label:not(.first-model) { font-weight: 600; margin-bottom: -0.6rem; }
 .first-start textarea { width: 100%; resize: vertical; }
 .first-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.first-os { grid-template-columns: 1fr 1fr; }
+.first-folders { max-height: 15rem; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.3rem; display: grid; }
+.first-folders .hint { margin: 0; padding: 0.45rem 0.6rem; }
+.first-dir { text-align: left; background: none; border: 0; border-radius: calc(var(--radius) - 2px); padding: 0.45rem 0.6rem; color: var(--fg); font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.first-dir.up { color: var(--muted); }
+.first-dir:hover { background: var(--surface-2); }
+.first-dir:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }

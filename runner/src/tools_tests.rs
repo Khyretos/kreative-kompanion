@@ -203,3 +203,20 @@ fn a_tasks_own_copy_needs_write_and_shell_on_the_folder() {
         let _ = std::fs::remove_dir_all(&b);
     }
 }
+
+/// SOLO-01: a folder is picked before anything is allowed, so this needs no grant; reading still does.
+#[test]
+fn folders_can_be_picked_before_anything_is_allowed() {
+    let d = std::env::temp_dir().join(format!("kk-pick-{}", std::process::id()));
+    std::fs::create_dir_all(d.join("app")).unwrap();
+    std::fs::write(d.join("notes.txt"), "private").unwrap();
+    let file = d.join("grants.json");
+    std::fs::write(&file, "[]").unwrap();
+    let none = Grants::load(&file).unwrap();
+    let tool: Tool = serde_json::from_value(serde_json::json!({ "tool": "browse", "path": d.to_str().unwrap() })).unwrap();
+    let out = run(&none, &tool, NOW);
+    assert!(out.ok && out.output.contains("app") && !out.output.contains("notes"), "{}", out.output);
+    let read: Tool = serde_json::from_value(serde_json::json!({ "tool": "list_dir", "path": d.to_str().unwrap() })).unwrap();
+    assert!(!run(&none, &read, NOW).ok);
+    let _ = std::fs::remove_dir_all(&d);
+}

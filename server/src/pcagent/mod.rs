@@ -529,8 +529,8 @@ fn job_paths(job: &Value) -> Vec<&str> {
 
 /// Inside `folder` (the folder itself or below it), compared as clean absolute paths.
 pub fn inside(folder: &str, path: &str) -> bool {
-    let f = folder.trim_end_matches('/');
-    path.starts_with('/') && !path.split('/').any(|c| c == "..") && (path == f || path.starts_with(&format!("{f}/")))
+    use machine_stats::paths::{folder_ok, looks_windows, starts_with_target};
+    folder_ok(path) && looks_windows(path) == looks_windows(folder) && starts_with_target(looks_windows(folder), path, folder)
 }
 
 impl Agent {
@@ -825,7 +825,7 @@ pub async fn covered(s: &AppState, machine_id: &str, job: &Value) -> bool {
         let target_ok = if target == "system" {
             t == "system"
         } else {
-            t != "system" && std::path::Path::new(&target).starts_with(t)
+            t != "system" && inside(t, &target)
         };
         let have: Vec<String> = serde_json::from_str(r).unwrap_or_default();
         target_ok && rights.iter().all(|x| have.iter().any(|h| h == x)) && expires.as_deref().is_none_or(|e| now.as_str() < e)
@@ -1384,6 +1384,10 @@ mod tests {
         assert!(!inside("/home/k/demo", "/home/k/demo2/x"));
         assert!(!inside("/home/k/demo", "/home/k/demo/../etc"));
         assert!(!inside("/home/k/demo", "names.py"));
+        assert!(inside("/", "/etc") && !inside("/", "C:\\x") && !inside("C:\\", "/x"));
+        assert!(inside("C:\\Users\\k\\app", "c:/users/k/app/src/a.py"));
+        assert!(!inside("C:\\Users\\k\\app", "C:\\Users\\k\\app2\\a.py"));
+        assert!(!inside("C:\\Users\\k\\app", "C:\\Users\\k\\app\\..\\b"));
         assert_eq!(job_paths(&json!({ "tool": "shell", "cwd": "/a", "command": "ls" })), ["/a"]);
     }
 

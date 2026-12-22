@@ -241,8 +241,8 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
         .fetch_optional(&s.db)
         .await?;
     let Some((machine_name,)) = machine else { return Err(ApiError::NotFound) };
-    let folder = copy::users_folder(b.folder.trim()).trim_end_matches('/').to_string();
-    if !folder.starts_with('/') || folder.split('/').any(|c| c == "..") {
+    let folder = copy::users_folder(b.folder.trim()).trim_end_matches(['/', '\\']).to_string();
+    if !machine_stats::paths::folder_ok(&folder) {
         return Err(ApiError::BadRequest("Use an absolute folder.".into()));
     }
     let Some(orchestrator) = role(&s, &u.id, "orchestrator").await? else {

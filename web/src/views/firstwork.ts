@@ -1,6 +1,13 @@
 // SOLO-01: steps 2 and 3 of the first start: a folder it may work in, and the first task.
 import { html, type SafeHtml } from "../core/html";
 
+export interface Folders {
+  path: string;
+  parent: string | null;
+  folders: { name: string; path: string }[];
+  more: boolean;
+}
+
 export interface FirstWork {
   step: "folder" | "task";
   command: string; // the install line; "" while it is being made
@@ -9,21 +16,45 @@ export interface FirstWork {
   folder: string;
   busy: boolean;
   error: string;
+  os: "linux" | "windows"; // what runs on the computer to connect
+  noWindows: boolean; // this server has no program for Windows PCs
+  browse: Folders | null; // the open folder list
 }
 
 const off = (s: FirstWork) => (s.busy ? "disabled" : "");
 
-function install(s: FirstWork): SafeHtml {
+function system(s: FirstWork): SafeHtml {
+  const systems = [["linux", "Linux"], ["windows", "Windows"]];
+  return html`<fieldset class="first-group first-os"><legend>What runs on that computer?</legend>
+    ${systems.map(([id, name]) => html`<label class="first-model"><input type="radio" name="os" value="${id}" ${id === s.os ? "checked" : ""}><span>${name}</span></label>`)}
+  </fieldset>`;
+}
+
+function line(s: FirstWork): SafeHtml {
+  if (s.os === "windows" && s.noWindows) {
+    return html`<p>This Kompanion server has no program for Windows PCs, so there is no line to run. Use a Linux computer, or update the server.</p>`;
+  }
   if (s.command === "") {
     return html`<p class="hint" role="status">Making the install line…</p>`;
   }
+  const where = s.os === "windows"
+    ? "Open PowerShell on that computer, not as administrator, and run this line."
+    : "Run this line in a terminal on that computer, as your normal user.";
   return html`
-    <p>Run this line in a terminal on the computer it may work on, as your normal user (Linux).</p>
+    <p>${where}</p>
     <div class="first-line">
       <input id="first-line" readonly value="${s.command}" aria-label="Install command">
       <button class="btn" type="button" id="first-copy">Copy</button>
     </div>
-    <p class="hint" role="status">Waiting for the computer…</p>
+  `;
+}
+
+function install(s: FirstWork): SafeHtml {
+  return html`
+    ${system(s)}
+    ${line(s)}
+    <p class="hint">A Mac can't run jobs yet.</p>
+    ${s.command ? html`<p class="hint" role="status">Waiting for the computer…</p>` : ""}
   `;
 }
 
@@ -45,12 +76,26 @@ function folderStep(s: FirstWork): SafeHtml {
     <p class="first-step">Step 2 of 3</p>
     <h1>May it work on a computer?</h1>
     <p class="muted">It reads and changes files only in the folder you choose, for 30 days, and asks before it runs a command. You can take that back in Devices.</p>
-    ${s.machines.length ? place(s) : install(s)}
     ${s.machines.length ? html`
+      ${place(s)}
       <label for="first-folder">Folder</label>
-      <input id="first-folder" name="folder" value="${s.folder}" placeholder="/home/you/projects/app" required autocomplete="off" spellcheck="false">
-    ` : ""}
+      <div class="first-line">
+        <input id="first-folder" name="folder" value="${s.folder}" placeholder="/home/you/projects/app" required autocomplete="off" spellcheck="false">
+        <button class="btn" type="button" id="first-browse" aria-expanded="${s.browse ? "true" : "false"}" ${off(s)}>Browse</button>
+      </div>
+      ${s.browse ? folders(s, s.browse) : ""}
+    ` : install(s)}
   `;
+}
+
+function folders(s: FirstWork, b: Folders): SafeHtml {
+  const upText = b.parent === "/" && !b.path.startsWith("/") ? "All drives" : `Up to ${b.parent}`;
+  return html`<div class="first-folders" role="group" aria-label="Folders in ${b.path}">
+    ${b.parent !== null ? html`<button class="first-dir up" type="button" data-dir="${b.parent}" ${off(s)}>${upText}</button>` : ""}
+    ${b.folders.map((f) => html`<button class="first-dir" type="button" data-dir="${f.path}" ${off(s)}>${f.name}</button>`)}
+    ${b.folders.length === 0 ? html`<p class="hint">No folders in here.</p>` : ""}
+    ${b.more ? html`<p class="hint">Only the first ${b.folders.length} are shown. Type the folder to get to another one.</p>` : ""}
+  </div>`;
 }
 
 function taskStep(s: FirstWork): SafeHtml {

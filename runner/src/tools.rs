@@ -17,6 +17,8 @@ pub enum Tool {
     /// same place. Neither: create or replace.
     WriteFile { path: String, content: String, #[serde(default)] append: bool, #[serde(default)] offset: Option<u64> },
     ListDir { path: String },
+    /// SOLO-01: the names of the folders in one folder ("" is the home folder), for the user's own Browse button. Needs no grant.
+    Browse { path: String },
     Shell { cwd: String, command: String },
     EditFile { path: String, old: String, new: String },
     Service { action: String, #[serde(default)] unit: Option<String> },
@@ -63,6 +65,10 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
                 Err(output) => Outcome { ok: false, output },
             }
         }
+        Tool::Browse { path } => match crate::browse::folders(path, Path::new(&crate::platform::home_dir())) {
+            Ok(output) => Outcome { ok: true, output },
+            Err(output) => Outcome { ok: false, output },
+        },
         Tool::ReadFile { path, offset, length } => {
             let path = Path::new(path);
             let canonical_path = match canonicalize(path) {
