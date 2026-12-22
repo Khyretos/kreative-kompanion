@@ -1,0 +1,110 @@
+use super::*;
+use crate::programs::{self, Program};
+use std::path::PathBuf;
+
+/// A small MCP server in Python: it counts its calls, so a test sees whether the same program still runs.
+const SERVER: &str = r#"
+import json, os, sys, time
+n = 0
+print("starting", file=sys.stderr, flush=True)
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m or "method" not in m:
+        continue
+    how = m["method"]
+    if how == "initialize":
+        r = {"protocolVersion": "2025-06-18", "serverInfo": {"name": "t"}}
+    elif how == "tools/list":
+        print(json.dumps({"jsonrpc": "2.0", "method": "notifications/message", "params": {}}))
+        print("not json at all")
+        print(json.dumps({"jsonrpc": "2.0", "id": 900, "method": "roots/list"}), flush=True)
+        r = {"tools": [{"name": "count", "description": os.environ.get("WORD", "none")}]}
+    else:
+        name = m["params"]["name"]
+        if name == "die":
+            print("the disk is full", file=sys.stderr, flush=True)
+            sys.exit(3)
+        if name == "sleep":
+            time.sleep(30)
+        if name == "wrong":
+            print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -1, "message": "no such thing"}}), flush=True)
+            continue
+        n += 1
+        r = {"content": [{"type": "text", "text": f"{n} {os.getcwd()}"}]}
+    print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+"#;
+
+fn list(tag: &str) -> (PathBuf, PathBuf) {
+    let d = std::env::temp_dir().join(format!("kk-mcpprog-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let d = d.canonicalize().unwrap();
+    std::fs::write(d.join("s.py"), SERVER).unwrap();
+    std::fs::write(d.join("keys.env"), "WORD=hello\n").unwrap();
+    (d.join("programs.json"), d)
+}
+fn python(id: &str, d: &std::path::Path) -> Program {
+    let py = if cfg!(windows) { "python" } else { "python3" };
+    Program {
+        id: id.into(),
+        argv: vec![py.into(), "-u".into(), d.join("s.py").to_string_lossy().into()],
+        folder: Some(d.to_string_lossy().into()),
+        env_file: Some(d.join("keys.env").to_string_lossy().into()),
+    }
+}
+fn count(f: &std::path::Path, id: &str) -> Result<String, String> {
+    ask(f, id, "tools/call", json!({"name": "count", "arguments": {}}), Duration::from_secs(20)).map(|v| v["content"][0]["text"].as_str().unwrap().to_string())
+}
+
+#[test]
+fn an_allowed_program_answers_and_stays_open_between_calls() {
+    let (f, d) = list("ok");
+    programs::allow(&f, python("ok", &d)).unwrap();
+    let tools = ask(&f, "ok", "tools/list", json!({}), Duration::from_secs(20)).unwrap();
+    assert_eq!(tools["tools"][0]["name"], "count");
+    assert_eq!(tools["tools"][0]["description"], "hello", "the keys come from the file");
+    assert_eq!(count(&f, "ok").unwrap(), format!("1 {}", d.display()));
+    assert!(count(&f, "ok").unwrap().starts_with("2 "), "the same program");
+    stop("ok");
+    assert!(count(&f, "ok").unwrap().starts_with("1 "), "a new one after a stop");
+    stop_unused(Duration::from_secs(3600));
+    assert!(count(&f, "ok").unwrap().starts_with("2 "), "used a moment ago");
+    stop_unused(Duration::ZERO);
+    assert!(count(&f, "ok").unwrap().starts_with("1 "));
+    // Taken back: the open one is of no use either.
+    programs::forget(&f, "ok").unwrap();
+    assert!(count(&f, "ok").unwrap_err().contains("not allowed"));
+    stop("ok");
+}
+
+#[test]
+fn a_program_that_is_not_allowed_never_starts() {
+    let (f, _) = list("no");
+    assert!(count(&f, "no").unwrap_err().contains("not allowed"));
+}
+
+#[test]
+fn errors_say_what_happened_and_the_next_call_works() {
+    let (f, d) = list("err");
+    programs::allow(&f, python("err", &d)).unwrap();
+    let call = |name: &str, secs| ask(&f, "err", "tools/call", json!({"name": name, "arguments": {}}), Duration::from_secs(secs));
+    assert_eq!(call("wrong", 20).unwrap_err(), "no such thing");
+    assert!(count(&f, "err").unwrap().starts_with("1 "), "an error answer does not stop the program");
+    let e = call("die", 20).unwrap_err();
+    assert!(e.contains("the disk is full"), "{e}");
+    assert!(count(&f, "err").unwrap().starts_with("1 "));
+    let t = Instant::now();
+    assert!(call("sleep", 2).unwrap_err().contains("did not answer"));
+    assert!(t.elapsed() < Duration::from_secs(10));
+    assert!(count(&f, "err").unwrap().starts_with("1 "), "a program that hangs is started again");
+    stop("err");
+}
+
+#[test]
+fn a_command_that_cannot_start_says_so() {
+    let (f, d) = list("gone");
+    programs::allow(&f, Program { argv: vec!["kk-no-such-program".into()], ..python("gone", &d) }).unwrap();
+    assert!(count(&f, "gone").unwrap_err().contains("kk-no-such-program"));
+    programs::allow(&f, Program { env_file: Some(d.join("nope.env").to_string_lossy().into()), ..python("gone", &d) }).unwrap();
+    assert!(count(&f, "gone").unwrap_err().contains("nope.env"));
+}

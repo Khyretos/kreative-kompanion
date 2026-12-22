@@ -32,7 +32,7 @@ fn group_target(pid: u32) -> Option<i32> {
 
 /// Kills the process group `pid` (the command and everything it started) by calling kill(2).
 #[cfg(unix)]
-fn kill_group(pid: u32) {
+pub(crate) fn kill_group(pid: u32) {
     if let Some(target) = group_target(pid) {
         // SAFETY: plain syscall; the target is a negative group id of a child we started, never 0, -1 or positive.
         unsafe { libc::kill(target, libc::SIGKILL) };
@@ -40,7 +40,7 @@ fn kill_group(pid: u32) {
 }
 
 #[cfg(windows)]
-fn kill_group(pid: u32) {
+pub(crate) fn kill_group(pid: u32) {
     let _ = Command::new("taskkill")
         .args(crate::platform::taskkill_args(pid))
         .status();

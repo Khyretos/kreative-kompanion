@@ -14,6 +14,8 @@
 mod grants;
 mod tasktree;
 mod pullreq;
+mod programs;
+mod mcpprog;
 mod tools;
 mod proc;
 mod edit;
@@ -198,6 +200,8 @@ fn main() {
     loop {
         thread::sleep(Duration::from_secs(interval.max(1)));
         let mut snap = sampler.sample();
+        // MCP-ADD: a program nobody asked anything for ten minutes is closed.
+        mcpprog::stop_unused(Duration::from_secs(600));
         // GPU-01: the server switches this PC's studio apps off while a game runs.
         snap.gaming = Some(gpuapps::game_running(std::path::Path::new("/proc")));
         match agent.post(&url).header("Authorization", &format!("Bearer {token}")).header("X-Kompanion-Runner", env!("CARGO_PKG_VERSION")).send_json(&snap) {

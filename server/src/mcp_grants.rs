@@ -33,7 +33,7 @@ async fn current(s: &AppState, user_id: &str) -> Vec<(String, String)> {
 pub async fn tools_for(s: &AppState, user_id: &str) -> (Vec<Value>, HashMap<String, (String, String)>) {
     let grants = current(s, user_id).await;
     let mut listed = Vec::new();
-    for srv in s.config.mcp.iter().filter(|x| x.enabled && grants.iter().any(|(g, _)| *g == x.name)) {
+    for srv in crate::mcp_added::all(s, user_id).await.iter().filter(|x| x.enabled && grants.iter().any(|(g, _)| *g == x.name)) {
         if let Ok(tools) = crate::mcp::tools_cached(&s.http, srv).await {
             let allowed: Vec<Value> = tools.into_iter().filter(|t| allows(&grants, &srv.name, t["name"].as_str().unwrap_or(""))).collect();
             if !allowed.is_empty() {
@@ -53,7 +53,8 @@ pub async fn call(s: &AppState, user_id: &str, map: &HashMap<String, (String, St
     if !allows(&current(s, user_id).await, server, tool) {
         return format!("Denied: there is no grant for {tool} on {server}. Stop and say that the user must allow it first.");
     }
-    let Some(cfg) = s.config.mcp.iter().find(|x| x.enabled && x.name == *server) else {
+    let mine = crate::mcp_added::all(s, user_id).await;
+    let Some(cfg) = mine.iter().find(|x| x.enabled && x.name == *server) else {
         return format!("error: {server} is not available");
     };
     match tokio::time::timeout(std::time::Duration::from_secs(120), crate::mcp::call_tool_full(&s.http, cfg, tool, args)).await {
@@ -92,8 +93,8 @@ pub async fn list(State(s): State<AppState>, Extension(u): Extension<User>) -> A
 
 /// POST /api/mcp-grants: allow task runs to use a configured MCP server (or one of its tools).
 pub async fn create(State(s): State<AppState>, Extension(u): Extension<User>, Json(b): Json<GrantBody>) -> ApiResult<Json<Value>> {
-    if !s.config.mcp.iter().any(|x| x.name == b.server) {
-        return Err(ApiError::BadRequest(format!("{} is not a configured MCP server.", b.server)));
+    if !crate::mcp_added::all(&s, &u.id).await.iter().any(|x| x.name == b.server) {
+        return Err(ApiError::BadRequest(format!("{} is not one of your MCP servers.", b.server)));
     }
     let tool = b.tool.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "*".into());
     let hours = b.hours.unwrap_or(24).clamp(1, MAX_HOURS);

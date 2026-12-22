@@ -342,8 +342,8 @@ pub async fn move_lesson(State(s): State<AppState>, Extension(u): Extension<User
 }
 
 /// CHAT-01/02: the MCP servers, then the built-in web tools when [search] is set up.
-async fn mcp_and_web(s: &AppState) -> Vec<Value> {
-    let mut out = crate::mcp::status(&s.http, &s.config.mcp).await;
+async fn mcp_and_web(s: &AppState, user_id: &str) -> Vec<Value> {
+    let mut out = crate::mcp::status(&s.http, &crate::mcp_added::all(s, user_id).await).await;
     if s.config.search.searxng_url.is_some() {
         let tools: Vec<Value> = crate::web::tools().iter().map(|t| json!({"name": t["name"], "description": t["description"]})).collect();
         out.push(json!({"name": crate::chat_tools::WEB, "status": "ok", "description": "Web search (SearXNG) and page reading", "tools": tools}));
@@ -356,7 +356,7 @@ pub async fn list(State(s): State<AppState>, Extension(u): Extension<User>) -> A
         "models": models(&s, &u.id).await?,
         "computers": computers(&s, &u.id).await?,
         "tools": tools(),
-        "mcp": mcp_and_web(&s).await,
+        "mcp": mcp_and_web(&s, &u.id).await,
         "gpus": crate::gpus::current(&s).await,
         "gpuRole": crate::gpus::role::current(),
         "gpuModes": crate::gpus::gaming::modes(&s).await,
