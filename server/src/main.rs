@@ -180,7 +180,7 @@ require-trusted-types-for 'script'; trusted-types app dompurify";
 
 /// How the database is opened. With WAL, NORMAL waits for the disk only at a checkpoint and not at
 /// every commit; the database can't get damaged, but a power cut can lose the last few writes.
-fn db_options(path: &std::path::Path) -> Result<SqliteConnectOptions> {
+fn db_options(path: &std::path::Path) -> anyhow::Result<SqliteConnectOptions> {
     Ok(SqliteConnectOptions::from_str(&format!("sqlite://{}", path.display()))?
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
