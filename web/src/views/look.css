@@ -191,8 +191,7 @@
 
 .work-row[aria-current],
 .page-link[aria-current],
-.nav-item[aria-current],
-.project-head[aria-current] {
+.nav-item[aria-current] {
     background: var(--surface-2);
     box-shadow: inset 3px 0 0 var(--accent);
     color: var(--fg-strong);

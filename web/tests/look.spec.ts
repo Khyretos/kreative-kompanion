@@ -75,7 +75,7 @@ for (const scheme of ["dark", "light"] as const) {
         const l = await look(link);
         expect(l.bar?.contrast, id).toBeGreaterThanOrEqual(3);
         expect(l.weight, id).toBeGreaterThanOrEqual(600);
-        await expect(page.locator("#left .work-row[aria-current]"), "a page is open, so no chat is marked").toHaveCount(0);
+        await expect(page.locator("#left [aria-current]"), "a page is open, so only that page is marked").toHaveCount(1);
       }
       await page.locator('#left .page-link[data-action="devices"]').click();
       const on = page.locator('#devices [role="tab"][aria-selected="true"]'), off = page.locator('#devices [role="tab"][aria-selected="false"]');

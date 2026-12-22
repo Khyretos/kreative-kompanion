@@ -454,10 +454,6 @@
   color: var(--fg);
 }
 
-.game-profile input[type="checkbox"] {
-  width: auto;
-}
-
 .game-profile input:focus,
 .need-add select:focus-visible {
   outline: none;

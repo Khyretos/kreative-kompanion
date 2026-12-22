@@ -53,6 +53,9 @@ export function renderSidebar(s: AppState): SafeHtml {
   const pinned = s.chats.filter((c) => c.pinned);
   // PROJ-ARCHIVE: archived projects are hidden unless "Show archived" is on; then they come last.
   const newest = (a: Project, b: Project) => b.updatedAt.localeCompare(a.updatedAt);
+  // With another page open (Devices, Settings), only that page is marked: nothing in the lists below it.
+  const inChat = s.section === "chat";
+  const here = (id: string): boolean => inChat && s.activeProjectId === id;
   const active = s.projects.filter((p) => !p.archivedAt).sort(newest);
   const archived = s.projects.filter((p) => p.archivedAt).sort(newest);
   // The Chats list shows every chat (project chats with a badge), newest first.
@@ -75,7 +78,7 @@ export function renderSidebar(s: AppState): SafeHtml {
           return html`
           <li class="project ${open ? "open" : ""} ${p.archivedAt ? "archived" : ""} ${s.projectMenuId === p.id ? "menu-open" : ""}">
             <div class="project-row">
-              <button class="project-head ${s.activeProjectId === p.id ? "active" : ""}" data-action="project" data-id="${p.id}" ${s.activeProjectId === p.id ? html`aria-current="true"` : ""}
+              <button class="project-head ${here(p.id) ? "active" : ""}" data-action="project" data-id="${p.id}" ${here(p.id) ? html`aria-current="true"` : ""}
                 aria-expanded="${open ? "true" : "false"}" title="${p.description}">
                 ${icon(open ? "chevron-down" : "chevron-right")}${icon("folder")}<span class="project-name">${p.name}</span>${p.role && p.role !== "owner" ? html`<span class="chip shared-chip">shared by ${p.ownerName ?? "someone"}</span>` : ""}${p.archivedAt ? html`<span class="chip archived-chip">Archived</span>` : ""}
                 ${n ? html`<span class="badge attn" title="${n} waiting for you">${n}</span>` : ""}
@@ -93,12 +96,12 @@ export function renderSidebar(s: AppState): SafeHtml {
             </div>
             ${open ? html`
               <ul>
-                <li><button class="nav-item thread-row ${thread && s.activeChatId === thread.id ? "active" : ""}" data-action="open-thread" data-project="${p.id}"
-                  ${thread && s.activeChatId === thread.id ? html`aria-current="page"` : ""}>${icon("spark")}<span class="nav-title">Project thread</span></button></li>
+                <li><button class="nav-item thread-row ${inChat && thread && s.activeChatId === thread.id ? "active" : ""}" data-action="open-thread" data-project="${p.id}"
+                  ${inChat && thread && s.activeChatId === thread.id ? html`aria-current="page"` : ""}>${icon("spark")}<span class="nav-title">Project thread</span></button></li>
                 ${s.chats.filter((c) => c.projectId === p.id && !c.pinned && !c.thread).map((c) => chatRow(c))}
                 ${shown.slice(0, s.allTasksShown.has(p.id) ? undefined : TASKS_SHOWN).map((t) => html`
                   <li class="task-line state-${t.state}">
-                    <button class="nav-item ${s.openTaskId === t.id ? "active" : ""}" data-action="open-task" data-id="${t.id}" ${s.openTaskId === t.id ? html`aria-current="true"` : ""} title="${t.title}">
+                    <button class="nav-item ${inChat && s.openTaskId === t.id ? "active" : ""}" data-action="open-task" data-id="${t.id}" ${inChat && s.openTaskId === t.id ? html`aria-current="true"` : ""} title="${t.title}">
                       <span class="task-dot" aria-hidden="true"></span><span class="nav-title">${t.title}</span>
                     </button>
                   </li>`)}

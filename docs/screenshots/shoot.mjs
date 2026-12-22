@@ -18,7 +18,7 @@ async function open(opts = {}) {
   const page = await ctx.newPage();
   await page.goto(base + "/?demo");
   await page.click("button.found-server");
-  await page.locator("#left").waitFor();
+  await page.locator("#left").waitFor({ state: "attached" }); // on a phone the list starts out of sight
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
