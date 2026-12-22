@@ -163,6 +163,8 @@ fn shell_needs_shell_and_reports_exit() {
     let (b2, g2) = setup(6, r#""shell""#);
     let ok = run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: "echo hi".into() }, NOW);
     assert!(ok.ok && ok.output.contains("hi") && ok.output.ends_with("exit: 0"), "{}", ok.output);
+    assert!(run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: "echo hi> made.txt".into() }, NOW).ok);
+    assert!(b2.join("inside/made.txt").exists(), "the command runs in the folder that was asked");
     let bad = run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: "exit 3".into() }, NOW);
     assert!(!bad.ok && bad.output.ends_with("exit: 3"), "{}", bad.output);
     let _ = std::fs::remove_dir_all(&b);
@@ -186,6 +188,7 @@ fn a_tasks_own_copy_needs_write_and_shell_on_the_folder() {
         assert_eq!(b.join("inside/.kompanion").exists(), ok);
         if ok {
             let v: serde_json::Value = serde_json::from_str(&r.output).unwrap();
+            assert!(!v["folder"].as_str().unwrap().starts_with("\\\\?\\"), "{v}");
             assert_eq!((v["branch"].as_str(), v["userOpen"].as_u64()), (Some("kompanion/t1"), Some(1)));
             assert!(call("changes").output.contains(r#""commits":0"#));
             assert!(call("remove").ok && !call("remove").ok && !call("other").ok);

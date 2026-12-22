@@ -267,6 +267,8 @@ fn task_tree(grants: &Grants, action: &str, folder: &str, name: &str, force: boo
             return Outcome { ok: false, output: format!("not granted: {right:?} on {}", dir.display()) };
         }
     }
+    // Git works here, and the server gets paths of it back.
+    let dir = crate::platform::plain_path(&dir);
     let none = || "none".to_string();
     let answer = match action {
         "ensure" => crate::tasktree::ensure(&dir, name, after).map(|t| {
