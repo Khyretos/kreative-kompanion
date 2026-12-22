@@ -99,6 +99,8 @@ test.describe("Project settings: build and test (KG-10)", () => {
   test("a chat project has no build settings and the form fits at phone width", async ({ page }) => {
     await expect(page.locator("form.project-dev")).toHaveCount(0);
     await page.setViewportSize({ width: 390, height: 800 });
+    // A phone shows one pane at a time: the project's own is opened first.
+    await page.locator('[data-action="pane"][data-pane="right"]:visible').first().click();
     await page.selectOption("#project-type", "game");
     const form = page.locator("form.project-dev");
     await expect(form).toBeVisible();
