@@ -40,6 +40,9 @@ enum Failed {
 type Shared = Arc<Mutex<Open>>;
 static OPEN: Mutex<Option<HashMap<String, Shared>>> = Mutex::new(None);
 
+/// One look-and-start at a time per program: two first questions at once must not start it twice.
+static STARTING: Mutex<Option<HashMap<String, Arc<Mutex<()>>>>> = Mutex::new(None);
+
 /// A thread that panicked must not make every later call fail.
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -159,6 +162,8 @@ impl Open {
 /// that was taken back, or got another command, never runs again as it was.
 pub fn ask(file: &Path, id: &str, method: &str, params: Value, wait: Duration) -> Result<Value, String> {
     let program = programs::find(file, id).inspect_err(|_| stop(id))?;
+    let gate = lock(&STARTING).get_or_insert_default().entry(id.to_string()).or_default().clone();
+    let turn = lock(&gate);
     let open = lock(&OPEN).get_or_insert_default().get(id).cloned();
     let open = match open.filter(|o| lock(o).program == program) {
         Some(o) => o,
@@ -169,6 +174,7 @@ pub fn ask(file: &Path, id: &str, method: &str, params: Value, wait: Duration) -
             new
         }
     };
+    drop(turn);
     let mut o = lock(&open);
     o.used = Instant::now();
     let answer = o.ask(method, params, wait);
@@ -177,7 +183,11 @@ pub fn ask(file: &Path, id: &str, method: &str, params: Value, wait: Duration) -
     answer.map_err(|e| match e {
         Failed::Answer(m) => m,
         Failed::Broken(m) => {
-            stop(id);
+            // Only this one: another question may have started a new one meanwhile.
+            let mut all = lock(&OPEN);
+            let gone = all.get_or_insert_default().get(id).is_some_and(|x| Arc::ptr_eq(x, &open)).then(|| all.get_or_insert_default().remove(id));
+            drop(all);
+            drop(gone); // outside the lock: ending a program can take a moment
             m
         }
     })
