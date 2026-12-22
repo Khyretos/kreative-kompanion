@@ -1,8 +1,8 @@
 //! MCP-ADD: the command line of a local program as separate words. No shell ever sees it: no variables, no `;`, no `*`.
 //! (Claude wrote this after three failed model drafts.)
 
-/// The words a shell would give for this line, with "..." and '...' and a backslash before a space, a quote or a
-/// backslash. Before anything else it is a plain character, so C:\Tools\x stays as typed.
+/// The words a shell would give for this line, with "..." and '...' and a backslash before a space or a quote.
+/// Anywhere else it is a plain character, so C:\Tools\x and \\nas\tools stay as typed.
 pub fn split(line: &str) -> Result<Vec<String>, String> {
     if line.len() > 4000 {
         return Err("The command is too long.".into());
@@ -22,9 +22,9 @@ pub fn split(line: &str) -> Result<Vec<String>, String> {
                 word.get_or_insert_default();
             }
             (None, '\\') if chars.peek().is_none() => return Err("The command ends with a backslash.".into()),
-            (None, '\\') if matches!(chars.peek(), Some(' ' | '\t' | '"' | '\'' | '\\')) => word.get_or_insert_default().extend(chars.next()),
+            (None, '\\') if matches!(chars.peek(), Some(' ' | '\t' | '"' | '\'')) => word.get_or_insert_default().extend(chars.next()),
             (Some(q), c) if c == q => quote = None,
-            (Some('"'), '\\') if matches!(chars.peek(), Some('"' | '\\')) => word.get_or_insert_default().extend(chars.next()),
+            (Some('"'), '\\') if chars.peek() == Some(&'"') => word.get_or_insert_default().extend(chars.next()),
             _ => word.get_or_insert_default().push(c),
         }
     }
@@ -41,7 +41,8 @@ pub fn split(line: &str) -> Result<Vec<String>, String> {
 /// The words as one line that `split` reads back to the same words.
 pub fn show(words: &[String]) -> String {
     let plain = |w: &String| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "@%+=:,./-_$~".contains(c));
-    let quoted = |w: &String| format!("\"{}\"", w.replace('\\', "\\\\").replace('"', "\\\""));
+    // Between '...' everything is plain; a ' itself stands outside, as \'.
+    let quoted = |w: &String| if w.contains(['"', '\\']) { format!("'{}'", w.replace('\'', "'\\''")) } else { format!("\"{w}\"") };
     words.iter().map(|w| if plain(w) { w.clone() } else { quoted(w) }).collect::<Vec<_>>().join(" ")
 }
 
