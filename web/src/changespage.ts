@@ -5,7 +5,7 @@ import { parsePatch, type DiffFile } from "./core/diff";
 import { mount } from "./core/html";
 import { store } from "./state";
 import { toastError, toastOk } from "./core/toast";
-import { renderChanges, type ChangesView, type CommentPlace } from "./views/changes";
+import { POINTS_FOLD, renderChanges, type ChangesView, type CommentPlace } from "./views/changes";
 import { toReview } from "./core/worklist";
 
 interface Page {
@@ -50,12 +50,13 @@ export function setupChanges(a: KompanionApi, el: HTMLElement): void {
   // A file that is opened by its own head draws its lines then.
   root.addEventListener("click", (ev) => {
     const head = (ev.target as HTMLElement).closest("summary");
-    const path = head?.closest<HTMLElement>(".chg-file")?.dataset.file;
-    if (!page || !path) return;
+    const points = head?.closest(".chg-points");
+    const path = points ? POINTS_FOLD : head?.closest<HTMLElement>(".chg-file")?.dataset.file;
+    if (!page || path === undefined) return;
     ev.preventDefault();
     if (!page.toggled.delete(path)) page.toggled.add(path);
     draw();
-    fileBox(path)?.querySelector("summary")?.focus();
+    (points ? root.querySelector(".chg-points") : fileBox(path))?.querySelector("summary")?.focus();
   });
 }
 
@@ -103,7 +104,7 @@ function draw(): void {
     taskId: page.taskId, title: t?.title ?? "", project: s.projects.find((p) => p.id === t?.projectId)?.name ?? "",
     running: t?.state === "running", toReview: !!t && toReview(t), load: page.load, error: page.error, files: page.files,
     cut: d?.cut ?? 0, copy: d?.copy ?? false, open: d?.open ?? 0, branch: d?.branch ?? t?.branch ?? "", folder: d?.folder ?? "",
-    comments: d?.comments ?? [], draft: page.draft, toggled: page.toggled, busy: page.busy,
+    points: d?.points ?? [], comments: d?.comments ?? [], draft: page.draft, toggled: page.toggled, busy: page.busy,
   });
   if (html.value === drawn && root.childElementCount) return; // a live update that changes nothing here
   drawn = html.value;
@@ -143,7 +144,7 @@ function focusPath(): string | undefined {
   const row = el.closest<HTMLElement>(".chg-line")?.dataset;
   const at = file === undefined ? "" : `.chg-file[data-file="${CSS.escape(file)}"] `;
   if (row) return `${at}.chg-line[data-side="${row.side}"][data-line="${row.line}"] .chg-no`;
-  if (el.matches("summary")) return `${at}summary`;
+  if (el.matches("summary")) return file === undefined ? ".chg-points summary" : `${at}summary`;
   return action && `${at}[data-action="${action}"]${id ? `[data-id="${CSS.escape(id)}"]` : ""}${to ? `[data-file="${CSS.escape(to)}"]` : ""}`;
 }
 
@@ -175,8 +176,8 @@ async function removeCopy(): Promise<void> {
   const n = d.open ?? 0;
   const files = `${n} file${n === 1 ? "" : "s"}`;
   const text = n > 0
-    ? `${files} in this copy ${n === 1 ? "has" : "have"} work that is not committed. If you remove the copy, that work is gone and cannot be brought back.\n\nRemove it anyway?`
-    : `Remove the copy? The branch ${d.branch} stays, with everything that is committed.`;
+    ? `${files} in this copy ${n === 1 ? "has" : "have"} work that is not committed. If you remove the copy, that work and the saved points are gone and cannot be brought back.\n\nRemove it anyway?`
+    : `Remove the copy? The branch ${d.branch} stays, with everything that is committed. The saved points go away.`;
   if (!confirm(text)) return;
   const id = page.taskId;
   await busy(async () => {
@@ -184,6 +185,19 @@ async function removeCopy(): Promise<void> {
     // The rights ended since the screen was read; the click on Remove is the yes for this one step.
     if (r.needsAllow) r = await api.removeTaskCopy(id, n > 0, true);
     toastOk("The copy is removed. The branch stays.");
+    await load(false);
+  });
+}
+
+async function goBack(point: string): Promise<void> {
+  const p = page?.data?.points?.find((x) => x.id === point);
+  if (!page || !p) return;
+  if (!confirm(`Put the files of this task back to "${p.label}"?\n\nWhat is there now is saved as a point too, so you can return to it. The branch and your own folder stay as they are.`)) return;
+  const id = page.taskId;
+  await busy(async () => {
+    let r = await api.restoreTaskCopy(id, point, false);
+    if (r.needsAllow) r = await api.restoreTaskCopy(id, point, true); // the click is the yes for this one step
+    toastOk(`The files are back to "${p.label}".`);
     await load(false);
   });
 }
@@ -227,4 +241,5 @@ export const changesActions: Record<string, (el: HTMLElement) => void | Promise<
     toastOk("Marked as good.");
   }),
   "chg-remove": () => removeCopy(),
+  "chg-back": (el) => goBack(el.dataset.id ?? ""),
 };

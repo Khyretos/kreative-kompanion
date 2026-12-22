@@ -3,6 +3,7 @@ use std::io::Write;
 use std::path::Path;
 use serde::{Deserialize, Serialize};
 use crate::grants::{Grants, Right};
+use crate::tasktree::points;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(tag = "tool", rename_all = "snake_case")]
@@ -24,9 +25,10 @@ pub enum Tool {
     /// GPU-01: start, stop or status of the studio apps, or Ollama unload.
     GpuApps { action: String, #[serde(default)] app: Option<String> },
     SystemInfo,
-    /// TREE-01: a task's own copy (git worktree) and branch: action ensure, diff (since the commit `base`), changes or remove.
+    /// TREE-01: a task's own copy (git worktree) and branch: action ensure, diff (since the commit `base`), changes,
+    /// remove, or for its saved points: save (as `label`) and restore (`point`).
     /// `after`: the copies of the tasks this one builds on. `force` throws away work that is not committed; the server sends it only after the user said so.
-    TaskTree { action: String, folder: String, name: String, #[serde(default)] force: bool, #[serde(default)] after: Vec<String>, #[serde(default)] base: String },
+    TaskTree { action: String, folder: String, name: String, #[serde(default)] force: bool, #[serde(default)] after: Vec<String>, #[serde(default)] base: String, #[serde(default)] label: String, #[serde(default)] point: String },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -247,7 +249,15 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
             let (shell, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
             crate::proc::run_cmd(shell, &[flag.to_string(), command.clone()], Some(&canonical_cwd), &[], 60)
         },
-        Tool::TaskTree { action, folder, name, force, after, base } => task_tree(grants, action, folder, name, *force, after, base, now),
+        Tool::TaskTree { action, folder, name, force, after, base, label, point } => task_tree(grants, folder, now, |dir| match action.as_str() {
+            "ensure" => tree_ensure(dir, name, after),
+            "diff" => tree_diff(dir, name, base),
+            "changes" => crate::tasktree::changes(dir, name).map(|c| c.map_or_else(|| "none".into(), |c| serde_json::json!({ "open": c.open, "commits": c.commits }).to_string())),
+            "remove" => crate::tasktree::remove(dir, name, *force),
+            "save" => points::save_point(dir, name, label).map(|p| p.map_or_else(|| "none".into(), |p| p.id)),
+            "restore" => points::restore(dir, name, point),
+            other => Err(format!("unknown action {other}")),
+        }),
         Tool::EditFile { path, old, new } => crate::edit::edit_file(grants, path, old, new, now),
         Tool::Service { action, unit } => crate::systools::service(grants, action, unit.as_deref(), now),
         Tool::Package { manager, action, names } => crate::systools::package(grants, manager, action, names, now),
@@ -259,32 +269,29 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
 
 /// TREE-01: needs the write and the shell right on the folder: it makes files, and git may start
 /// programs from its settings (filters). Answers one line of JSON, or `none` without git.
-#[allow(clippy::too_many_arguments)]
-fn task_tree(grants: &Grants, action: &str, folder: &str, name: &str, force: bool, after: &[String], base: &str, now: &str) -> Outcome {
+fn task_tree(grants: &Grants, folder: &str, now: &str, act: impl FnOnce(&Path) -> Result<String, String>) -> Outcome {
     let Ok(dir) = canonicalize(folder) else { return Outcome { ok: false, output: format!("no such file or folder: {folder}") } };
     for right in [Right::Write, Right::Shell] {
         if !grants.allows(&dir, &right, now) {
             return Outcome { ok: false, output: format!("not granted: {right:?} on {}", dir.display()) };
         }
     }
-    let none = || "none".to_string();
-    let answer = match action {
-        "ensure" => crate::tasktree::ensure(&dir, name, after).map(|t| {
-            t.map_or_else(none, |t| serde_json::json!({ "folder": t.folder, "branch": t.branch, "base": t.base, "created": t.created, "userOpen": crate::tasktree::open_in(&dir) }).to_string())
-        }),
-        "diff" => crate::tasktree::diff(&dir, name, base).and_then(|d| {
-            let Some(d) = d else { return Err("the copy and the branch of this task are gone".into()) };
-            let c = crate::tasktree::changes(&dir, name)?;
-            Ok(serde_json::json!({ "patch": d.patch, "cut": d.cut, "copy": d.copy, "open": c.as_ref().map_or(0, |c| c.open.len()), "commits": c.map_or(0, |c| c.commits) }).to_string())
-        }),
-        "changes" => crate::tasktree::changes(&dir, name).map(|c| c.map_or_else(none, |c| serde_json::json!({ "open": c.open, "commits": c.commits }).to_string())),
-        "remove" => crate::tasktree::remove(&dir, name, force),
-        other => Err(format!("unknown action {other}")),
-    };
-    match answer {
+    match act(&dir) {
         Ok(output) => Outcome { ok: true, output },
         Err(output) => Outcome { ok: false, output },
     }
+}
+
+fn tree_ensure(dir: &Path, name: &str, after: &[String]) -> Result<String, String> {
+    let Some(t) = crate::tasktree::ensure(dir, name, after)? else { return Ok("none".into()) };
+    Ok(serde_json::json!({ "folder": t.folder, "branch": t.branch, "base": t.base, "created": t.created, "userOpen": crate::tasktree::open_in(dir) }).to_string())
+}
+
+fn tree_diff(dir: &Path, name: &str, base: &str) -> Result<String, String> {
+    let Some(d) = crate::tasktree::diff(dir, name, base)? else { return Err("the copy and the branch of this task are gone".into()) };
+    let c = crate::tasktree::changes(dir, name)?;
+    let saved: Vec<_> = points::points(dir, name)?.into_iter().map(|p| serde_json::json!({ "id": p.id, "label": p.label, "at": p.at })).collect();
+    Ok(serde_json::json!({ "patch": d.patch, "cut": d.cut, "copy": d.copy, "open": c.as_ref().map_or(0, |c| c.open.len()), "commits": c.map_or(0, |c| c.commits), "points": saved }).to_string())
 }
 
 /// IMAGE-01: the biggest picture `read_image` sends (about 4 MiB as base64; the server takes 6 MiB).

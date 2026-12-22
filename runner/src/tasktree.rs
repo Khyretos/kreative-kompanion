@@ -74,10 +74,9 @@ fn is_tree(folder: &Path, top: &Path) -> bool {
         .is_ok_and(|out| out.split('\0').filter_map(|l| l.strip_prefix("worktree ")).any(|p| fs::canonicalize(p).is_ok_and(|p| p == want)))
 }
 
-/// Saves the copy as it is now, open work and new files included, as a commit that no branch shows; the
-/// copy's own index, files and branch stay as they are. Without open work it is the last commit itself.
-fn save(top: &Path, why: &str) -> Result<String, String> {
-    let head = git(top, &["rev-parse", "HEAD"])?;
+/// Gives `f` the copy's files as they are now, open work and new files included: an index of its own that
+/// matches them, and their tree. The copy's own index, files and branch stay as they are.
+fn with_files<T>(top: &Path, f: impl FnOnce(&Path, &str) -> Result<T, String>) -> Result<T, String> {
     let own = top.join(git(top, &["rev-parse", "--git-path", "index"])?);
     static NEXT: AtomicU32 = AtomicU32::new(0); // two looks at once must not share it
     let index = own.with_file_name(format!("kompanion-index-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
@@ -85,13 +84,20 @@ fn save(top: &Path, why: &str) -> Result<String, String> {
     if own.exists() {
         fs::copy(&own, &index).map_err(|e| format!("{}: {e}", index.display()))?;
     }
-    let saved = git_with(top, &["add", "--all", "--", ":/"], Some(&index)).and_then(|_| git_with(top, &["write-tree"], Some(&index)));
+    let done = git_with(top, &["add", "--all", "--", ":/"], Some(&index)).and_then(|_| git_with(top, &["write-tree"], Some(&index))).and_then(|tree| f(&index, &tree));
     let _ = fs::remove_file(&index);
-    let tree = saved?;
-    if tree == git(top, &["rev-parse", "HEAD^{tree}"])? {
-        return Ok(head);
-    }
-    git(top, &["commit-tree", &tree, "-p", &head, "-m", why])
+    done
+}
+
+/// Saves the copy as it is now as a commit that no branch shows. Without open work it is the last commit itself.
+fn save(top: &Path, why: &str) -> Result<String, String> {
+    with_files(top, |_, tree| {
+        let head = git(top, &["rev-parse", "HEAD"])?;
+        if tree == git(top, &["rev-parse", "HEAD^{tree}"])? {
+            return Ok(head);
+        }
+        git(top, &["commit-tree", tree, "-p", &head, "-m", why])
+    })
 }
 
 /// Brings the work of the tasks this one builds on into a new copy. Err: two of them change the same lines.
@@ -273,8 +279,11 @@ pub fn remove(folder: &Path, name: &str, force: bool) -> Result<String, String> 
     }
     args.push(text(&top)?);
     git(folder, &args)?;
+    points::forget(folder, name)?;
     Ok(format!("removed; the branch kompanion/{name} stays"))
 }
+
+pub mod points;
 
 #[cfg(test)]
 #[path = "tasktree_tests.rs"]

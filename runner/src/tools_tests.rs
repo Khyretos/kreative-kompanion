@@ -180,7 +180,7 @@ fn a_tasks_own_copy_needs_write_and_shell_on_the_folder() {
         git(&b.join("inside"), &["add", "a.txt"]);
         git(&b.join("inside"), &["commit", "-q", "-m", "first"]);
         std::fs::write(b.join("inside/open.txt"), "x").unwrap();
-        let call = |action: &str| run(&g, &Tool::TaskTree { action: action.into(), folder: p(&b, "inside"), name: "t1".into(), force: false, after: vec![], base: String::new() }, NOW);
+        let call = |action: &str| run(&g, &Tool::TaskTree { action: action.into(), folder: p(&b, "inside"), name: "t1".into(), force: false, after: vec![], base: String::new(), label: "Step 1".into(), point: "1".into() }, NOW);
         let r = call("ensure");
         assert_eq!(r.ok, ok, "{rights}: {}", r.output);
         assert_eq!(b.join("inside/.kompanion").exists(), ok);
@@ -188,6 +188,8 @@ fn a_tasks_own_copy_needs_write_and_shell_on_the_folder() {
             let v: serde_json::Value = serde_json::from_str(&r.output).unwrap();
             assert_eq!((v["branch"].as_str(), v["userOpen"].as_u64()), (Some("kompanion/t1"), Some(1)));
             assert!(call("changes").output.contains(r#""commits":0"#));
+            assert_eq!(call("save").output, "1");
+            assert_eq!(call("restore").output, "back to: Step 1");
             assert!(call("remove").ok && !call("remove").ok && !call("other").ok);
         } else {
             assert!(r.output.starts_with("not granted"), "{}", r.output);

@@ -202,6 +202,8 @@ export interface KompanionApi {
   reviewedTask(id: string): Promise<void>;
   /** `force`: the user read that work which is not committed goes away, and said yes. */
   removeTaskCopy(id: string, force: boolean, allow: boolean): Promise<{ needsAllow?: boolean; text?: string }>;
+  /** UNDO-01: the copy's files go back to a saved point; what is there now is saved first. */
+  restoreTaskCopy(id: string, point: string, allow: boolean): Promise<{ needsAllow?: boolean; text?: string }>;
   /** Stops the reply a chat is working on (the plain-chat loop checks the flag before each step). */
   stopChat(id: string): Promise<void>;
   /** AGENTS-01: the agents working now (chat answers and running tasks). */

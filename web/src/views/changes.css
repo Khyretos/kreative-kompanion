@@ -37,6 +37,19 @@
 .chg-file summary + .chg-hunk { border-top: 0; }
 .chg-hunk span { margin-left: 0.5rem; font-family: var(--mono); font-weight: 400; }
 
+.chg-points { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.chg-points summary { display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0.875rem; border-radius: var(--radius); cursor: pointer; list-style: none; }
+.chg-points summary::-webkit-details-marker { display: none; }
+.chg-points summary::before { content: ""; flex: none; width: 0.45rem; height: 0.45rem; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); }
+.chg-points[open] summary::before { transform: rotate(45deg); }
+.chg-points summary:hover { background: var(--hover); }
+.chg-points summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.chg-points h2 { margin: 0; }
+.chg-points .count { color: var(--muted); font-size: 0.8125rem; }
+.chg-points ul { list-style: none; margin: 0; padding: 0 0.875rem 0.5rem; }
+.chg-points li { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 0; border-top: 1px solid var(--line); }
+.chg-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
 /* A line: its number (press it to comment), + or -, and the text. The sign tells it too, not the colour alone. */
 .chg-line { display: grid; grid-template-columns: 3.5rem 1.25rem minmax(0, 1fr); align-items: start; font-family: var(--mono); font-size: 0.8125rem; line-height: 1.6; color: var(--fg); }
 .chg-line code { padding: 0; background: none; font: inherit; color: inherit; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }

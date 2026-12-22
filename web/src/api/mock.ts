@@ -1,6 +1,6 @@
 // A fake server so the UI can be built and tried before the real one exists.
 // Everything here is example data.
-import { DEMO_BRANCH, DEMO_PATCH } from "./mock-changes";
+import { DEMO_BRANCH, demoPatchAt } from "./mock-changes";
 import { AUDIO_TYPES } from "./http";
 import type { AccessEvent, GrantView } from "../views/access";
 import type { KompanionApi, Lesson, ServerEvent } from "./client";
@@ -1292,6 +1292,8 @@ export class MockApi implements KompanionApi {
   // REVIEW-01: one task has a copy; its comments live in memory. ?demo&changes=allow starts without rights.
   private comments: import("../views/changes").ReviewComment[] = [];
   private copyGone = false;
+  private filesAt = "Step 2: write the tests";
+  private points = ["Before the run", "Step 1: add the test file to the build", "Step 2: write the tests"].map((label, i) => ({ id: String(i + 1), label, at: Math.round(Date.now() / 1000) - 60 * (14 - 2 * i) })).reverse();
   private withCopy(taskId: string): Task {
     const t = tasks.find((x) => x.id === taskId);
     if (!t?.branch) throw new Error("This task worked in your own folder, so it has no copy to look at.");
@@ -1302,7 +1304,7 @@ export class MockApi implements KompanionApi {
     await new Promise((r) => setTimeout(r, 150));
     const place = { branch: DEMO_BRANCH, folder: "/home/kees/projects/kk-engine", running: t.state === "running", comments: structuredClone(this.comments) };
     if (!allow && new URLSearchParams(location.search).get("changes") === "allow") return { ...place, needsAllow: true };
-    return { ...place, patch: DEMO_PATCH, cut: 0, copy: !this.copyGone, open: this.copyGone ? 0 : 2, commits: 0 };
+    return { ...place, patch: demoPatchAt(this.filesAt), cut: 0, copy: !this.copyGone, open: this.copyGone ? 0 : 2, commits: 0, points: this.copyGone ? [] : structuredClone(this.points) };
   }
   async addTaskComment(taskId: string, c: import("../views/changes").CommentPlace & { body: string }) {
     this.withCopy(taskId);
@@ -1328,6 +1330,14 @@ export class MockApi implements KompanionApi {
     const t = this.withCopy(taskId);
     t.state = "done"; t.step = "Done"; t.progress = 1; t.reviewedAt = new Date().toISOString();
     this.emit({ type: "task", task: structuredClone(t) });
+  }
+  async restoreTaskCopy(taskId: string, point: string, _allow: boolean) {
+    this.withCopy(taskId);
+    const p = this.points.find((x) => x.id === point);
+    if (!p) throw new Error("that saved point is gone");
+    if (this.points[0].label !== this.filesAt) this.points.unshift({ id: String(this.points.length + 1), label: `Before going back to: ${p.label}`, at: Math.round(Date.now() / 1000) });
+    this.filesAt = p.label;
+    return { text: `back to: ${p.label}` };
   }
   async removeTaskCopy(taskId: string, force: boolean, _allow: boolean) {
     this.withCopy(taskId);
