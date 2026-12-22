@@ -10,10 +10,13 @@ USER_HOME=$(getent passwd "${SUDO_USER:-$(id -un)}" | cut -d: -f6)
 ALLOW_FILE=$USER_HOME/.config/sunshine/allow-from
 ALLOW_FROM=${SUNSHINE_ALLOW_FROM:-$(cat "$ALLOW_FILE" 2>/dev/null)}
 # Stop before any rule is removed: without a source the stream would be closed to everyone.
-[ -n "$(echo $ALLOW_FROM)" ] || {
+case $ALLOW_FROM in
+*[0-9]*) ;;
+*)
     echo "error: no allowed networks: set SUNSHINE_ALLOW_FROM or write them to $ALLOW_FILE" >&2
     exit 1
-}
+    ;;
+esac
 for p in 47984 47989 47990 47998 47999 48000 48010; do ufw delete allow "$p"; done
 for p in 47998 47999 48000 48010; do ufw delete allow "$p/udp"; done
 for src in $ALLOW_FROM; do
