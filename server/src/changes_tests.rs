@@ -70,3 +70,16 @@ async fn only_a_pull_request_that_was_made_is_kept() {
     assert_eq!(link.as_deref(), Some("https://git.example.com/a/b/pulls/7"));
     assert!(seen.is_some());
 }
+
+#[tokio::test]
+async fn a_comment_of_a_stopped_run_can_be_sent_again() {
+    let db = db().await;
+    assert!(!unfinished(&db, "t1", false).await.unwrap());
+    add(&db, "k1", "a.rs", "new", 1, "Check the range").await;
+    turn(&db, "t1", "open", "sent").await.unwrap();
+    assert!(!unfinished(&db, "t1", true).await.unwrap(), "the worker is still at it");
+    assert!(unfinished(&db, "t1", false).await.unwrap());
+    assert!(with_comments(&db, "t1", "Goal".into()).await.contains("Check the range"));
+    run_ended(&db, "t1", true).await;
+    assert!(!unfinished(&db, "t1", false).await.unwrap());
+}
