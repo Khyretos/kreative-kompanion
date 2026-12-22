@@ -12,6 +12,7 @@
 //! ```
 
 mod grants;
+mod tasktree;
 mod tools;
 mod proc;
 mod edit;

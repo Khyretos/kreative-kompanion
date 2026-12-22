@@ -24,6 +24,9 @@ pub enum Tool {
     /// GPU-01: start, stop or status of the studio apps, or Ollama unload.
     GpuApps { action: String, #[serde(default)] app: Option<String> },
     SystemInfo,
+    /// TREE-01: a task's own copy (git worktree) and branch: action ensure, changes or remove.
+    /// `force` throws away work that is not committed; the server sends it only after the user said so.
+    TaskTree { action: String, folder: String, name: String, #[serde(default)] force: bool },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -244,12 +247,37 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
             let (shell, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
             crate::proc::run_cmd(shell, &[flag.to_string(), command.clone()], Some(&canonical_cwd), &[], 60)
         },
+        Tool::TaskTree { action, folder, name, force } => task_tree(grants, action, folder, name, *force, now),
         Tool::EditFile { path, old, new } => crate::edit::edit_file(grants, path, old, new, now),
         Tool::Service { action, unit } => crate::systools::service(grants, action, unit.as_deref(), now),
         Tool::Package { manager, action, names } => crate::systools::package(grants, manager, action, names, now),
         Tool::Reload { what } => crate::systools::reload(grants, what, now),
         Tool::SystemInfo => crate::sysinfo::system_info(),
         Tool::GpuApps { action, app } => crate::gpuapps::gpu_apps(grants, crate::gpuapps::apps(), action, app.as_deref(), now),
+    }
+}
+
+/// TREE-01: needs the write and the shell right on the folder: it makes files, and git may start
+/// programs from its settings (filters). Answers one line of JSON, or `none` without git.
+fn task_tree(grants: &Grants, action: &str, folder: &str, name: &str, force: bool, now: &str) -> Outcome {
+    let Ok(dir) = canonicalize(folder) else { return Outcome { ok: false, output: format!("no such file or folder: {folder}") } };
+    for right in [Right::Write, Right::Shell] {
+        if !grants.allows(&dir, &right, now) {
+            return Outcome { ok: false, output: format!("not granted: {right:?} on {}", dir.display()) };
+        }
+    }
+    let none = || "none".to_string();
+    let answer = match action {
+        "ensure" => crate::tasktree::ensure(&dir, name).map(|t| {
+            t.map_or_else(none, |t| serde_json::json!({ "folder": t.folder, "branch": t.branch, "base": t.base, "created": t.created, "userOpen": crate::tasktree::open_in(&dir) }).to_string())
+        }),
+        "changes" => crate::tasktree::changes(&dir, name).map(|c| c.map_or_else(none, |c| serde_json::json!({ "open": c.open, "commits": c.commits }).to_string())),
+        "remove" => crate::tasktree::remove(&dir, name, force),
+        other => Err(format!("unknown action {other}")),
+    };
+    match answer {
+        Ok(output) => Outcome { ok: true, output },
+        Err(output) => Outcome { ok: false, output },
     }
 }
 

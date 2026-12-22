@@ -308,6 +308,7 @@ pub fn summary(job: &Value) -> String {
             format!("{} {} with {}", s("action"), names.join(", "), s("manager"))
         }
         "reload" => format!("reload {}", s("what")),
+        "task_tree" => format!("Give the task its own copy of {} (git worktree and branch)", s("folder")),
         "system_info" => "Show system info".to_string(),
         super::spawn::NAME => super::spawn::summary(job),
         other => format!("Run {other}"),
@@ -328,6 +329,11 @@ pub fn runner_writes_in_parts(version: Option<&str>) -> bool {
 /// IMAGE-01: runners from 0.6.5 on can read a picture (read_image); an older one does not know the tool.
 pub fn runner_reads_images(version: Option<&str>) -> bool {
     runner_at_least(version, (0, 6, 5))
+}
+
+/// TREE-01: runners from 0.6.6 on can give a task its own copy (git worktree).
+pub fn runner_copies(version: Option<&str>) -> bool {
+    runner_at_least(version, (0, 6, 6))
 }
 
 /// IMAGE-02: the job the computer runs. `send_image` is a `read_image` there: the picture is read
@@ -354,6 +360,7 @@ pub fn grant_for(job: &Value) -> Option<(String, Vec<&'static str>)> {
         "list_dir" => Some((path()?, vec!["read"])),
         "write_file" | "edit_file" => Some((parent(&path()?), vec!["write"])),
         "shell" => Some((job["cwd"].as_str().filter(|p| safe(p))?.to_string(), vec!["shell"])),
+        "task_tree" => Some((job["folder"].as_str().filter(|p| safe(p))?.to_string(), vec!["write", "shell"])),
         "service" => Some(("system".into(), vec!["services"])),
         "package" => {
             let changes = matches!(job["action"].as_str(), Some("install" | "remove"));
@@ -435,6 +442,16 @@ mod tests {
         assert!(!picture_path_ok("") && !picture_path_ok("a.png") && !picture_path_ok("shots/a.png"));
         assert!(!picture_path_ok("/media/../etc/a.png") && !picture_path_ok("C:\\kk\\..\\a.png"));
         assert!(!picture_path_ok("C:") && !picture_path_ok("/a\0b.png"));
+    }
+
+    #[test]
+    fn a_tasks_own_copy_needs_write_and_shell_and_is_no_tool_for_the_model() {
+        let job = json!({"tool": "task_tree", "action": "ensure", "folder": "/home/k/app", "name": "x-1"});
+        assert_eq!(grant_for(&job), Some(("/home/k/app".into(), vec!["write", "shell"])));
+        assert_eq!(grant_for(&json!({"tool": "task_tree", "folder": "/home/k/../x"})), None);
+        assert!(summary(&job).contains("/home/k/app"));
+        assert!(to_job("task_tree", &job).is_none() && !schema().to_string().contains("task_tree"), "only the server asks for it");
+        assert!(!runner_copies(None) && !runner_copies(Some("0.6.5")) && runner_copies(Some("0.6.6")));
     }
 
     #[test]
