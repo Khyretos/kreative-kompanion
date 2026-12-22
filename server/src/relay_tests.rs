@@ -104,3 +104,13 @@ async fn an_answer_nobody_waits_for_is_stopped_and_a_broken_one_is_an_error() {
     assert!(!whole, "half an answer must not look like a whole one");
     pc.await.unwrap();
 }
+
+/// A runner with no room says so: it is there, and a question that waits for it stays for the next real look.
+#[tokio::test]
+async fn a_busy_computer_is_still_there() {
+    desk().waiting.entry("pc-e".into()).or_default().push_back(Ask { id: "q".into(), method: "GET".into(), path: "v1/models".into(), body: String::new() });
+    assert!(!there("pc-e"));
+    seen("pc-e");
+    assert!(there("pc-e"));
+    assert_eq!(wait_for("pc-e", Duration::from_secs(1)).await.unwrap().id, "q");
+}

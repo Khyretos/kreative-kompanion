@@ -10,12 +10,12 @@ use std::time::{Duration, Instant};
 use axum::{
     Json, Router,
     body::{Body, Bytes},
-    extract::{DefaultBodyLimit, Path, State},
+    extract::{DefaultBodyLimit, Path, Query, State},
     http::{HeaderMap, Method, StatusCode, header},
     response::{IntoResponse, Response},
     routing::any,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::sync::{Notify, mpsc};
 
@@ -202,16 +202,30 @@ async fn next_part(answer: &mut mpsc::Receiver<Part>, machine_id: &str) -> Optio
 
 // ---- for the runner (its own token, no cookie) ----
 
+fn seen(machine_id: &str) {
+    desk().asked.insert(machine_id.to_string(), Instant::now());
+}
+
 /// Takes the oldest question for this computer.
 fn take(machine_id: &str) -> Option<Ask> {
+    seen(machine_id);
     let mut d = desk();
-    d.asked.insert(machine_id.to_string(), Instant::now());
     d.waiting.get_mut(machine_id)?.pop_front()
 }
 
-/// GET /api/machines/{id}/models/next: the next question, or 204 after a while without one.
-pub async fn next(State(s): State<AppState>, Path(machine_id): Path<String>, headers: HeaderMap) -> ApiResult<Response> {
+#[derive(Deserialize)]
+pub struct Room {
+    /// The runner is there, but answers as many questions as it can.
+    full: Option<String>,
+}
+
+/// GET /api/machines/{id}/models/next: the next question, or 204 after a while without one. `?full=1`: 204 at once, no question.
+pub async fn next(State(s): State<AppState>, Path(machine_id): Path<String>, Query(room): Query<Room>, headers: HeaderMap) -> ApiResult<Response> {
     runner_user(&s, &machine_id, &headers).await?;
+    if room.full.is_some() {
+        seen(&machine_id);
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    }
     Ok(match wait_for(&machine_id, HOLD).await {
         Some(ask) => Json(ask).into_response(),
         None => StatusCode::NO_CONTENT.into_response(),

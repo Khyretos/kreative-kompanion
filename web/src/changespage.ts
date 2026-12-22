@@ -203,7 +203,8 @@ async function ship(title: string, body: string, pr: boolean): Promise<void> {
   await busy(async () => {
     let r = await api.shipTask(id, title, body, pr, false);
     if (r.needsAllow) r = await api.shipTask(id, title, body, pr, true); // the click is the yes for this one step
-    if (page) page = { ...page, shipping: false, said: r };
+    // Another task may be open by now: the answer belongs to the one that was sent.
+    if (page?.taskId === id) page = { ...page, shipping: false, said: r };
     toastOk(r.made ? "The pull request is ready." : r.pushed ? "The branch is sent." : "The work is committed.");
     await load(false);
   });

@@ -81,8 +81,9 @@ fn start(p: &Program) -> Result<Open, String> {
     };
     let (send, lines) = channel();
     std::thread::spawn(move || {
-        for line in BufReader::new(out).lines().map_while(Result::ok) {
-            if let Ok(v @ Value::Object(_)) = serde_json::from_str(&line)
+        // As bytes: a stray line that is not UTF-8 (a Windows code page) is skipped like any other line that is no answer.
+        for line in BufReader::new(out).split(b'\n').map_while(Result::ok) {
+            if let Ok(v @ Value::Object(_)) = serde_json::from_slice(&line)
                 && send.send(v).is_err()
             {
                 break;
