@@ -79,3 +79,16 @@ test("a phone shows it without sideways scrolling", async ({ page }) => {
   expect(await page.locator("#changes").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   await expect(page.locator("#changes .chg-sum")).toBeVisible();
 });
+
+test("going back to a saved point changes the files, and the way forward again is saved", async ({ page }) => {
+  await open(page);
+  await page.locator("#changes .chg-points summary").click();
+  await expect(page.locator("#changes .chg-points li")).toHaveCount(3);
+  page.once("dialog", (d) => { expect(d.message()).toContain("What is there now is saved as a point too"); void d.accept(); });
+  await page.getByRole("button", { name: "Go back to Step 1" }).click();
+  await expect(page.locator("#changes .chg-sum")).toContainText("1 file");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Go back to Step 2" }).click();
+  await expect(page.locator("#changes .chg-sum")).toContainText("2 files");
+  await expect(page.locator("#changes .chg-points li").first()).toContainText("Before going back to: Step 2");
+});

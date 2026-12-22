@@ -431,6 +431,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/tasks/{id}/comments/{comment}", axum::routing::delete(changes::delete_comment))
         .route("/tasks/{id}/reviewed", post(changes::reviewed))
         .route("/tasks/{id}/copy/remove", post(changes::remove_copy))
+        .route("/tasks/{id}/copy/restore", post(changes::restore))
         .route("/overseer/tasks", post(overseer::create_tasks))
         .route("/tasks/{id}/runs", get(runs::of_task))
         .route("/tasks/{id}/costs", get(costs::of_task))

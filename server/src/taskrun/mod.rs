@@ -650,7 +650,25 @@ async fn own_copy(s: &AppState, r: &mut Run) -> Result<(), String> {
     let _ = sqlx::query("UPDATE runs SET folder = ? WHERE id = ?").bind(&c.folder).bind(&r.run_id).execute(&s.db).await;
     note(s, r, &copy::started(&c)).await;
     r.enter(c);
+    save_point(s, r, "Before the run").await;
     Ok(())
+}
+
+/// UNDO-01: keeps the copy's files as they are now, to go back to later. Best effort: a run never stops or asks
+/// for a missing point.
+async fn save_point(s: &AppState, r: &Run, label: &str) {
+    let Some(name) = r.branch.as_deref().and_then(|b| b.strip_prefix("kompanion/")) else { return };
+    if !pcagent::tools::runner_points(s.host.runner_version(&r.machine_id).as_deref()) {
+        return;
+    }
+    let job = json!({ "tool": "task_tree", "action": "save", "folder": copy::users_folder(&r.folder), "name": name, "label": label });
+    if !pcagent::covered(s, &r.machine_id, &job).await {
+        return;
+    }
+    let (state, result) = pcagent::by_user(s, &r.user_id, &r.machine_id, &job).await;
+    if state != "done" {
+        tracing::warn!("no saved point for task {}: {result}", r.task_id);
+    }
 }
 
 async fn run(s: AppState, mut r: Run) {
@@ -872,7 +890,9 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             note(&s, &r, &format!("Context added: {}", added.join(" / "))).await;
         }
         let instruction = with_notes(step_instruction(&r.description, i, n, step, &plan_list), &added);
-        match work_with(&s, &r, r.effort_for(&r.worker).tool_rounds() * 2, instruction, &crate::skills::text_with(&skills_root, &lessons_dir, &picked[i])).await {
+        let worked = work_with(&s, &r, r.effort_for(&r.worker).tool_rounds() * 2, instruction, &crate::skills::text_with(&skills_root, &lessons_dir, &picked[i])).await;
+        save_point(&s, &r, &format!("Step {}: {}", i + 1, step.what)).await;
+        match worked {
             Ok(line) => {
                 note(&s, &r, &format!("Step {}: {line}", i + 1)).await;
                 crate::thread::post_run(&s, &r.run_id, &format!("**{}**, step {}/{n} done: {line}", r.title, i + 1)).await;
@@ -992,7 +1012,9 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             }
             return end(&s, &r, "needs_input", why).await;
         }
-        match work_with(&s, &r, r.effort_for(&r.worker).tool_rounds() * 2, format!("The task:\n{}\n\nFix these review findings, then answer with one short line:\n{findings}", cut(&r.description, 3000)), &fix_skills).await {
+        let worked = work_with(&s, &r, r.effort_for(&r.worker).tool_rounds() * 2, format!("The task:\n{}\n\nFix these review findings, then answer with one short line:\n{findings}", cut(&r.description, 3000)), &fix_skills).await;
+        save_point(&s, &r, &format!("Fixes after review {round}")).await;
+        match worked {
             Ok(line) => note(&s, &r, &format!("Fix {round}: {line}")).await,
             Err(_) if stopped_here(&s, &r).await => return Outcome::Ended,
             Err(why) => {
