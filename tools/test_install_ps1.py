@@ -3,6 +3,7 @@
 Run: python tools/test_install_ps1.py. It needs Windows, PowerShell and rustc. A small program stands in for the runner and
 the user's folders are temporary, so a runner that is installed here is not touched and no logon task is made.
 """
+
 import hashlib
 import http.server
 import os
@@ -28,7 +29,14 @@ class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         body = files.get(self.path)
         self.send_response(200 if body is not None else 404)
-        self.send_header("Content-Type", "application/octet-stream" if self.path.endswith(".exe") else "text/plain; charset=utf-8")
+        self.send_header(
+            "Content-Type",
+            (
+                "application/octet-stream"
+                if self.path.endswith(".exe")
+                else "text/plain; charset=utf-8"
+            ),
+        )
         self.end_headers()
         self.wfile.write(body or b"Not found")
 
@@ -40,28 +48,59 @@ def main() -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         t = pathlib.Path(tmp)
         (t / "stand.rs").write_text(STAND_IN)
-        subprocess.run(["rustc", "-o", str(t / "stand.exe"), str(t / "stand.rs")], check=True)
+        subprocess.run(
+            ["rustc", "-o", str(t / "stand.exe"), str(t / "stand.rs")], check=True
+        )
         program = (t / "stand.exe").read_bytes()
         site = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
         threading.Thread(target=site.serve_forever, daemon=True).start()
         here = f"http://127.0.0.1:{site.server_port}"
-        files["/install.ps1"] = (HERE / "server/assets/install.ps1").read_text(encoding="utf-8").replace("{{SERVER}}", here).encode()
-        exe, sha = "/download/kompanion-runner.exe", "/download/kompanion-runner.exe.sha256"
+        files["/install.ps1"] = (
+            (HERE / "server/assets/install.ps1")
+            .read_text(encoding="utf-8")
+            .replace("{{SERVER}}", here)
+            .encode()
+        )
+        exe, sha = (
+            "/download/kompanion-runner.exe",
+            "/download/kompanion-runner.exe.sha256",
+        )
         good = f"{hashlib.sha256(program).hexdigest()}  kompanion-runner.exe\n".encode()
 
-        def line(tag: str, code: str = "DEMO-C0DE", **env: str) -> tuple[int, str, list[str], pathlib.Path]:
+        def line(
+            tag: str, code: str = "DEMO-C0DE", **env: str
+        ) -> tuple[int, str, list[str], pathlib.Path]:
             """What the app shows, typed in a new PowerShell with its normal rules for scripts."""
             home = t / tag
             home.mkdir(exist_ok=True)
             log = home / "log.txt"
             log.unlink(missing_ok=True)
-            places = {"LOCALAPPDATA": str(home), "APPDATA": str(home), "KK_LOG": str(log), **env}
+            places = {
+                "LOCALAPPDATA": str(home),
+                "APPDATA": str(home),
+                "KK_LOG": str(log),
+                **env,
+            }
             r = subprocess.run(
-                ["powershell", "-NoProfile", "-NonInteractive", "-Command", f"& ([scriptblock]::Create((irm {here}/install.ps1))) {code}"],
-                env={**os.environ, **places}, capture_output=True, text=True, timeout=120,
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    f"& ([scriptblock]::Create((irm {here}/install.ps1))) {code}",
+                ],
+                env={**os.environ, **places},
+                capture_output=True,
+                text=True,
+                timeout=120,
             )
             did = log.read_text().splitlines() if log.exists() else []
-            return r.returncode, " ".join((r.stdout + r.stderr).split()), did, home / "kompanion-runner"
+            return (
+                r.returncode,
+                " ".join((r.stdout + r.stderr).split()),
+                did,
+                home / "kompanion-runner",
+            )
 
         files[exe], files[sha] = program, good
         code, said, did, folder = line("good")
@@ -84,13 +123,21 @@ def main() -> None:
 
         files[sha] = f"{'0' * 64}  kompanion-runner.exe\n".encode()
         code, said, did, folder = line("damaged")
-        assert code != 0 and did == [] and not list(folder.glob("*.exe")), (code, did, said)
+        assert code != 0 and did == [] and not list(folder.glob("*.exe")), (
+            code,
+            did,
+            said,
+        )
         assert "damaged" in said, said
         print("ok: a damaged download never runs")
 
         del files[exe], files[sha]
         code, said, did, folder = line("none")
-        assert code != 0 and did == [] and "no program for Windows" in said, (code, did, said)
+        assert code != 0 and did == [] and "no program for Windows" in said, (
+            code,
+            did,
+            said,
+        )
         print("ok: a server without the Windows program says so")
 
         code, said, did, _ = line("nocode", code="")

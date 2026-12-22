@@ -55,4 +55,4 @@ paths: ["web/src/views/**", "web/src/state.ts", "web/src/main.ts"]
 
 433. A screen that is drawn again by a live update: compare the new HTML with the last one and skip equal ones; else remember the
      focused element (file, line, `data-action`) and focus it again with `preventScroll`.
-- Parts that show in every case stand in the caller; only the text that differs gets its own function with early returns.
+448. Parts that show in every case stand in the caller; only the text that differs gets its own function with early returns.
