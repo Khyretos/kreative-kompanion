@@ -6,7 +6,7 @@ async fn state() -> AppState {
     sqlx::migrate!().run(&db).await.unwrap();
     for q in [
         "INSERT INTO users (id, name, password_hash, created_at, is_admin) VALUES ('u1','ada','x','2026',1), ('u2','bob','x','2026',0)",
-        "INSERT INTO machines (id, user_id, name, token_hash, created_at) VALUES ('m1','u1','desk','h','2026'), ('m2','u2','lap','h','2026')",
+        "INSERT INTO machines (id, user_id, name, token_hash, created_at) VALUES ('m1','u1','desk','h','2026'), ('m2','u2','lap','h2','2026')",
     ] {
         sqlx::query(q).execute(&db).await.unwrap();
     }
