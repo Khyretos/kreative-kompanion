@@ -70,12 +70,24 @@ async fn look(s: &AppState) -> Vec<Found> {
         let models: Vec<String> = models.into_iter().map(|m| m.id).filter(|m| talks(m)).collect();
         Some(Found { provider, known, models })
     });
+    let found = futures::future::join_all(asked).await.into_iter().flatten().collect();
+    let taken = s.providers().into_iter().map(|p| p.id).collect();
+    each_once(found, taken)
+}
+
+/// One entry per server, each with an id of its own. The providers of this server come first and stay as they are.
+fn each_once(all: Vec<Found>, mut taken: Vec<String>) -> Vec<Found> {
     let mut found: Vec<Found> = Vec::new();
-    for f in futures::future::join_all(asked).await.into_iter().flatten() {
-        // Both names of this computer can answer.
-        if !found.iter().any(|x| x.provider.id == f.provider.id) {
-            found.push(f);
+    for mut f in all {
+        if !f.known {
+            // Both names of this computer can answer, or a provider here has it under yet another name: the models are the same then.
+            if found.iter().any(|x| if x.known { x.models == f.models } else { x.provider.name == f.provider.name }) {
+                continue;
+            }
+            f.provider.id = free_id(&f.provider.id, &taken);
+            taken.push(f.provider.id.clone());
         }
+        found.push(f);
     }
     found
 }
@@ -114,12 +126,8 @@ fn free_id(id: &str, taken: &[String]) -> String {
 }
 
 async fn use_it(s: &AppState, user_id: &str, f: &Found, model: &str) -> ApiResult<()> {
-    let mut provider = f.provider.clone();
     if !f.known {
-        // The name may be taken by a provider at another address: that one stays, and this one gets a number.
-        let taken: Vec<String> = s.providers().into_iter().map(|p| p.id).collect();
-        provider.id = free_id(&f.provider.id, &taken);
-        crate::providers_admin::save(s, &provider, true).await?;
+        crate::providers_admin::save(s, &f.provider, true).await?;
     }
     let mut tx = s.db.begin().await?;
     for role in ["orchestrator", "worker", "reviewer", "overseer"] {
@@ -129,7 +137,7 @@ async fn use_it(s: &AppState, user_id: &str, f: &Found, model: &str) -> ApiResul
         )
         .bind(user_id)
         .bind(role)
-        .bind(&provider.id)
+        .bind(&f.provider.id)
         .bind(model)
         .execute(&mut *tx)
         .await?;
