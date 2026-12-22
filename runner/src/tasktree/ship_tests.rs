@@ -15,10 +15,11 @@ fn start(tag: &str) -> (PathBuf, PathBuf, PathBuf) {
     let base = std::env::temp_dir().join(format!("kk-ship-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(base.join("app")).unwrap();
-    let base = fs::canonicalize(&base).unwrap();
+    let base = crate::platform::plain_path(&fs::canonicalize(&base).unwrap());
     let (server, app) = (base.join("server.git"), base.join("app"));
     sh(&base, &["init", "-q", "--bare", "-b", "main", "server.git"]);
     sh(&app, &["init", "-q", "-b", "main"]);
+    sh(&app, &["config", "core.autocrlf", "false"]); // whole files are compared, also on Windows
     sh(&app, &["config", "user.name", "Ada"]);
     sh(&app, &["config", "user.email", "ada@example.com"]);
     fs::write(app.join("a.txt"), "one\n").unwrap();
