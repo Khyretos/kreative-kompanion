@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::Path;
 use serde::{Deserialize, Serialize};
 use crate::grants::{Grants, Right};
-use crate::tasktree::points;
+use crate::tasktree::{points, ship};
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(tag = "tool", rename_all = "snake_case")]
@@ -26,9 +26,10 @@ pub enum Tool {
     GpuApps { action: String, #[serde(default)] app: Option<String> },
     SystemInfo,
     /// TREE-01: a task's own copy (git worktree) and branch: action ensure, diff (since the commit `base`), changes,
-    /// remove, or for its saved points: save (as `label`) and restore (`point`).
+    /// remove, or for its saved points: save (as `label`) and restore (`point`);
+    /// ship commits the work (`label` is the title, `body` the text), and with `pr` pushes the branch and makes a pull request.
     /// `after`: the copies of the tasks this one builds on. `force` throws away work that is not committed; the server sends it only after the user said so.
-    TaskTree { action: String, folder: String, name: String, #[serde(default)] force: bool, #[serde(default)] after: Vec<String>, #[serde(default)] base: String, #[serde(default)] label: String, #[serde(default)] point: String },
+    TaskTree { action: String, folder: String, name: String, #[serde(default)] force: bool, #[serde(default)] after: Vec<String>, #[serde(default)] base: String, #[serde(default)] label: String, #[serde(default)] point: String, #[serde(default)] body: String, #[serde(default)] pr: bool },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -249,13 +250,14 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
             let (shell, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
             crate::proc::run_cmd(shell, &[flag.to_string(), command.clone()], Some(&canonical_cwd), &[], 60)
         },
-        Tool::TaskTree { action, folder, name, force, after, base, label, point } => task_tree(grants, folder, now, |dir| match action.as_str() {
+        Tool::TaskTree { action, folder, name, force, after, base, label, point, body, pr } => task_tree(grants, folder, now, |dir| match action.as_str() {
             "ensure" => tree_ensure(dir, name, after),
             "diff" => tree_diff(dir, name, base),
             "changes" => crate::tasktree::changes(dir, name).map(|c| c.map_or_else(|| "none".into(), |c| serde_json::json!({ "open": c.open, "commits": c.commits }).to_string())),
             "remove" => crate::tasktree::remove(dir, name, *force),
             "save" => points::save_point(dir, name, label).map(|p| p.map_or_else(|| "none".into(), |p| p.id)),
             "restore" => points::restore(dir, name, point),
+            "ship" => tree_ship(dir, name, label, body, *pr),
             other => Err(format!("unknown action {other}")),
         }),
         Tool::EditFile { path, old, new } => crate::edit::edit_file(grants, path, old, new, now),
@@ -291,7 +293,31 @@ fn tree_diff(dir: &Path, name: &str, base: &str) -> Result<String, String> {
     let Some(d) = crate::tasktree::diff(dir, name, base)? else { return Err("the copy and the branch of this task are gone".into()) };
     let c = crate::tasktree::changes(dir, name)?;
     let saved: Vec<_> = points::points(dir, name)?.into_iter().map(|p| serde_json::json!({ "id": p.id, "label": p.label, "at": p.at })).collect();
-    Ok(serde_json::json!({ "patch": d.patch, "cut": d.cut, "copy": d.copy, "open": c.as_ref().map_or(0, |c| c.open.len()), "commits": c.map_or(0, |c| c.commits), "points": saved }).to_string())
+    let ship = ship::target(dir)?.map(|t| serde_json::json!({ "remote": t.remote, "base": t.base, "site": t.site.as_ref().map(|s| &s.0), "repo": t.site.as_ref().map(|s| &s.1) }));
+    Ok(serde_json::json!({ "patch": d.patch, "cut": d.cut, "copy": d.copy, "open": c.as_ref().map_or(0, |c| c.open.len()), "commits": c.map_or(0, |c| c.commits), "points": saved, "ship": ship }).to_string())
+}
+
+/// SHIP-01: a commit on the task's branch; with `pr` the branch is pushed and gets a pull request. What was done before
+/// a step failed stays done, and `why` says what went wrong.
+fn tree_ship(dir: &Path, name: &str, title: &str, body: &str, pr: bool) -> Result<String, String> {
+    let committed = ship::commit(dir, name, &format!("{}\n\n{}", title.trim(), body.trim()))?;
+    if crate::tasktree::changes(dir, name)?.is_none_or(|c| c.commits == 0) {
+        return Err("there are no changes to commit or send".into());
+    }
+    let done = |pushed: bool, link: Option<String>, made: bool, why: Option<String>| Ok(serde_json::json!({ "committed": committed, "pushed": pushed, "link": link, "made": made, "why": why }).to_string());
+    if !pr {
+        return done(false, None, false, None);
+    }
+    let Some(t) = ship::target(dir)? else { return done(false, None, false, Some("this project has no remote to send it to".into())) };
+    if let Err(e) = ship::push(dir, name, &t.remote) {
+        return done(false, None, false, Some(e));
+    }
+    let Some((site, repo)) = &t.site else { return done(true, None, false, Some("the remote is not a site with pull requests".into())) };
+    let branch = format!("kompanion/{name}");
+    match crate::pullreq::create(dir, &crate::pullreq::Ask { site, repo, base: &t.base, branch: &branch, title: title.trim(), body: body.trim() }) {
+        Ok(link) => done(true, Some(link), true, None),
+        Err(why) => done(true, Some(ship::compare_link(site, repo, &t.base, &branch)), false, Some(why)),
+    }
 }
 
 /// IMAGE-01: the biggest picture `read_image` sends (about 4 MiB as base64; the server takes 6 MiB).

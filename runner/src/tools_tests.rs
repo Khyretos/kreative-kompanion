@@ -180,7 +180,7 @@ fn a_tasks_own_copy_needs_write_and_shell_on_the_folder() {
         git(&b.join("inside"), &["add", "a.txt"]);
         git(&b.join("inside"), &["commit", "-q", "-m", "first"]);
         std::fs::write(b.join("inside/open.txt"), "x").unwrap();
-        let call = |action: &str| run(&g, &Tool::TaskTree { action: action.into(), folder: p(&b, "inside"), name: "t1".into(), force: false, after: vec![], base: String::new(), label: "Step 1".into(), point: "1".into() }, NOW);
+        let call = |action: &str| run(&g, &Tool::TaskTree { action: action.into(), folder: p(&b, "inside"), name: "t1".into(), force: false, after: vec![], base: String::new(), label: "Step 1".into(), point: "1".into(), body: String::new(), pr: false }, NOW);
         let r = call("ensure");
         assert_eq!(r.ok, ok, "{rights}: {}", r.output);
         assert_eq!(b.join("inside/.kompanion").exists(), ok);
@@ -190,6 +190,9 @@ fn a_tasks_own_copy_needs_write_and_shell_on_the_folder() {
             assert!(call("changes").output.contains(r#""commits":0"#));
             assert_eq!(call("save").output, "1");
             assert_eq!(call("restore").output, "back to: Step 1");
+            std::fs::write(std::path::PathBuf::from(v["folder"].as_str().unwrap()).join("n.txt"), "n").unwrap();
+            let said: serde_json::Value = serde_json::from_str(&call("ship").output).unwrap();
+            assert_eq!((said["committed"].as_bool(), said["pushed"].as_bool(), said["why"].is_null()), (Some(true), Some(false), true));
             assert!(call("remove").ok && !call("remove").ok && !call("other").ok);
         } else {
             assert!(r.output.starts_with("not granted"), "{}", r.output);

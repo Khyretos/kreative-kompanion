@@ -13,6 +13,7 @@
 
 mod grants;
 mod tasktree;
+mod pullreq;
 mod tools;
 mod proc;
 mod edit;

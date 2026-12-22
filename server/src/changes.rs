@@ -73,12 +73,13 @@ async fn ask_pc(s: &AppState, u: &User, c: &Copy, job: Value, allow: bool) -> Ap
 pub async fn get(State(s): State<AppState>, Extension(u): Extension<User>, Path(id): Path<String>, Query(q): Query<Allow>) -> ApiResult<Json<Value>> {
     let c = copy_of(&s.db, &id, &u.id).await?;
     let comments = comments_of(&s.db, &id, &u.id).await?;
-    let mut out = json!({ "branch": c.branch, "folder": c.folder, "running": c.running, "comments": comments });
+    let pr: Option<String> = sqlx::query_scalar("SELECT pr_url FROM tasks WHERE id = ?").bind(&id).fetch_one(&s.db).await?;
+    let mut out = json!({ "prUrl": pr, "branch": c.branch, "folder": c.folder, "running": c.running, "comments": comments });
     match ask_pc(&s, &u, &c, job(&c, "diff", false), q.allow).await? {
         None => out["needsAllow"] = json!(true),
         Some(text) => {
             let v: Value = serde_json::from_str(&text).map_err(|_| ApiError::BadRequest("The computer's answer was not clear. Try again.".into()))?;
-            for k in ["patch", "cut", "copy", "open", "commits", "points"] {
+            for k in ["patch", "cut", "copy", "open", "commits", "points", "ship"] {
                 out[k] = v[k].clone();
             }
         }
@@ -281,6 +282,52 @@ pub async fn restore(State(s): State<AppState>, Extension(u): Extension<User>, P
     sqlx::query("UPDATE tasks SET reviewed_at = NULL WHERE id = ? AND user_id = ?").bind(&id).bind(&u.id).execute(&s.db).await?;
     changed(&s, &u.id);
     Ok(Json(json!({ "text": text })))
+}
+
+#[derive(Deserialize)]
+pub struct Ship {
+    title: String,
+    #[serde(default)]
+    body: String,
+    /// Push the branch and make a pull request too; without it the work is only committed.
+    #[serde(default)]
+    pr: bool,
+    #[serde(default)]
+    allow: bool,
+}
+
+/// SHIP-01: the user commits the task's work, or sends it as a pull request. The computer does it with the logins git
+/// has there; the server never sees them.
+pub async fn ship(State(s): State<AppState>, Extension(u): Extension<User>, Path(id): Path<String>, Json(b): Json<Ship>) -> ApiResult<Json<Value>> {
+    let c = copy_of(&s.db, &id, &u.id).await?;
+    if c.running {
+        return Err(ApiError::BadRequest("The task is still working in its copy. Stop it first.".into()));
+    }
+    let title: String = b.title.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
+    if title.is_empty() {
+        return Err(ApiError::BadRequest("Write a title first.".into()));
+    }
+    if !pcagent::tools::runner_ships(s.host.runner_version(&c.machine_id).as_deref()) {
+        return Err(ApiError::BadRequest("The runner on that computer is off or too old for this. Start it, or update it in Devices.".into()));
+    }
+    let mut step = job(&c, "ship", false);
+    step["label"] = json!(title);
+    step["body"] = json!(b.body.trim().chars().take(10_000).collect::<String>());
+    step["pr"] = json!(b.pr);
+    let Some(text) = ask_pc(&s, &u, &c, step, b.allow).await? else { return Ok(Json(json!({ "needsAllow": true }))) };
+    let said: Value = serde_json::from_str(&text).map_err(|_| ApiError::BadRequest("The computer's answer was not clear. Try again.".into()))?;
+    shipped(&s.db, &id, &said).await?;
+    changed(&s, &u.id);
+    Ok(Json(said))
+}
+
+/// Keeps the pull request's page. Work that was sent was looked at, so the task leaves "Ready to review".
+async fn shipped(db: &SqlitePool, task_id: &str, said: &Value) -> sqlx::Result<()> {
+    let link = said["link"].as_str().filter(|l| said["made"] == true && (l.starts_with("https://") || l.starts_with("http://")));
+    if link.is_some() {
+        sqlx::query("UPDATE tasks SET pr_url = ?, reviewed_at = ? WHERE id = ?").bind(link).bind(util::now()).bind(task_id).execute(db).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

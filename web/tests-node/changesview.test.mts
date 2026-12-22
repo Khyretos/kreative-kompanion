@@ -145,3 +145,38 @@ test("saved points: folded away, newest first, each with a way back; none while 
   assert.ok(!flat(renderChanges(view({ points, running: true }))).includes("chg-points"));
   assert.ok(!flat(renderChanges(view({ points, copy: false }))).includes("chg-points"));
 });
+
+const target = { remote: "origin", base: "main", site: "https://git.example.com", repo: "ada/app" };
+test("a pull request: the button, and a form that says where the work goes", () => {
+  assert.ok(!flat(renderChanges(view())).includes("chg-ship"), "an older runner cannot do it");
+  const h = flat(renderChanges(view({ ship: target })));
+  assert.match(h, /data-action="chg-ship"[^>]*>.*?Pull request<\/button>/);
+  assert.ok(!h.includes('data-form="chg-ship"'));
+  const f = flat(renderChanges(view({ ship: target, shipping: true })));
+  assert.match(f, /<form class="chg-shipform" data-form="chg-ship"/);
+  assert.match(f, /<input id="chg-title" name="title" value="Fix the login" required maxlength="200"/);
+  assert.match(f, /Only the branch <code>kompanion\/fix-1<\/code> goes to <strong>git\.example\.com\/ada\/app<\/strong>, as a pull request into <code>main<\/code>\./);
+  assert.match(f, /<button class="btn primary small" type="submit" name="pr" value="1"[^>]*>Commit and make pull request<\/button>/);
+  assert.match(f, /<button class="btn small" type="submit" name="pr" value=""[^>]*>Only commit<\/button>/);
+  assert.equal(f.match(/btn primary/g)?.length, 1, "one main button at a time");
+  for (const more of [{ running: true }, { copy: false }, { files: [] }]) assert.ok(!flat(renderChanges(view({ ship: target, ...more }))).includes("chg-ship"), JSON.stringify(more));
+});
+
+test("without a remote it only commits, without a site it only sends the branch", () => {
+  const none = flat(renderChanges(view({ ship: null, shipping: true })));
+  assert.match(none, /This project has no remote, so the work is only committed\./);
+  assert.match(none, /<button class="btn primary small" type="submit" name="pr" value=""[^>]*>Commit<\/button>/);
+  assert.ok(!none.includes('value="1"'));
+  assert.match(flat(renderChanges(view({ ship: { ...target, site: null, repo: null }, shipping: true }))), /goes to <strong>origin<\/strong>\..*Commit and send the branch<\/button>/);
+});
+
+test("the pull request stays one click away, also when it has to be made by hand", () => {
+  const h = flat(renderChanges(view({ ship: target, prUrl: "https://git.example.com/ada/app/pulls/7" })));
+  assert.match(h, /<a href="https:\/\/git\.example\.com\/ada\/app\/pulls\/7" target="_blank" rel="noopener">Open the pull request<\/a>/);
+  assert.match(h, /data-action="chg-ship"[^>]*>.*?Send again<\/button>/);
+  const by = flat(renderChanges(view({ ship: target, said: { committed: true, pushed: true, made: false, link: "https://git.example.com/ada/app/compare/main...x", why: "no login <x>" } })));
+  assert.match(by, /The branch is sent, but the pull request is not made: no login &lt;x&gt;\./);
+  assert.match(by, /compare\/main\.\.\.x" target="_blank" rel="noopener">Make it on the site<\/a>/);
+  assert.match(flat(renderChanges(view({ ship: target, said: { committed: true, pushed: false, made: false, link: null, why: "rejected" } }))), /The work is committed, but not sent: rejected\./);
+  assert.ok(!flat(renderChanges(view({ prUrl: "javascript:alert(1)" }))).includes("javascript:"));
+});
