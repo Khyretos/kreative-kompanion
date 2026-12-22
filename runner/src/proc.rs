@@ -59,7 +59,7 @@ pub fn run_cmd(program: &str, args: &[String], cwd: Option<&Path>, envs: &[(Stri
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(d) = cwd {
-        cmd.current_dir(d);
+        cmd.current_dir(crate::platform::plain_path(d));
     }
     // Put the child in its own process group so we can kill the whole tree.
     #[cfg(unix)]
