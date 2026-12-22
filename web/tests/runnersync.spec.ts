@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openDevices } from "./devices";
 
 // RUNNER-SYNC: a paired computer whose runner is older than the server's shows an Update button
 // (not just a chip); clicking it queues the update and the button says so. Phone width, both themes.
@@ -8,8 +9,7 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("/?demo");
     await page.click("button.found-server");
-    await page.locator('#left [data-action="devices"]').click();
-    await page.locator('[data-action="tab"][data-tab="machines"]').first().click();
+    await openDevices(page, "machines");
     const card = page.locator("ul.machines > li.machine").filter({ hasText: "soucouyant" });
     const button = card.locator('[data-action="update-runner"]');
     await expect(button).toHaveText("Update to 0.6.0");

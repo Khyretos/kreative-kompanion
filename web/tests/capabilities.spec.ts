@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openDevices } from "./devices";
 
 async function openDemo(page: Page): Promise<void> {
   await page.goto("/?demo");
@@ -49,8 +50,7 @@ test.describe("Capabilities", () => {
     await expect(pc.locator(".task-step")).toContainText("/home/kees/projects/kompanion");
     // Revoke it from the Access tab, then come back.
     await page.click('[data-action="new-chat"]');
-    await page.locator('#left [data-action="devices"]').click();
-    await page.click('[data-action="tab"][data-tab="access"]');
+    await openDevices(page, "access");
     page.on("dialog", (d) => d.accept()); // "Revoke access to …?"
     const row = page.locator("li.grant-row", { hasText: "/home/kees/projects/kompanion" });
     await row.locator('[data-action="grant-revoke"]').click();

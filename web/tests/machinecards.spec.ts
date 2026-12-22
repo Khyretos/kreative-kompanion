@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openDevices } from "./devices";
 
 // MACHINES-CARDS (Kees, 2026-10-18): the Access tab must show which checkboxes and buttons belong to which
 // computer. Each computer is a card with its name as a real header; its folder and system forms sit inside it,
@@ -6,8 +7,7 @@ import { test, expect, type Page } from "@playwright/test";
 async function openAccess(page: Page): Promise<void> {
   await page.goto("/?demo");
   await page.click("button.found-server");
-  await page.locator('#left [data-action="devices"]').click();
-  await page.locator('[data-action="tab"][data-tab="access"]').first().click();
+  await openDevices(page, "access");
   await expect(page.locator(".machine-card").first()).toBeVisible();
 }
 const card = (page: Page, id: string) => page.locator(`section.machine-card[data-machine="${id}"]`);

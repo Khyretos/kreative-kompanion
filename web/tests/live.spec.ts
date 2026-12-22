@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openDevices } from "./devices";
 
 async function openDemo(page: Page): Promise<void> {
   await page.goto("/?demo");
@@ -23,9 +24,7 @@ test.describe("Live updates without reload", () => {
   test("a revoked grant goes pending at once and then disappears", async ({ page }) => {
     const targetText = "/home/kees/projects/kompanion";
     
-    await page.locator('#left [data-action="devices"]').click();
-    
-    await page.click('[data-action="tab"][data-tab="access"]');
+    await openDevices(page, "access");
     await expect(page.locator('li.grant-row', { hasText: targetText })).toHaveCount(1);
 
     await page.locator('li.grant-row', { hasText: targetText }).locator('[data-action="grant-revoke"]').click();
@@ -37,9 +36,7 @@ test.describe("Live updates without reload", () => {
   test("a new grant shows at once and is confirmed live", async ({ page }) => {
     const targetText = "/home/kees/notes";
     
-    await page.locator('#left [data-action="devices"]').click();
-    
-    await page.click('[data-action="tab"][data-tab="access"]');
+    await openDevices(page, "access");
     
     const form = page.locator("section.group").filter({ hasText: "soucouyant" }).locator("form.grant-add").first();
     await form.locator('input[name="target"]').fill(targetText);

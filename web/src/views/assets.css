@@ -977,3 +977,8 @@ p.small {
 /* STU-02b: where a Studio result came from. */
 .asset-provenance { display: grid; gap: 0.35rem; padding: 0.6rem 0.75rem; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); }
 .asset-provenance p { margin: 0; overflow-wrap: anywhere; }
+/* LOOK-01: on a very low phone screen the page itself scrolls, so the filters above the list stay in reach. */
+@media (max-width: 760px) and (max-height: 500px) {
+  .assets-pane { overflow-y: auto; }
+  .assets-pane > .assets-body { flex: none; height: 75vh; }
+}
