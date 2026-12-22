@@ -30,7 +30,7 @@ fn a_form_that_is_not_clear_is_refused_with_a_reason() {
     assert!(why(json!({"name": " ", "kind": "http"})).contains("name"));
     assert!(why(json!({"name": "docs", "kind": "http", "url": "https://a.example/mcp"})).contains("already"));
     assert!(why(json!({"name": "A", "kind": "http", "url": "file:///etc/passwd"})).contains("https://"));
-    assert!(why(json!({"name": "A", "kind": "http", "url": "https://me:secret@a.example/mcp"})).contains("login"));
+    assert!(why(json!({"name": "A", "kind": "http", "url": "https://me:pw@a.example/mcp"})).contains("login"));
     assert!(why(json!({"name": "A", "kind": "http", "url": "https://a.example/mcp", "tokenEnv": "PATH"})).contains("_TOKEN"));
     assert!(why(json!({"name": "A", "kind": "http", "url": "https://a.example/mcp", "tokenFile": "/etc/shadow"})).contains("/run/secrets"));
     assert!(why(json!({"name": "A", "kind": "http", "url": "https://a.example/mcp", "tokenEnv": "A_KEY", "tokenFile": "/run/secrets/a"})).contains("one place"));
