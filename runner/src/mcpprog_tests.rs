@@ -80,6 +80,19 @@ fn an_allowed_program_answers_and_stays_open_between_calls() {
 }
 
 #[test]
+fn first_questions_at_the_same_time_share_one_program() {
+    let (f, d) = list("two");
+    programs::allow(&f, python("two", &d)).unwrap();
+    let mut got: Vec<String> = std::thread::scope(|s| {
+        let all: Vec<_> = (0..4).map(|_| s.spawn(|| count(&f, "two").unwrap())).collect();
+        all.into_iter().map(|t| t.join().unwrap()[..2].to_string()).collect()
+    });
+    got.sort();
+    assert_eq!(got, ["1 ", "2 ", "3 ", "4 "]);
+    stop("two");
+}
+
+#[test]
 fn a_program_that_is_not_allowed_never_starts() {
     let (f, _) = list("no");
     assert!(count(&f, "no").unwrap_err().contains("not allowed"));
