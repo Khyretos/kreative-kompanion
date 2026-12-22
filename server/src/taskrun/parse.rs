@@ -8,116 +8,22 @@ pub struct PlanStep {
     pub area: String,
 }
 
-/// Extracts the first JSON value from text.
-/// 1. Try parsing the whole trimmed text.
-/// 2. If that fails, look for a ```json or ``` fence and parse its content.
-/// 3. If that fails, find the first `{` or `[` and try to parse up to the matching `}` or `]`.
+/// Extracts the first JSON value from text: the whole text, else what stands in a ```json block, else the first value
+/// in the prose. Text around it, and marks inside its strings, do no harm. None when the JSON was cut off.
 pub fn json_in(text: &str) -> Option<Value> {
-    let trimmed = text.trim();
-    
-    // 1. Try the whole text
-    if let Ok(val) = serde_json::from_str(trimmed) {
-        return Some(val);
-    }
-
-    // 2. Try fenced code blocks
-    if let Some(val) = extract_from_fence(text) {
-        return Some(val);
-    }
-
-    // 3. Try raw substring extraction
-    if let Some(val) = extract_raw_substring(text) {
-        return Some(val);
-    }
-
-    None
+    let from = text.find("```json").map_or(0, |i| i + 7);
+    serde_json::from_str(text.trim()).ok().or_else(|| first_value(&text[from..])).or_else(|| first_value(text))
 }
 
-fn extract_from_fence(text: &str) -> Option<Value> {
-    let start_marker = "```json";
-    let alt_start_marker = "```";
-    
-    // Look for explicit json fence
-    if let Some(idx) = text.find(start_marker) {
-        let end_idx = text[idx + start_marker.len()..].find('`').map(|i| idx + start_marker.len() + i).unwrap_or(0);
-        if end_idx > idx + start_marker.len() {
-            if let Ok(val) = serde_json::from_str(&text[(idx + start_marker.len())..end_idx]) {
-                return Some(val);
-            }
+fn first_value(text: &str) -> Option<Value> {
+    for (i, _) in text.match_indices(['{', '[']).take(50) {
+        match serde_json::Deserializer::from_str(&text[i..]).into_iter::<Value>().next()? {
+            Ok(v) => return Some(v),
+            // Cut off: a value inside it is not the answer.
+            Err(e) if e.is_eof() => return None,
+            Err(_) => {}
         }
     }
-
-    // Look for generic fence
-    if let Some(idx) = text.find(alt_start_marker) {
-        let end_idx = text[idx + alt_start_marker.len()..].find('`').map(|i| idx + alt_start_marker.len() + i).unwrap_or(0);
-        if end_idx > idx + alt_start_marker.len() {
-            if let Ok(val) = serde_json::from_str(&text[(idx + alt_start_marker.len())..end_idx]) {
-                return Some(val);
-            }
-        }
-    }
-
-    None
-}
-
-fn extract_raw_substring(text: &str) -> Option<Value> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut start = None;
-    let mut end = None;
-
-    for (i, c) in chars.iter().enumerate() {
-        match c {
-            '{' => {
-                if start.is_none() {
-                    start = Some(i);
-                }
-                if end.is_none() {
-                    end = Some(i);
-                }
-            }
-            '[' => {
-                if start.is_none() {
-                    start = Some(i);
-                }
-                if end.is_none() {
-                    end = Some(i);
-                }
-            }
-            '}' => {
-                if let Some(s) = start {
-                    if i == s {
-                        continue;
-                    }
-                    // Found closing brace for opening brace
-                    if end.is_none() {
-                        end = Some(i);
-                    }
-                }
-            }
-            ']' => {
-                if let Some(s) = start {
-                    if i == s {
-                        continue;
-                    }
-                    // Found closing bracket for opening bracket
-                    if end.is_none() {
-                        end = Some(i);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    if let (Some(s), Some(e)) = (start, end) {
-        if e > s {
-            let sub = &text[s..=e];
-            if let Ok(val) = serde_json::from_str(sub) {
-                return Some(val);
-            }
-        }
-    }
-
     None
 }
 
@@ -170,7 +76,12 @@ pub fn plan(text: &str) -> Vec<PlanStep> {
 }
 
 fn fallback_plan(text: &str) -> Vec<String> {
-    let lines: Vec<&str> = text.lines().collect();
+    // A JSON plan that was cut off: its whole steps, not its brackets.
+    let cut: Vec<String> = text.lines().filter_map(|l| serde_json::from_str::<Value>(&format!("{{{}}}", l.trim().trim_end_matches(','))).ok()?["step"].as_str().map(str::to_string)).collect();
+    if !cut.is_empty() {
+        return cut;
+    }
+    let lines: Vec<&str> = text.lines().filter(|l| l.contains(char::is_alphanumeric) && !l.trim_start().starts_with("```")).collect();
     let mut result = Vec::new();
 
     for line in lines {
@@ -353,6 +264,25 @@ More text."#;
         let rev = review(text);
         assert!(rev.ok);
         assert!(rev.findings.is_empty());
+    }
+
+    const FENCED: &str = "Here is the plan:\n```json\n[\n  {\n    \"step\": \"add `discounted` to prices.py\",\n    \"done_when\": \"it is [there]\"\n  },\n  {\n    \"step\": \"write CHANGES.md\",\n    \"done_when\": \"\"\n  }\n]\n```\nDone.";
+
+    #[test]
+    fn a_plan_of_objects_in_a_code_block_is_read_as_steps() {
+        let steps = |t: &str| plan(t).into_iter().map(|s| s.what).collect::<Vec<_>>();
+        assert_eq!(steps(FENCED), ["add `discounted` to prices.py", "write CHANGES.md"]);
+        assert_eq!(steps(&FENCED.replace("```json", "").replace("```", "")), ["add `discounted` to prices.py", "write CHANGES.md"]);
+        // Cut off in the second object's last field: both steps are there, and no brackets.
+        let cut = &FENCED[..FENCED.rfind("done_when").unwrap()];
+        assert_eq!(steps(cut), ["add `discounted` to prices.py", "write CHANGES.md"]);
+        assert_eq!(steps("```\n1. one thing\n]\n```"), ["one thing"]);
+    }
+
+    #[test]
+    fn json_after_words_in_brackets_is_found_and_cut_off_json_is_none() {
+        assert_eq!(json_in("See [the task] {x}: {\"ok\": false}"), Some(serde_json::json!({"ok": false})));
+        assert_eq!(json_in("{\"ok\": false, \"findings\": [{\"text\": \"a\"}, {\"te"), None);
     }
 
     #[test]
