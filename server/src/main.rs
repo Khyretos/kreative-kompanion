@@ -111,7 +111,7 @@ use axum::{
     middleware,
     routing::{get, patch, post},
 };
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous};
 use tower_http::{
     services::{ServeDir, ServeFile},
     set_header::SetResponseHeaderLayer,
@@ -178,6 +178,16 @@ const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsa
 media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; \
 require-trusted-types-for 'script'; trusted-types app dompurify";
 
+/// How the database is opened. With WAL, NORMAL waits for the disk only at a checkpoint and not at
+/// every commit; the database can't get damaged, but a power cut can lose the last few writes.
+fn db_options(path: &std::path::Path) -> anyhow::Result<SqliteConnectOptions> {
+    Ok(SqliteConnectOptions::from_str(&format!("sqlite://{}", path.display()))?
+        .create_if_missing(true)
+        .journal_mode(SqliteJournalMode::Wal)
+        .synchronous(SqliteSynchronous::Normal)
+        .foreign_keys(true))
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
@@ -200,12 +210,7 @@ async fn main() -> anyhow::Result<()> {
     assets::register_sqlite_extensions();
     let db = SqlitePoolOptions::new()
         .max_connections(8)
-        .connect_with(
-            SqliteConnectOptions::from_str(&format!("sqlite://{}", config.database.display()))?
-                .create_if_missing(true)
-                .journal_mode(SqliteJournalMode::Wal)
-                .foreign_keys(true),
-        )
+        .connect_with(db_options(&config.database)?)
         .await
         .with_context(|| format!("opening {}", config.database.display()))?;
     migrate(&db, &config.database).await?;
