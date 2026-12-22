@@ -46,7 +46,7 @@ fn an_address_becomes_a_site_and_a_repo_without_its_password() {
 
 #[test]
 fn passwords_in_an_error_are_hidden() {
-    assert_eq!(clean("fatal: https://ada:secret@git.example.com/x: no\n"), "fatal: https://git.example.com/x: no");
+    assert_eq!(clean("fatal: https://ada:pw@git.example.com/x: no\n"), "fatal: https://git.example.com/x: no");
     assert_eq!(clean("see https://git.example.com/x and mail a@b.c"), "see https://git.example.com/x and mail a@b.c");
 }
 
