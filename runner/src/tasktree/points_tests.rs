@@ -15,8 +15,9 @@ fn start(tag: &str) -> (PathBuf, PathBuf) {
     let base = std::env::temp_dir().join(format!("kk-points-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(base.join("sub")).unwrap();
-    let r = fs::canonicalize(&base).unwrap();
+    let r = crate::platform::plain_path(&fs::canonicalize(&base).unwrap());
     sh(&r, &["init", "-q", "-b", "main"]);
+    sh(&r, &["config", "core.autocrlf", "false"]); // whole files are compared, also on Windows
     fs::write(r.join("a.txt"), "one\n").unwrap();
     fs::write(r.join("sub/b.txt"), "two\n").unwrap();
     fs::write(r.join(".gitignore"), "build/\n").unwrap();
