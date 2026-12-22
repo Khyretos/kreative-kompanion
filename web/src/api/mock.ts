@@ -930,7 +930,12 @@ export class MockApi implements KompanionApi {
     return structuredClone(projectId ? tasks.filter((t) => t.projectId === projectId) : tasks);
   }
   async listProviders() { return structuredClone(providers); }
-  async listMachines() { return structuredClone(machines); }
+  async listMachines() {
+    // ?demo&first=1&pc=none: no computer is connected until the third look.
+    if (new URLSearchParams(location.search).get("pc") === "none" && this.waited++ < 2) return [];
+    return structuredClone(machines);
+  }
+  private waited = 0;
   async today(): Promise<DaySummary> {
     return { tasks: 41, localTokens: 2_140_000, cloudTokens: 182_000, cloudCostEur: 0.09, energyKwh: 1.4 };
   }

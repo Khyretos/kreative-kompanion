@@ -17,7 +17,7 @@ test("a found model is picked with the keyboard and fills the roles", async ({ p
   await expect(page.getByRole("radio", { name: "gemma4:12b" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "gemma4:12b" })).toBeFocused();
   await page.getByRole("button", { name: "Use this model" }).click();
-  await expect(page.locator("#left")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "May it work on a computer?" })).toBeVisible();
   expect(await page.evaluate(() => (globalThis as { __kkFirst?: object }).__kkFirst)).toEqual({ server: "ollama", model: "gemma4:12b" });
 });
 
@@ -51,4 +51,36 @@ test("a server without accounts, opened elsewhere, says where it works; here it 
   await page.goto("/");
   await expect(page.locator(".connect-card")).toContainText("opens only on the computer it runs on");
   await expect(page.locator("input")).toHaveCount(0);
+});
+
+test("after the model: a folder, then the first task, and the app opens on it", async ({ page }) => {
+  await open(page, "first=1");
+  await page.getByRole("button", { name: "Use this model" }).click();
+  await expect(page.getByLabel("Folder")).toBeFocused();
+  await page.keyboard.type("projects");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("Use a whole path, like /home/you/projects/app.");
+  await page.getByLabel("Folder").fill("/home/kees/nowhere");
+  await page.getByRole("button", { name: "Allow this folder" }).click();
+  await expect(page.getByRole("alert")).toContainText("Folder not found");
+  await expect(page.getByLabel("Folder")).toHaveValue("/home/kees/nowhere");
+  await page.getByLabel("Folder").fill("/home/kees/projects/kompanion/");
+  await page.getByRole("button", { name: "Allow this folder" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "What should it do first?" })).toBeVisible();
+  await expect(page.getByLabel("First task")).toBeFocused();
+  await page.keyboard.type("Write a README");
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.locator("#left .work-row", { hasText: "Write a README" })).toBeVisible();
+  await expect(page.locator("h2, h1, h3", { hasText: "Write a README" }).first()).toBeVisible();
+});
+
+test("without a connected computer: the line to run, and it goes on by itself", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "first=1&pc=none");
+  await page.getByRole("button", { name: "Use this model" }).click();
+  await expect(page.getByLabel("Install command")).toHaveValue(/^curl -fsSL http.*\/install\.sh \| sh -s -- DEMO-C0DE$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await expect(page.getByLabel("Folder")).toBeVisible();
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await expect(page.locator("#conv-head")).toBeVisible();
 });
