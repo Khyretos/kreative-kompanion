@@ -102,10 +102,13 @@ for (const scheme of ["dark", "light"] as const) {
       for (const [id, pane] of [["devices", "#devices"], ["capabilities", "#caps"], ["studio", "#studio"], ["assets", "#assets"], ["settings", "#settings"]]) {
         await page.locator(`#left .page-link[data-action="${id}"]`).click();
         await expect(page.locator(`${pane} h1`)).toHaveCount(1);
-        const title = await look(page.locator(`${pane} h1`));
-        const largest = await page.locator(pane).evaluate((p) => Math.max(...[...p.querySelectorAll("*")].filter((e) => e.tagName !== "H1" && !e.closest("h1") && !e.closest("svg") && e.checkVisibility() && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim())).map((e) => parseFloat(getComputedStyle(e).fontSize))));
-        expect(title.size, `${id}: the title is the largest text`).toBeGreaterThan(largest);
-        expect(title.weight).toBeGreaterThanOrEqual(700);
+        // A page is drawn again when its data arrives; an element measured at that moment is gone and has no size.
+        await expect(async () => {
+          const title = await look(page.locator(`${pane} h1`));
+          const largest = await page.locator(pane).evaluate((p) => Math.max(...[...p.querySelectorAll("*")].filter((e) => e.tagName !== "H1" && !e.closest("h1") && !e.closest("svg") && e.checkVisibility() && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim())).map((e) => parseFloat(getComputedStyle(e).fontSize))));
+          expect(title.size, `${id}: the title is the largest text`).toBeGreaterThan(largest);
+          expect(title.weight).toBeGreaterThanOrEqual(700);
+        }).toPass({ timeout: 20_000 });
       }
     });
   });
