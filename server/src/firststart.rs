@@ -106,9 +106,20 @@ pub async fn pick(State(s): State<AppState>, Extension(u): Extension<User>, Json
     Ok(StatusCode::NO_CONTENT)
 }
 
+fn free_id(id: &str, taken: &[String]) -> String {
+    if !taken.iter().any(|t| t == id) {
+        return id.to_string();
+    }
+    (2..).map(|n| format!("{id}-{n}")).find(|x| !taken.contains(x)).unwrap_or_else(|| id.to_string())
+}
+
 async fn use_it(s: &AppState, user_id: &str, f: &Found, model: &str) -> ApiResult<()> {
+    let mut provider = f.provider.clone();
     if !f.known {
-        crate::providers_admin::save(s, &f.provider, true).await?;
+        // The name may be taken by a provider at another address: that one stays, and this one gets a number.
+        let taken: Vec<String> = s.providers().into_iter().map(|p| p.id).collect();
+        provider.id = free_id(&f.provider.id, &taken);
+        crate::providers_admin::save(s, &provider, true).await?;
     }
     let mut tx = s.db.begin().await?;
     for role in ["orchestrator", "worker", "reviewer", "overseer"] {
@@ -118,7 +129,7 @@ async fn use_it(s: &AppState, user_id: &str, f: &Found, model: &str) -> ApiResul
         )
         .bind(user_id)
         .bind(role)
-        .bind(&f.provider.id)
+        .bind(&provider.id)
         .bind(model)
         .execute(&mut *tx)
         .await?;

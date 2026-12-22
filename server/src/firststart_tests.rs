@@ -53,6 +53,17 @@ async fn one_model_fills_every_role() {
 }
 
 #[tokio::test]
+async fn a_found_server_leaves_another_one_with_its_name_alone() {
+    assert_eq!(free_id("ollama", &["ovms".into()]), "ollama");
+    assert_eq!(free_id("ollama", &["ollama".into(), "ollama-2".into()]), "ollama-3");
+    let s = state("[[provider]]\nid = \"ollama\"\nname = \"Elsewhere\"\nkind = \"openai-compatible\"\nbase_url = \"http://192.0.2.1/v1\"\n").await;
+    let found = Found { provider: candidate("ollama", "Ollama", "localhost", 11434), known: false, models: vec!["m".into()] };
+    use_it(&s, "a", &found, "m").await.unwrap();
+    assert!(crate::api::user_roles(&s, "a").await.unwrap().iter().all(|r| r.provider_id == "ollama-2"));
+    assert_eq!(s.provider("ollama").unwrap().base_url, "http://192.0.2.1/v1");
+}
+
+#[tokio::test]
 async fn skipping_changes_no_role_and_others_may_not_look() {
     let s = state("").await;
     assert!(get(State(s.clone()), user("u")).await.is_err());
