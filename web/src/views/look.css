@@ -496,7 +496,7 @@
         grid-auto-flow: column;
         grid-auto-columns: minmax(0, 1fr);
         height: calc(3.5rem + env(safe-area-inset-bottom, 0px));
-        padding-bottom: env(safe-area-inset-bottom, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0);
         background: var(--surface);
         border-top: 1px solid var(--line);
     }
