@@ -47,6 +47,7 @@ import { AssetsView } from "./views/assets";
 import { HttpAssets, type AssetsApi } from "./api/assets";
 import { MockAssets } from "./api/assets-mock";
 import { openActs, renderActivity } from "./views/activity";
+import { loadMcpOwn, mcpActions, setupMcp } from "./mcpdialog";
 import { renderCapabilities, type GpuModeName } from "./views/capabilities";
 import { renderKnowledge } from "./views/knowledge";
 import { renderStudioMake, renderStudioLibrary } from "./views/studio";
@@ -199,6 +200,7 @@ async function start(server: Server): Promise<void> {
   api.voiceInfo().then((voice) => store.set({ voice }), () => store.set({ voice: { enabled: false, voices: [] } }));
   wire(shellRoot);
   setupChanges(api, $("#changes"));
+  setupMcp(api);
   void loadAgents();
   await openChat(chats[0]?.id);
   await followHash();
@@ -399,7 +401,7 @@ function render(s: AppState, prev: AppState): void {
   shell.dataset.section = s.section;
   if (s.section === "assets" && (s.section !== prev.section || firstRender)) assetsView?.show();
   if (s.section !== prev.section || firstRender) watchCapabilities(s.section === "capabilities");
-  if (s.section === "capabilities" && changed(s, prev, ["capabilities", "section", "gpuTimeline", "gpuRange", "features", "knowledge", "knowledgeUploads", "projects"])) mount($("#caps"), renderCapabilities(s.capabilities, s.gpuTimeline, s.gpuRange, s.features.gpus, renderKnowledge(s.knowledge, s.projects, s.knowledgeUploads)));
+  if (s.section === "capabilities" && changed(s, prev, ["capabilities", "section", "gpuTimeline", "gpuRange", "features", "knowledge", "knowledgeUploads", "projects", "mcpOwn"])) remount($("#caps"), renderCapabilities(s.capabilities, s.gpuTimeline, s.gpuRange, s.features.gpus, renderKnowledge(s.knowledge, s.projects, s.knowledgeUploads), s.mcpOwn?.servers));
   if (s.section === "devices" && changed(s, prev, ["section", "devicesTab", "machines", "today", "machinesRefresh", "tasks", "pairing", "gpuOpen", "gpuPins", "cardStyle", "grants", "accessHistory"])) remount($("#devices"), renderDevices(s));
   if (s.section === "changes" && changed(s, prev, ["tasks", "projects"])) {
     const at = (x: AppState) => x.tasks.find((t) => t.id === changesTask())?.state;
@@ -997,6 +999,7 @@ function loadKnowledge(): void {
 
 function loadCapabilities(): void {
   api.getCapabilities().then((capabilities) => store.set({ capabilities }), showError);
+  loadMcpOwn();
   loadKnowledge();
   api.gpuTimeline(store.get().gpuRange).then((gpuTimeline) => store.set({ gpuTimeline }), () => undefined);
 }
@@ -1058,7 +1061,7 @@ function refetch(what: string): void {
         overviewFailed.clear();
         for (const id of Object.keys(store.get().overviews)) void loadOverview(id);
       }
-      if ((what === "access" || what === "machines" || what === "gpus") && store.get().section === "capabilities") loadCapabilities();
+      if ((what === "access" || what === "machines" || what === "gpus" || what === "mcp") && store.get().section === "capabilities") loadCapabilities();
       if (what === "studio") store.set({ studioRuns: await api.studioMine() });
       if (what === "projects") {
         for (const id of Object.keys(store.get().devSettings)) void loadDevSettings(id);
@@ -1174,6 +1177,7 @@ function wire(shell: HTMLElement): void {
     devices: () => showDevices(store.get().devicesTab),
     "open-changes": (el) => openChanges(el.dataset.id ?? ""),
     ...changesActions,
+    ...mcpActions,
     // LOOK-01: the phone's Work button: the work list, from any page.
     work: () => store.set({ section: "chat", pane: "left", chatMenuId: undefined }),
     assets: () => store.set({ section: "assets", pane: "main", chatMenuId: undefined }),
