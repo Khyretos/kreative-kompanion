@@ -1,0 +1,29 @@
+{
+  "8e64d44317": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "ef84fb7",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. A value that breaks after a string was read is JSON with a mistake: json_in gives None then, and never a piece from inside it. With a test.",
+    "title": "Inner value returned",
+    "verdict": "bug"
+  },
+  "9b9a237bec": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "ef84fb7",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. The fallback now takes every whole \"step\" text, whatever way the objects are laid out. With tests for one object per line and for all on one line.",
+    "title": "Cut-off plan",
+    "verdict": "bug"
+  },
+  "fba671eaa3": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "ef84fb7",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. When the ```json block is cut off or broken, the text before it is not searched any more. With a test.",
+    "title": "Cut-off fence",
+    "verdict": "bug"
+  }
+}
