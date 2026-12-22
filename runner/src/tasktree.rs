@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use crate::platform::plain_path;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tree {
     /// The copy itself.
@@ -36,12 +38,12 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 /// Like git(), with an index of its own when asked: saving the files then leaves the copy's index alone.
 fn git_with(dir: &Path, args: &[&str], index: Option<&Path>) -> Result<String, String> {
     let mut cmd = Command::new("git");
-    cmd.current_dir(dir).args(["-c", if cfg!(windows) { "core.hooksPath=NUL" } else { "core.hooksPath=/dev/null" }]).args(args);
+    cmd.current_dir(plain_path(dir)).args(["-c", if cfg!(windows) { "core.hooksPath=NUL" } else { "core.hooksPath=/dev/null" }]).args(args);
     for k in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"] {
         cmd.env_remove(k);
     }
     if let Some(i) = index {
-        cmd.env("GIT_INDEX_FILE", i);
+        cmd.env("GIT_INDEX_FILE", plain_path(i));
     }
     for who in ["AUTHOR", "COMMITTER"] {
         cmd.env(format!("GIT_{who}_NAME"), "Kompanion").env(format!("GIT_{who}_EMAIL"), "kompanion@localhost");
@@ -63,8 +65,8 @@ fn top_of(folder: &Path, name: &str) -> PathBuf {
     folder.join(".kompanion").join("worktrees").join(name)
 }
 
-fn text(p: &Path) -> Result<&str, String> {
-    p.to_str().ok_or_else(|| "the folder name is not plain text".into())
+fn text(p: &Path) -> Result<String, String> {
+    plain_path(p).to_str().map(str::to_string).ok_or_else(|| "the folder name is not plain text".into())
 }
 
 /// True when `top` is a copy git knows, not just a folder with that name.
@@ -139,12 +141,12 @@ pub fn ensure(folder: &Path, name: &str, after: &[String]) -> Result<Option<Tree
         }
         git(folder, &["worktree", "prune"])?;
         if git(folder, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok() {
-            git(folder, &["worktree", "add", "--quiet", text(&top)?, &branch])?;
+            git(folder, &["worktree", "add", "--quiet", &text(&top)?, &branch])?;
         } else {
-            git(folder, &["worktree", "add", "--quiet", "-b", &branch, text(&top)?, &head])?;
+            git(folder, &["worktree", "add", "--quiet", "-b", &branch, &text(&top)?, &head])?;
             if let Err(e) = start_from(folder, &top, after) {
                 // Made a moment ago and nothing worked in it yet, so there is nothing to lose.
-                let _ = git(folder, &["worktree", "remove", "--force", text(&top)?]);
+                let _ = git(folder, &["worktree", "remove", "--force", &text(&top)?]);
                 let _ = git(folder, &["branch", "--quiet", "-D", &branch]);
                 return Err(e);
             }
@@ -271,7 +273,8 @@ pub fn remove(folder: &Path, name: &str, force: bool) -> Result<String, String> 
     if force {
         args.push("--force");
     }
-    args.push(text(&top)?);
+    let top = text(&top)?;
+    args.push(&top);
     git(folder, &args)?;
     Ok(format!("removed; the branch kompanion/{name} stays"))
 }
