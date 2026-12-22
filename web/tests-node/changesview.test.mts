@@ -76,7 +76,7 @@ test("files without lines say why", () => {
 });
 
 test("comments stand under their line; one that is not sent can be deleted", () => {
-  const h = flat(renderChanges(view({ comments: [comment(), comment({ id: "k2", side: "old", state: "sent", body: "Keep it" }), comment({ id: "k3", state: "done", body: "ok" })] })));
+  const h = flat(renderChanges(view({ running: true, comments: [comment(), comment({ id: "k2", side: "old", state: "sent", body: "Keep it" }), comment({ id: "k3", state: "done", body: "ok" })] })));
   const a = h.indexOf('class="chg-line del"'), k2 = h.indexOf("Keep it"), b = h.indexOf('class="chg-line add"'), k1 = h.indexOf("Why &lt;this&gt;?");
   assert.ok(a < k2 && k2 < b && b < k1);
   assert.equal(h.match(/data-action="chg-delete"/g)?.length, 1);
@@ -179,4 +179,14 @@ test("the pull request stays one click away, also when it has to be made by hand
   assert.match(by, /compare\/main\.\.\.x" target="_blank" rel="noopener">Make it on the site<\/a>/);
   assert.match(flat(renderChanges(view({ ship: target, said: { committed: true, pushed: false, made: false, link: null, why: "rejected" } }))), /The work is committed, but not sent: rejected\./);
   assert.ok(!flat(renderChanges(view({ prUrl: "javascript:alert(1)" }))).includes("javascript:"));
+});
+
+test("a comment of a stopped task says so and can be sent again", () => {
+  const sent = [comment({ state: "sent" })];
+  const working = flat(renderChanges(view({ running: true, comments: sent })));
+  assert.match(working, /The worker has it/);
+  assert.doesNotMatch(working, /chg-send/);
+  const stopped = flat(renderChanges(view({ comments: sent })));
+  assert.match(stopped, /The worker stopped before this was done/);
+  assert.match(stopped, /data-action="chg-send"[^>]*>.*Send 1 comment/);
 });
