@@ -326,7 +326,7 @@ mod tests {
     /// STOP-01: a model that only thinks sends no text, so the reader must see by itself that nobody listens any more.
     #[tokio::test]
     async fn the_connection_closes_when_nobody_listens() {
-        use futures_util::StreamExt;
+        use tokio_stream::StreamExt;
         struct Open(std::sync::Arc<std::sync::atomic::AtomicBool>);
         impl Drop for Open {
             fn drop(&mut self) {
