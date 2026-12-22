@@ -96,7 +96,11 @@ async fn an_answer_nobody_waits_for_is_stopped_and_a_broken_one_is_an_error() {
         deliver("pc-d", &a.id, 0, piece("half", false)).await;
         deliver("pc-d", &a.id, 1, Part { broken: true, ..piece("", false) }).await;
     });
-    let r = client().post(format!("{}/chat/completions", base_url("pc-d"))).bearer_auth(key()).body("{}").send().await.unwrap();
-    assert!(r.text().await.is_err(), "half an answer must not look like a whole one");
+    // The line can break before the first piece is out, or after it.
+    let whole = match client().post(format!("{}/chat/completions", base_url("pc-d"))).bearer_auth(key()).body("{}").send().await {
+        Ok(r) => r.text().await.is_ok(),
+        Err(_) => false,
+    };
+    assert!(!whole, "half an answer must not look like a whole one");
     pc.await.unwrap();
 }
