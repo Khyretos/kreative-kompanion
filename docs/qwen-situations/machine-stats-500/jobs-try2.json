@@ -1,0 +1,17 @@
+[
+  {
+    "name": "ms500-last-seen#fix1",
+    "role": "worker/rust",
+    "mode": "patch",
+    "out": "server/src/hoststats.rs",
+    "focus": [
+      "^const (MIN|IDLE)_INTERVAL",
+      "fn seen_due",
+      "pub async fn report",
+      "let mut history = remote.remove"
+    ],
+    "check": "python3 docs/qwen-situations/machine-stats-500/check.py hoststats",
+    "precheck": false,
+    "prompt": "Your earlier change to `report` in server/src/hoststats.rs does not compile and has a wrong flow. Fix exactly these errors, change nothing else:\nerror[E0308]: seen_due: `version.map(|v| v.as_str())` on Option<&str>; and a missing version (None) must not count as a change. Write `match saved { None => true, Some(t) => version.is_some_and(|v| old_version != Some(v)) || now.duration_since(t) >= SEEN_EVERY }`.\nerror[E0599]: report: `remote` is the MutexGuard of a HashMap, it has no `as_ref().map(|r| r.seen_saved)`. Take the old entry out first: `let old = remote.remove(&id);`, then read `old.as_ref().and_then(|r| r.seen_saved)` and `old.as_ref().and_then(|r| r.version.as_deref())`, call seen_due, then `let mut history = old.map(|r| r.history).unwrap_or_default();`.\nerror: report: this file contains an unclosed delimiter: the block that starts with `{ let mut remote = s.host.remote.lock().unwrap();` lost its closing `}`. It must be `let due = { ... remote.insert(...); due };` so the lock is released before any `.await`.\nerror[E0599]: report: `remote.lock().await`: after that block write `if due && save_seen(&s.db, &id, version.as_deref()).await && let Some(r) = s.host.remote.lock().unwrap().get_mut(&id) { r.seen_saved = Some(Instant::now()); }`."
+  }
+]

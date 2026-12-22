@@ -433,8 +433,9 @@ pub async fn ensure_vectors(db: &SqlitePool) -> Result<()> {
 }
 
 /// Up to `n` chunks without a vector yet: (chunk id, text), oldest first.
+/// Looks ids up in sqlite-vec's plain id table: the virtual table reads every vector from disk.
 pub async fn pending_chunks(db: &SqlitePool, n: i64) -> Result<Vec<(i64, String)>> {
-    Ok(sqlx::query_as("SELECT k.id, k.text FROM knowledge_chunk k WHERE NOT EXISTS (SELECT 1 FROM knowledge_vec v WHERE v.rowid = k.id) ORDER BY k.id LIMIT ?")
+    Ok(sqlx::query_as("SELECT k.id, k.text FROM knowledge_chunk k WHERE NOT EXISTS (SELECT 1 FROM knowledge_vec_rowids v WHERE v.rowid = k.id) ORDER BY k.id LIMIT ?")
         .bind(n)
         .fetch_all(db)
         .await?)

@@ -42,6 +42,9 @@ const MIN_INTERVAL: Duration = Duration::from_secs(1);
 /// queued jobs, so this is how long a new grant waits before the computer applies it (60 s felt
 /// like the grant never came; restarting the app was quicker).
 const IDLE_INTERVAL: u32 = 5;
+/// How often a computer's last_seen is written to the database. Everything that reads it looks
+/// back 90 seconds or more, and every write waits for the database's only write lock.
+const SEEN_EVERY: Duration = Duration::from_secs(15);
 const SERVER_ID: &str = "server";
 
 #[derive(Default)]
@@ -86,6 +89,8 @@ struct Remote {
     interval: u32,
     /// The runner's version from its last report (None for runners before 0.4.5).
     version: Option<String>,
+    /// When last_seen was last written to the database (None: not since this server started).
+    seen_saved: Option<Instant>,
     history: History,
 }
 
@@ -451,6 +456,31 @@ fn valid(s: &Snapshot) -> bool {
         })
 }
 
+/// Whether this report writes last_seen: the first one, a new runner version, or SEEN_EVERY passed.
+fn seen_due(saved: Option<Instant>, old_version: Option<&str>, version: Option<&str>, now: Instant) -> bool {
+    match saved {
+        None => true,
+        Some(t) => version.is_some_and(|v| old_version != Some(v)) || now.duration_since(t) >= SEEN_EVERY,
+    }
+}
+
+/// Writes last_seen and the runner version; false (and a line in the log) when the database is busy.
+async fn save_seen(db: &sqlx::SqlitePool, id: &str, version: Option<&str>) -> bool {
+    let res = sqlx::query("UPDATE machines SET last_seen = ?, runner_version = COALESCE(?, runner_version) WHERE id = ?")
+        .bind(util::now())
+        .bind(version)
+        .bind(id)
+        .execute(db)
+        .await;
+    match res {
+        Ok(_) => true,
+        Err(e) => {
+            tracing::warn!(machine = %id, error = %e, "last_seen not saved, trying again at the next report");
+            false
+        }
+    }
+}
+
 /// A runner reports its PC's stats; the answer tells it when to report next.
 pub async fn report(
     State(s): State<AppState>,
@@ -477,7 +507,8 @@ pub async fn report(
         return Err(ApiError::BadRequest("Those stats don't look right.".into()));
     }
     let interval = s.host.interval_for(&user_id);
-    {
+    let version: Option<String> = headers.get("x-kompanion-runner").and_then(|v| v.to_str().ok()).map(|v| v.chars().take(20).collect());
+    let due = {
         let mut remote = s.host.remote.lock().unwrap();
         if let Some(r) = remote.get(&id)
             && r.at.elapsed() < MIN_INTERVAL - Duration::from_millis(100)
@@ -492,17 +523,21 @@ pub async fn report(
                     temp = g.temp_c.is_some(), "runner GPU fields");
             }
         }
-        let mut history = remote.remove(&id).map(|r| r.history).unwrap_or_default();
+        let old = remote.remove(&id);
+        let seen_saved = old.as_ref().and_then(|r| r.seen_saved);
+        let due = seen_due(seen_saved, old.as_ref().and_then(|r| r.version.as_deref()), version.as_deref(), Instant::now());
+        let mut history = old.map(|r| r.history).unwrap_or_default();
         history.push(&snap);
-        let version = headers.get("x-kompanion-runner").and_then(|v| v.to_str().ok()).map(|v| v.chars().take(20).collect());
-        remote.insert(id.clone(), Remote { user_id, snap, at: Instant::now(), at_iso: util::now(), interval, history, version });
+        remote.insert(id.clone(), Remote { user_id, snap, at: Instant::now(), at_iso: util::now(), interval, history, version: version.clone(), seen_saved });
+        due
+    };
+    // The reading is already kept in memory, so a busy database must not fail the report.
+    if due
+        && save_seen(&s.db, &id, version.as_deref()).await
+        && let Some(r) = s.host.remote.lock().unwrap().get_mut(&id)
+    {
+        r.seen_saved = Some(Instant::now());
     }
-    sqlx::query("UPDATE machines SET last_seen = ?, runner_version = COALESCE(?, runner_version) WHERE id = ?")
-        .bind(util::now())
-        .bind(headers.get("x-kompanion-runner").and_then(|v| v.to_str().ok()).map(|v| v.chars().take(20).collect::<String>()))
-        .bind(&id)
-        .execute(&s.db)
-        .await?;
     let jobs = crate::access::take_jobs(&s.db, &id).await.unwrap_or_default();
     // While an agent works on this computer, report every second so each step runs quickly:
     // a step in flight, a task running here, or a step in the last 2 minutes (the model
@@ -614,3 +649,7 @@ mod tests {
 #[cfg(test)]
 #[path = "hoststats_host_tests.rs"]
 mod host_tests;
+
+#[cfg(test)]
+#[path = "hoststats_seen_tests.rs"]
+mod seen_tests;

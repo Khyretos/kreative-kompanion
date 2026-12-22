@@ -1,0 +1,17 @@
+[
+  {
+    "name": "ms500-last-seen#fix2",
+    "role": "worker/rust",
+    "mode": "patch",
+    "out": "server/src/hoststats.rs",
+    "focus": [
+      "^const (MIN|IDLE)_INTERVAL",
+      "fn seen_due",
+      "pub async fn report",
+      "let mut history = remote.remove"
+    ],
+    "check": "python3 docs/qwen-situations/machine-stats-500/check.py hoststats",
+    "precheck": false,
+    "prompt": "server/src/hoststats.rs still does not compile. Fix exactly these errors, change nothing else. Use two edit blocks: one for the one-line body of `seen_due`, one for the lines in `report` from `let old = remote.remove(&id);` down to the line before `let jobs = crate::access::take_jobs`.\nerror[E0599]: seen_due: no method `as_str` on &str, and a missing version (None) must not count as a change. The body is `match saved { None => true, Some(t) => version.is_some_and(|v| old_version != Some(v)) || now.duration_since(t) >= SEEN_EVERY }`.\nerror[E0382]: report: `old` is used after `old.map(...)` moved it. Compute `seen_saved` and `due` from `old.as_ref()` first, take the history out of `old` last.\nerror: report: the old `seen_saved` must be carried into the new Remote (now it is set to None, so every report writes again).\nerror: report: unclosed delimiter: the block opened before `let mut remote = s.host.remote.lock().unwrap();` must end right after `remote.insert(...)` with `due` as its value and `};`, and its opening `{` becomes `let due = {` (that is a third edit block: the lines `{` and `let mut remote = s.host.remote.lock().unwrap();`).\nerror[E0277]: report: std Mutex has no async lock: write `s.host.remote.lock().unwrap()` after save_seen, outside that block."
+  }
+]
