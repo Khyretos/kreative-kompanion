@@ -70,8 +70,14 @@ pub fn switch(on: bool, server: &str, machine_id: &str, token: &str) {
 fn fetch(s: &Server) {
     let agent = crate::agent(Some(Duration::from_secs(45)));
     let mut wait = 1;
+    let mut told = Instant::now();
     while ON.load(Ordering::Relaxed) {
         if BUSY.load(Ordering::Acquire) >= AT_ONCE {
+            // No room for another question, but the computer is there: without this the server drops it after 45 seconds.
+            if told.elapsed() > Duration::from_secs(10) {
+                told = Instant::now();
+                let _ = agent.get(format!("{}/next?full=1", s.url)).header("Authorization", &s.auth).call();
+            }
             thread::sleep(Duration::from_millis(200));
             continue;
         }
