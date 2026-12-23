@@ -1,4 +1,22 @@
 {
+  "275dbffd1e": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "583843b",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. An object with both gives one step, its \"step\", also when the text stops inside that step. With a test.",
+    "title": "Extra steps",
+    "verdict": "bug"
+  },
+  "2d99167ea1": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "583843b",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. After brackets that are not JSON the search goes on behind them, and only a value with words in it counts there. With a test.",
+    "title": "Valid JSON rejected",
+    "verdict": "bug"
+  },
   "785298e2f8": {
     "by": "kompanion",
     "checked": true,
