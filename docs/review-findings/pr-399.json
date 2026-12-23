@@ -53,6 +53,15 @@
     "title": "Revoked Program",
     "verdict": "bug"
   },
+  "6c9f296236": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "19625ab",
+    "path": "runner/src/mcpprog.rs",
+    "reason": "Right. After the start the list is read again, and a program that was taken back or changed is stopped without a question. With a test.",
+    "title": "Revocation Race",
+    "verdict": "bug"
+  },
   "8ff7d999b3": {
     "by": "kompanion",
     "checked": true,
