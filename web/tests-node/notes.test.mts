@@ -48,6 +48,7 @@ test("without a file the line must stand in one place only", () => {
 
 test("what cannot be found keeps its file and its text, in the same order", () => {
   assert.deepEqual(place({ file: "src/a.py", quote: "never there" }), ["src/a.py", undefined, undefined]);
+  assert.deepEqual(place({ file: "a.py", quote: "+ never there" }), ["src/a.py", undefined, undefined]);
   assert.deepEqual(place({ file: "src/a.py", quote: "" }), ["src/a.py", undefined, undefined]);
   assert.deepEqual(place({ file: "src/a.py" }), ["src/a.py", undefined, undefined]);
   assert.deepEqual(place({}), [undefined, undefined, undefined]);
