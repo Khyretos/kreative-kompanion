@@ -6,15 +6,16 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 struct Open {
     program: Program,
     child: Child,
-    stdin: ChildStdin,
+    /// A thread writes: a program that hangs reads nothing, and a long question then fills the pipe.
+    stdin: Sender<String>,
     lines: Receiver<Value>,
     /// The last of what it wrote to stderr, for the message when it stops.
     said: Arc<Mutex<String>>,
@@ -79,9 +80,17 @@ fn start(p: &Program) -> Result<Open, String> {
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     let mut child = cmd.spawn().map_err(|e| format!("could not start {}: {e}", p.argv[0]))?;
-    let (Some(stdin), Some(out), Some(mut err)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
+    let (Some(mut pipe), Some(out), Some(mut err)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
         return Err("the program has no input or output".into());
     };
+    let (stdin, to_write) = channel::<String>();
+    std::thread::spawn(move || {
+        for line in to_write {
+            if pipe.write_all(line.as_bytes()).and_then(|()| pipe.flush()).is_err() {
+                break;
+            }
+        }
+    });
     let (send, lines) = channel();
     std::thread::spawn(move || {
         // As bytes: a stray line that is not UTF-8 (a Windows code page) is skipped like any other line that is no answer.
@@ -109,14 +118,13 @@ fn start(p: &Program) -> Result<Open, String> {
     open.ask("initialize", hello, Duration::from_secs(150)).map_err(|e| match e {
         Failed::Answer(m) | Failed::Broken(m) => m,
     })?;
-    open.write(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).map_err(|_| open.why())?;
+    open.write(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))?;
     Ok(open)
 }
 
 impl Open {
-    fn write(&mut self, v: &Value) -> std::io::Result<()> {
-        self.stdin.write_all(format!("{v}\n").as_bytes())?;
-        self.stdin.flush()
+    fn write(&mut self, v: &Value) -> Result<(), String> {
+        self.stdin.send(format!("{v}\n")).map_err(|_| self.why())
     }
 
     fn why(&self) -> String {
@@ -129,9 +137,7 @@ impl Open {
         self.next += 1;
         let id = self.next;
         let end = Instant::now() + wait;
-        if self.write(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})).is_err() {
-            return Err(Failed::Broken(self.why()));
-        }
+        self.write(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})).map_err(Failed::Broken)?;
         loop {
             let v = match self.lines.recv_timeout(end.saturating_duration_since(Instant::now())) {
                 Ok(v) => v,
@@ -162,35 +168,42 @@ impl Open {
 /// that was taken back, or got another command, never runs again as it was.
 pub fn ask(file: &Path, id: &str, method: &str, params: Value, wait: Duration) -> Result<Value, String> {
     let program = programs::find(file, id).inspect_err(|_| stop(id))?;
+    loop {
+        let open = the_open_one(id, &program)?;
+        let mut o = lock(&open);
+        // It broke while this question waited for its turn: a new one answers.
+        if !lock(&OPEN).get_or_insert_default().get(id).is_some_and(|x| Arc::ptr_eq(x, &open)) {
+            continue;
+        }
+        o.used = Instant::now();
+        let answer = o.ask(method, params, wait);
+        o.used = Instant::now();
+        return answer.map_err(|e| match e {
+            Failed::Answer(m) => m,
+            Failed::Broken(m) => {
+                // Off the list before the next question gets its turn, and only this one.
+                let mut all = lock(&OPEN);
+                let all = all.get_or_insert_default();
+                if all.get(id).is_some_and(|x| Arc::ptr_eq(x, &open)) {
+                    all.remove(id);
+                }
+                m
+            }
+        });
+    }
+}
+
+fn the_open_one(id: &str, program: &Program) -> Result<Shared, String> {
     let gate = lock(&STARTING).get_or_insert_default().entry(id.to_string()).or_default().clone();
-    let turn = lock(&gate);
+    let _turn = lock(&gate);
     let open = lock(&OPEN).get_or_insert_default().get(id).cloned();
-    let open = match open.filter(|o| lock(o).program == program) {
-        Some(o) => o,
-        None => {
-            stop(id);
-            let new = Arc::new(Mutex::new(start(&program)?));
-            lock(&OPEN).get_or_insert_default().insert(id.to_string(), new.clone());
-            new
-        }
-    };
-    drop(turn);
-    let mut o = lock(&open);
-    o.used = Instant::now();
-    let answer = o.ask(method, params, wait);
-    o.used = Instant::now();
-    drop(o);
-    answer.map_err(|e| match e {
-        Failed::Answer(m) => m,
-        Failed::Broken(m) => {
-            // Only this one: another question may have started a new one meanwhile.
-            let mut all = lock(&OPEN);
-            let gone = all.get_or_insert_default().get(id).is_some_and(|x| Arc::ptr_eq(x, &open)).then(|| all.get_or_insert_default().remove(id));
-            drop(all);
-            drop(gone); // outside the lock: ending a program can take a moment
-            m
-        }
-    })
+    if let Some(o) = open.filter(|o| lock(o).program == *program) {
+        return Ok(o);
+    }
+    stop(id);
+    let new = Arc::new(Mutex::new(start(program)?));
+    lock(&OPEN).get_or_insert_default().insert(id.to_string(), new.clone());
+    Ok(new)
 }
 
 /// Closes a program; the next question starts it again.
