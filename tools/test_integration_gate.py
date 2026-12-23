@@ -129,6 +129,25 @@ class Gate(unittest.TestCase):
     def test_long_output_is_cut(self):
         self.assertLessEqual(len(g.tail("x\n" * 5000)), 1500)
 
+    def test_a_long_output_names_the_failed_tests_first(self):
+        noise = "warning: unused\n" * 500
+        for line, name in [
+            ("test tasks::tests::a_b ... FAILED", "tasks::tests::a_b"),
+            (
+                "        FAIL [   2.920s] (467/839) srv::bin/srv a::b",
+                "srv::bin/srv a::b",
+            ),
+            ("        FAIL [   2.920s] srv a::b", "srv a::b"),
+            ("FAIL: test_x (t.T.test_x)", "test_x (t.T.test_x)"),
+        ]:
+            out = g.tail(f"test ok_one ... ok\n{line}\n{line}\n{noise}")
+            self.assertTrue(
+                out.startswith(f"Failed tests:\n- {name}\n...\n"), out[:200]
+            )
+            self.assertLessEqual(len(out), 1500)
+        many = "".join(f"test a::t{i} ... FAILED\n" for i in range(9))
+        self.assertIn("- and 4 more\n", g.tail(many + noise))
+
 
 class ConfiguredChecks(unittest.TestCase):
     """The checks in .forgejo/integration-gate.json must carry a real exit code (2026-10-12: `| tail` hid it)."""
