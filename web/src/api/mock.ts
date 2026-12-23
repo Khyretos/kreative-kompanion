@@ -90,7 +90,7 @@ const chats: Chat[] = [
   { id: "c-nohboard", title: "Wayland input capture", projectId: "p-nohboard", updatedAt: ago(60 * 24 * 4) },
   { id: "c-blender", title: "Blender scene", updatedAt: ago(60 * 24 * 5) },
   { id: "c-sources", title: "Sourced answer", updatedAt: ago(60 * 24 * 6) },
-  { id: "c-modules", title: "Write unit tests for ModuleLoader", projectId: "p-kk", updatedAt: ago(60 * 24 * 7) },
+  { id: "c-modules", title: "Write unit tests for ModuleLoader", projectId: "p-kk", updatedAt: ago(60 * 24 * 7), machineId: "soucouyant" },
   { id: "c-loose", title: "Which local model next?", updatedAt: ago(60 * 3) },
 ];
 
