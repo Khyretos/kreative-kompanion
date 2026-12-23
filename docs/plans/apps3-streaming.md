@@ -72,8 +72,8 @@ Files in `tools/streaming/`, installed as `~/.local/bin/kk-stream-display.sh` an
   longer exists) failed at every login; disabled, file kept.
 - Network: web UI from this PC only (`origin_web_ui_allowed = pc`, <https://localhost:47990>),
   UPnP off. `firewall.sh` (run with sudo) limits the stream ports to the LAN
-  (192.168.178.0/24) and WireGuard (10.8.0.0/24); before, ufw allowed them from anywhere and
-  on 2026-10-10 a client connected from a public address (178.230.76.1), so the router
+  and WireGuard networks named in `~/.config/sunshine/allow-from`; before, ufw allowed them from anywhere and
+  on 2026-10-10 a client connected from a public address, so the router
   forwards them: remove those forwards and use WireGuard away from home.
 
 Sources: github.com/ClassicOldSong/Apollo (Linux virtual display discussion #1516),

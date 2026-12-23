@@ -80,7 +80,7 @@ mod tests {
 
     #[test]
     fn the_app_lives_on_the_main_host() {
-        assert_eq!(app_url("http://192.168.178.80:8188", 8192).unwrap(), "http://192.168.178.80:8192");
+        assert_eq!(app_url("http://192.168.1.20:8188", 8192).unwrap(), "http://192.168.1.20:8192");
         assert_eq!(app_url("http://comfyui:8188/", 8192).unwrap(), "http://comfyui:8192");
         assert_eq!(app_url("https://studio.example", 8192).unwrap(), "https://studio.example:8192");
         assert_eq!(app_url("http://h:8188/sub/path", 9000).unwrap(), "http://h:9000");

@@ -14,7 +14,7 @@ const stream = require('stream');
 
 // --- Configuration ---
 const PORT = process.env.PORT || 3000;
-const COMFY_URL = process.env.COMFY_URL || 'http://192.168.178.80:8188';
+const COMFY_URL = process.env.COMFY_URL || 'http://192.168.1.20:8188';
 const OVMS_URL = process.env.OVMS_URL || 'http://ovms:8000';
 const OVMS_KEY = process.env.OVMS_KEY || '';
 const MAX_UPLOAD_MB = parseInt(process.env.MAX_UPLOAD_MB) || 12;
@@ -61,8 +61,8 @@ function isValidRating(rating, email) {
 const app = express();
 const comfy = new Comfy(COMFY_URL);
 // Music and SFX run on the same card as ComfyUI (soucouyant): Gpu runs one service at a time
-const MUSIC_URL = process.env.MUSIC_URL || 'http://192.168.178.80:8190';
-const SFX_URL = process.env.SFX_URL || 'http://192.168.178.80:8191';
+const MUSIC_URL = process.env.MUSIC_URL || 'http://192.168.1.20:8190';
+const SFX_URL = process.env.SFX_URL || 'http://192.168.1.20:8191';
 const gpu = new Gpu({ comfyUrl: COMFY_URL, musicUrl: MUSIC_URL, sfxUrl: SFX_URL });
 const jobs = new Map(); // promptId -> job object
 let jobCount = 0;
