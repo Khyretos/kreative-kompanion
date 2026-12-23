@@ -13,6 +13,8 @@ RESULTS=${RESULTS:-$HOME/.local/share/kompanion-nightly}
 PORT=${PORT:-18095}
 LIVE=${LIVE:-kreative-kompanion}
 OWNER=${OWNER:-khyretos}
+# The model of every role: the local Coder, or a Claude model (MODEL=claude-..., needs ANTHROPIC_API_KEY in .env).
+MODEL=${MODEL:-Coder}
 DATE=$(date +%F)
 
 # 1. Arguments: only `--now` is allowed
@@ -62,6 +64,19 @@ trap cleanup EXIT
 git clone -q "$FIXTURE" "$T/fixture" && git -C "$T/fixture" checkout -q "$FIXTURE_REV"
 
 # 5. Config for the throwaway server
+case "$MODEL" in
+claude-*)
+    BASE_URL=https://api.anthropic.com/v1
+    KEY_ENV=ANTHROPIC_API_KEY
+    EXTRA=
+    ;;
+*)
+    BASE_URL=http://$MODEL_CONTAINER:8000/v3
+    KEY_ENV=OVMS_API_KEY
+    EXTRA='local = true
+extra_body = { chat_template_kwargs = { enable_thinking = false } }'
+    ;;
+esac
 cat >"$T/kompanion.toml" <<EOF
 bind = "0.0.0.0:8080"
 database = "/data/kompanion.db"
@@ -70,14 +85,15 @@ secure_cookies = false
 allowed_origins = ["http://127.0.0.1:$PORT"]
 [[provider]]
 id = "local"
-name = "Nightly model (Claude)"
+name = "Nightly model"
 kind = "openai-compatible"
-base_url = "https://api.anthropic.com/v1"
-api_key_env = "ANTHROPIC_API_KEY"
+base_url = "$BASE_URL"
+api_key_env = "$KEY_ENV"
+$EXTRA
 [roles]
-orchestrator = { provider = "local", model = "claude-sonnet-5-5" }
-worker = { provider = "local", model = "claude-sonnet-5-5" }
-reviewer = { provider = "local", model = "claude-sonnet-5-5" }
+orchestrator = { provider = "local", model = "$MODEL" }
+worker = { provider = "local", model = "$MODEL" }
+reviewer = { provider = "local", model = "$MODEL" }
 [features]
 assets = false
 gpus = false
@@ -177,7 +193,7 @@ if ! git -C "$T/fixture" diff --quiet "$FIXTURE_REV" -- 'test_*.py'; then TEST=t
 CALLS=$(api "http://127.0.0.1:$PORT/api/calls" | python3 -c 'import json,sys;v=json.load(sys.stdin);c=v if isinstance(v,list) else v.get("calls",[]);print(len(c))')
 
 mkdir -p "$RESULTS"
-printf '%s\n' "{\"date\":\"$DATE\",\"state\":\"$STATE\",\"test\":\"$TEST\",\"seconds\":$SECS,\"model_calls\":$CALLS,\"model\":\"claude-sonnet-5-5\"}" >"$RESULTS/$DATE.json"
+printf '%s\n' "{\"date\":\"$DATE\",\"state\":\"$STATE\",\"test\":\"$TEST\",\"seconds\":$SECS,\"model_calls\":$CALLS,\"model\":\"$MODEL\"}" >"$RESULTS/$DATE.json"
 cat "$RESULTS/$DATE.json"
 
 # 15. Pass check
