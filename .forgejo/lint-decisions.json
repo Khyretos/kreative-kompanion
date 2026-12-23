@@ -12,7 +12,7 @@
         "name": "Accept until openidconnect moves",
         "tradeoff": "Record the advisory as accepted for 3 months; the scanners report it again then and we check whether openidconnect moved to rsa 0.10. Risk: none known, the vulnerable path (decryption with a private key) is not used.",
         "apply": {
-          "trivyignore": "GHSA-c38w-74pg-36hr",
+          "trivyignore": "CVE-2023-49092",
           "days": 92
         }
       },
@@ -26,7 +26,8 @@
         "keep_waiting": true
       }
     ],
-    "recommended": "Accept until openidconnect moves"
+    "recommended": "Accept until openidconnect moves",
+    "decided": "Accept until openidconnect moves (khyretos, 2026-12-23, https://git.kreative-kompas.com/khyretos/kreative-kompanion/issues/372#issuecomment-18685)"
   },
   {
     "id": "grype-rsa-GHSA-c38w-74pg-36hr",
