@@ -130,15 +130,15 @@ pub fn plan(text: &str) -> Vec<PlanStep> {
     if real.is_empty() { steps } else { real }
 }
 
-/// The steps of an answer without JSON, each once. A model that got stuck repeats one line until its limit, or writes
-/// only a date: a step has at least two letters next to each other.
+/// The steps of an answer without whole JSON, each once: a model that got stuck repeats one line until its limit.
 fn plain_steps(text: &str) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
-    fallback_plan(text)
-        .into_iter()
-        .filter(|l| l.chars().zip(l.chars().skip(1)).any(|(a, b)| a.is_alphabetic() && b.is_alphabetic()))
-        .filter(|l| seen.insert(l.clone()))
-        .collect()
+    fallback_plan(text).into_iter().filter(|l| seen.insert(l.clone())).collect()
+}
+
+/// Two letters next to each other: a line with only a date or a number is no step.
+fn has_word(line: &str) -> bool {
+    line.chars().zip(line.chars().skip(1)).any(|(a, b)| a.is_alphabetic() && b.is_alphabetic())
 }
 
 /// A JSON plan that was cut off or has a mistake: every whole "step" or "title" text in it, not its brackets.
@@ -182,7 +182,7 @@ fn fallback_plan(text: &str) -> Vec<String> {
             return cut;
         }
     }
-    let lines: Vec<&str> = text.lines().filter(|l| l.contains(char::is_alphanumeric) && !l.trim_start().starts_with("```")).collect();
+    let lines: Vec<&str> = text.lines().filter(|l| has_word(l) && !l.trim_start().starts_with("```")).collect();
     let mut result = Vec::new();
 
     for line in lines {
