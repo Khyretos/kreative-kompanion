@@ -11,16 +11,21 @@ pub struct PlanStep {
 /// Extracts the first JSON value from text: the whole text, else what stands in a ```json block, else the first value
 /// in the prose. Text around it, and marks inside its strings, do no harm. None when the JSON was cut off or is broken.
 pub fn json_in(text: &str) -> Option<Value> {
+    look(text).ok().flatten()
+}
+
+/// Err as in first_value.
+fn look(text: &str) -> Result<Option<Value>, ()> {
     if let Ok(v) = serde_json::from_str(text.trim()) {
-        return Some(v);
+        return Ok(Some(v));
     }
     if let Some(i) = text.find("```json") {
         match first_value(&text[i + 7..]) {
             Ok(None) => {}
-            found => return found.ok().flatten(),
+            found => return found,
         }
     }
-    first_value(text).ok().flatten()
+    first_value(text)
 }
 
 /// Err: there is JSON, but it stops half way or has a mistake. A value inside it is not the answer.
@@ -93,11 +98,15 @@ pub fn plan(text: &str) -> Vec<PlanStep> {
 }
 
 fn fallback_plan(text: &str) -> Vec<String> {
-    // A JSON plan that was cut off or has a mistake: every whole "step" text in it, not its brackets.
-    let after = |i: usize| text[i + 6..].trim_start().strip_prefix(':');
-    let cut: Vec<String> = text.match_indices("\"step\"").filter_map(|(i, _)| serde_json::Deserializer::from_str(after(i)?).into_iter::<String>().next()?.ok()).collect();
-    if !cut.is_empty() {
-        return cut;
+    // A JSON plan that was cut off or has a mistake: every whole "step" or "title" text in it, not its brackets.
+    if look(text).is_err() {
+        let mut keys: Vec<usize> = ["\"step\"", "\"title\""].iter().flat_map(|k| text.match_indices(k).map(|(i, k)| i + k.len())).collect();
+        keys.sort_unstable();
+        let after = |i: usize| text[i..].trim_start().strip_prefix(':');
+        let cut: Vec<String> = keys.into_iter().filter_map(|i| serde_json::Deserializer::from_str(after(i)?).into_iter::<String>().next()?.ok()).collect();
+        if !cut.is_empty() {
+            return cut;
+        }
     }
     let lines: Vec<&str> = text.lines().filter(|l| l.contains(char::is_alphanumeric) && !l.trim_start().starts_with("```")).collect();
     let mut result = Vec::new();
@@ -298,6 +307,9 @@ More text."#;
         // One object per line, or all on one line with a comma too many.
         assert_eq!(steps("```json\n[\n{\"step\": \"a\", \"done_when\": \"b\"},\n{\"step\": \"c\"},\n{\"step\": \"d"), ["a", "c"]);
         assert_eq!(steps(r#"[{"step":"a"},{"step":"b"},]"#), ["a", "b"]);
+        assert_eq!(steps("[\n  {\n    \"title\": \"a\",\n    \"done_when\": \"b\"\n  },\n]"), ["a"]);
+        // Words that only look like it are a plan in words.
+        assert_eq!(steps("1. Add \"step\": \"build\" to ci.json\n2. Run the tests"), ["Add \"step\": \"build\" to ci.json", "Run the tests"]);
     }
 
     #[test]
