@@ -22,10 +22,10 @@ function look(files: DiffFile[], quote: string): { f: DiffFile; l: DiffLine }[] 
 
 export function placeNotes(files: DiffFile[], notes: ReviewNote[]): PlacedNote[] {
   return notes.map(({ text, file, quote }) => {
-    const f = file ? files.find((x) => sameFile(x.path, file)) : undefined;
-    if (file && !f) return { text, file };
-    const hits = look(f ? [f] : files, quote ?? "");
-    if (hits.length !== 1) return { text, file: f?.path };
+    const exact = files.filter((x) => x.path === file);
+    const named = !file ? files : exact.length ? exact : files.filter((x) => sameFile(x.path, file)); // "mod.rs" can be more than one
+    const hits = look(named, quote ?? "");
+    if (hits.length !== 1) return { text, file: file && named.length === 1 ? named[0].path : file };
     const [{ f: at, l }] = hits;
     return l.kind === "del" ? { text, file: at.path, side: "old", line: l.old ?? 0 } : { text, file: at.path, side: "new", line: l.new ?? 0 };
   });

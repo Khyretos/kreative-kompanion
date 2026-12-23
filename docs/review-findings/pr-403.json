@@ -33,5 +33,14 @@
     "reason": "Right. More than one equal line in a file leaves the note on top, as with more than one file. With a test.",
     "title": "Wrong Line",
     "verdict": "bug"
+  },
+  "f7827217c9": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "e3d3b0d",
+    "path": "web/src/core/notes.ts",
+    "reason": "Right. The whole name wins, else the quoted line decides, and when that fits more than one file the note stays on top. With a test.",
+    "title": "Wrong File",
+    "verdict": "bug"
   }
 }

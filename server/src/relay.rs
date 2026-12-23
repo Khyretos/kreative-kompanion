@@ -56,6 +56,8 @@ struct Open {
     machine_id: String,
     parts: mpsc::Sender<Part>,
     next: u64,
+    /// The start of the runner that took it: after a new start nobody is answering it any more.
+    by: Option<String>,
 }
 
 #[derive(Debug)]
@@ -155,7 +157,7 @@ async fn ask(Path((machine_id, path)): Path<(String, String)>, method: Method, h
     let guard = Guard { id: id.clone(), machine_id: machine_id.clone() };
     {
         let mut d = desk();
-        d.open.insert(id.clone(), Open { machine_id: machine_id.clone(), parts, next: 0 });
+        d.open.insert(id.clone(), Open { machine_id: machine_id.clone(), parts, next: 0, by: None });
         d.waiting.entry(machine_id.clone()).or_default().push_back(Ask { id, method: method.to_string(), path, body });
     }
     NEWS.notify_waiters();
@@ -202,43 +204,55 @@ async fn next_part(answer: &mut mpsc::Receiver<Part>, machine_id: &str) -> Optio
 
 // ---- for the runner (its own token, no cookie) ----
 
-fn seen(machine_id: &str) {
-    desk().asked.insert(machine_id.to_string(), Instant::now());
+/// `run`: which start of the runner this is; older runners do not say. Only for a request that comes in now:
+/// one of the last start can still be waiting here, and must not end the answers of this start.
+fn seen(machine_id: &str, run: Option<&str>) {
+    let mut d = desk();
+    d.asked.insert(machine_id.to_string(), Instant::now());
+    if run.is_some() {
+        // Without its sender an answer ends as broken, at once instead of after minutes.
+        d.open.retain(|_, o| o.machine_id != machine_id || o.by.is_none() || o.by.as_deref() == run);
+    }
 }
 
 /// Takes the oldest question for this computer.
-fn take(machine_id: &str) -> Option<Ask> {
-    seen(machine_id);
+fn take(machine_id: &str, run: Option<&str>) -> Option<Ask> {
     let mut d = desk();
-    d.waiting.get_mut(machine_id)?.pop_front()
+    d.asked.insert(machine_id.to_string(), Instant::now());
+    let ask = d.waiting.get_mut(machine_id)?.pop_front()?;
+    if let Some(o) = d.open.get_mut(&ask.id) {
+        o.by = run.map(str::to_string);
+    }
+    Some(ask)
 }
 
 #[derive(Deserialize)]
 pub struct Room {
     /// The runner is there, but answers as many questions as it can.
     full: Option<String>,
+    run: Option<String>,
 }
 
 /// GET /api/machines/{id}/models/next: the next question, or 204 after a while without one. `?full=1`: 204 at once, no question.
 pub async fn next(State(s): State<AppState>, Path(machine_id): Path<String>, Query(room): Query<Room>, headers: HeaderMap) -> ApiResult<Response> {
     runner_user(&s, &machine_id, &headers).await?;
+    seen(&machine_id, room.run.as_deref());
     if room.full.is_some() {
-        seen(&machine_id);
         return Ok(StatusCode::NO_CONTENT.into_response());
     }
-    Ok(match wait_for(&machine_id, HOLD).await {
+    Ok(match wait_for_run(&machine_id, HOLD, room.run.as_deref()).await {
         Some(ask) => Json(ask).into_response(),
         None => StatusCode::NO_CONTENT.into_response(),
     })
 }
 
-async fn wait_for(machine_id: &str, hold: Duration) -> Option<Ask> {
+async fn wait_for_run(machine_id: &str, hold: Duration, run: Option<&str>) -> Option<Ask> {
     let end = Instant::now() + hold;
     loop {
         // Listening starts before the look at the desk, so a question that comes in between is not missed.
         let mut news = std::pin::pin!(NEWS.notified());
         news.as_mut().enable();
-        if let Some(ask) = take(machine_id) {
+        if let Some(ask) = take(machine_id, run) {
             return Some(ask);
         }
         let left = end.checked_duration_since(Instant::now())?;
