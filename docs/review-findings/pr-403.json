@@ -8,6 +8,15 @@
     "title": "Old Runners",
     "verdict": "bug"
   },
+  "177dd23db38e": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "e3d3b0d",
+    "path": "web/src/core/notes.ts",
+    "reason": "Right. The whole name wins, else the quoted line decides, and when that fits more than one file the note stays on top. With a test.",
+    "title": "Wrong File",
+    "verdict": "bug"
+  },
   "38a829514b": {
     "by": "kompanion",
     "checked": true,
