@@ -178,6 +178,9 @@ pub struct StartBody {
     /// SHIELD-01: on, unless the user turned it off for this start.
     #[serde(default = "shield_on")]
     pub shield: bool,
+    /// The reviewer reads this task's changes without a card. Only when the user ticked it.
+    #[serde(default)]
+    pub review_unasked: bool,
     /// EF-01: the level to run at; None keeps the task's own.
     #[serde(default)]
     pub effort: Option<String>,
@@ -208,6 +211,7 @@ struct Run {
     protected: Vec<String>,
     tests_may_change: bool,
     shield: bool,
+    review_unasked: bool,
     /// DOGFOOD: test files the description asks to change (protect::named_in).
     tests_allowed: Vec<String>,
     /// KG-03: the limits of a run the scheduler started (None: a run started by hand).
@@ -347,16 +351,18 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
         protected,
         tests_may_change: b.tests_may_change,
         shield: b.shield,
+        review_unasked: b.review_unasked,
         budget,
         rung_rounds: None,
         branch: None,
     };
     let _ = sqlx::query(
-        "UPDATE runs SET protected = ?, tests_may_change = ?, shield = ?, effort = ? WHERE id = ?",
+        "UPDATE runs SET protected = ?, tests_may_change = ?, shield = ?, review_unasked = ?, effort = ? WHERE id = ?",
     )
     .bind(serde_json::to_string(&r.protected).unwrap_or_default())
     .bind(r.tests_may_change)
     .bind(r.shield)
+    .bind(r.review_unasked)
     .bind(r.effort.as_str())
     .bind(&r.run_id)
     .execute(&s.db)
@@ -705,6 +711,24 @@ async fn own_copy(s: &AppState, r: &mut Run) -> Result<(), String> {
     Ok(())
 }
 
+/// What the task changed, for the reviewer, when the user ticked that it may read that without a card. The computer runs
+/// its own fixed Git commands for it: no words of a model are in it, it changes nothing, and the right to read ends with it.
+/// None: the user did not tick it, or it can't be done this way here; then the worker asks for the usual commands.
+async fn changes_unasked(s: &AppState, r: &Run) -> Option<String> {
+    let name = r.branch.as_deref()?.strip_prefix("kompanion/")?;
+    if !r.review_unasked || !pcagent::tools::runner_shields(s.host.runner_version(&r.machine_id).as_deref()) {
+        return None;
+    }
+    let base: Option<String> = sqlx::query_scalar("SELECT base FROM tasks WHERE id = ?").bind(&r.task_id).fetch_one(&s.db).await.ok()?;
+    let job = json!({ "tool": "task_tree", "action": "review", "folder": copy::users_folder(&r.folder), "name": name, "base": base? });
+    let (state, result) = pcagent::by_user(s, &r.user_id, &r.machine_id, &job).await;
+    if state != "done" {
+        tracing::info!("the reviewer has to ask for the changes of task {}: {result}", r.task_id);
+        return None;
+    }
+    copy::changes_in(&result)
+}
+
 /// UNDO-01: keeps the copy's files as they are now, to go back to later. Best effort: a run never stops for a
 /// missing point, and says so once. It needs only the write right: the computer uses its own fixed git commands for it,
 /// in this task's copy, and refuses where git would start a program of the project. The yes to the own copy names it.
@@ -1005,14 +1029,17 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
                 .unwrap_or_else(|e| format!("The check could not run: {e}")),
             None => "(no check command)".to_string(),
         };
-        let diff_text = work(
-            &s,
-            &r,
-            3,
-            format!("Show the changes: run `git -C {0} diff --stat` and `git -C {0} diff` with the shell tool and report them.", r.folder),
-        )
-        .await
-        .unwrap_or_else(|_| "(no git diff)".to_string());
+        let diff_text = match changes_unasked(&s, &r).await {
+            Some(patch) => patch,
+            None => work(
+                &s,
+                &r,
+                3,
+                format!("Show the changes: run `git -C {0} diff --stat` and `git -C {0} diff` with the shell tool and report them.", r.folder),
+            )
+            .await
+            .unwrap_or_else(|_| "(no git diff)".to_string()),
+        };
         let review_user = format!(
             "Task: {}\n\n{}\n\nCheck result:\n{}\n\nTests:\n{}\n\nEdits the steps made (from the tools themselves):\n{}\n\ngit diff in {}:\n{}",
             r.title,
@@ -1182,7 +1209,7 @@ mod tests {
         let r = Run {
             user_id: "u".into(), task_id: "t".into(), title: "T".into(), description: "D".into(), chat_id: "c".into(),
             machine_id: "m".into(), machine_name: "soucouyant".into(), folder: "/home/k/app".into(), check: None,
-            orchestrator: role(), worker: role(), reviewer: role(), run_id: "r".into(), effort: crate::effort::Effort::Auto, picked: crate::effort::Effort::Auto, protected: vec![], tests_may_change: false, shield: true, tests_allowed: vec![], budget: None, rung_rounds: None, branch: None,
+            orchestrator: role(), worker: role(), reviewer: role(), run_id: "r".into(), effort: crate::effort::Effort::Auto, picked: crate::effort::Effort::Auto, protected: vec![], tests_may_change: false, shield: true, review_unasked: false, tests_allowed: vec![], budget: None, rung_rounds: None, branch: None,
         };
         let p = worker_prompt(&r);
         assert!(p.contains("/home/k/app") && p.contains("soucouyant") && !p.contains("own copy"));
@@ -1200,7 +1227,7 @@ mod tests {
         let mut r = Run {
             user_id: "u".into(), task_id: "t".into(), title: "T".into(), description: "D".into(), chat_id: "c".into(),
             machine_id: "m".into(), machine_name: "x".into(), folder: "/f".into(), check: None,
-            orchestrator: role(), worker: role(), reviewer: role(), run_id: "r".into(), effort: crate::effort::Effort::High, picked: crate::effort::Effort::Auto, protected: vec![], tests_may_change: false, shield: true, tests_allowed: vec![], budget: None, rung_rounds: None, branch: None,
+            orchestrator: role(), worker: role(), reviewer: role(), run_id: "r".into(), effort: crate::effort::Effort::High, picked: crate::effort::Effort::Auto, protected: vec![], tests_may_change: false, shield: true, review_unasked: false, tests_allowed: vec![], budget: None, rung_rounds: None, branch: None,
         };
         let before = rounds_for(&r);
         assert!(before >= 2);

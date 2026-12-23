@@ -28,7 +28,7 @@ pub enum Tool {
     /// GPU-01: start, stop or status of the studio apps, or Ollama unload.
     GpuApps { action: String, #[serde(default)] app: Option<String> },
     SystemInfo,
-    /// TREE-01: a task's own copy (git worktree) and branch: action ensure, diff (since the commit `base`), changes,
+    /// TREE-01: a task's own copy (git worktree) and branch: action ensure, diff (since the commit `base`), review (that diff for the reviewer), changes,
     /// remove, or for its saved points: save (as `label`) and restore (`point`);
     /// ship commits the work (`label` is the title, `body` the text), and with `pr` pushes the branch and makes a pull request.
     /// `after`: the copies of the tasks this one builds on. `force` throws away work that is not committed; the server sends it only after the user said so.
@@ -316,9 +316,10 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
             }
             crate::proc::run_cmd(shell, &[flag.to_string(), command.clone()], Some(&canonical_cwd), &envs, 60)
         },
-        Tool::TaskTree { action, folder, name, force, after, base, label, point, body, pr } => task_tree(grants, folder, now, action == "save", |dir, programs| match action.as_str() {
+        Tool::TaskTree { action, folder, name, force, after, base, label, point, body, pr } => task_tree(grants, folder, now, action, |dir, programs| match action.as_str() {
             "ensure" => tree_ensure(dir, name, after),
             "diff" => tree_diff(dir, name, base),
+            "review" => (if programs { Ok(()) } else { points::no_programs(dir, name) }).and_then(|()| tree_review(dir, name, base)),
             "changes" => crate::tasktree::changes(dir, name).map(|c| c.map_or_else(|| "none".into(), |c| serde_json::json!({ "open": c.open, "commits": c.commits }).to_string())),
             "remove" => crate::tasktree::remove(dir, name, *force),
             "save" if !programs => points::no_programs(dir, name).and_then(|()| points::save_point(dir, name, label)).map(|p| p.map_or_else(|| "none".into(), |p| p.id)),
@@ -338,12 +339,18 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
 
 /// TREE-01: needs the write and the shell right on the folder: it makes files, and git may start
 /// programs from its settings (filters). Answers one line of JSON, or `none` without git.
-/// `plain`: an action that also works with write alone; `act` then hears that no program may start.
-fn task_tree(grants: &Grants, folder: &str, now: &str, plain: bool, act: impl FnOnce(&Path, bool) -> Result<String, String>) -> Outcome {
+/// Two actions work with less, and `act` then hears that no program may start: "save" with write alone, and "review"
+/// with read alone, because it shows the changes and leaves the files, the branch and Git's own list as they are.
+fn task_tree(grants: &Grants, folder: &str, now: &str, action: &str, act: impl FnOnce(&Path, bool) -> Result<String, String>) -> Outcome {
     let Ok(dir) = canonicalize(folder) else { return Outcome { ok: false, output: format!("no such file or folder: {folder}") } };
     let programs = grants.allows(&dir, &Right::Shell, now);
-    for right in [Right::Write, Right::Shell] {
-        if !grants.allows(&dir, &right, now) && !(plain && right == Right::Shell) {
+    let needed: &[Right] = match action {
+        "review" => &[Right::Read],
+        "save" => &[Right::Write],
+        _ => &[Right::Write, Right::Shell],
+    };
+    for right in needed {
+        if !grants.allows(&dir, right, now) {
             return Outcome { ok: false, output: format!("not granted: {right:?} on {}", dir.display()) };
         }
     }
@@ -357,6 +364,12 @@ fn task_tree(grants: &Grants, folder: &str, now: &str, plain: bool, act: impl Fn
 fn tree_ensure(dir: &Path, name: &str, after: &[String]) -> Result<String, String> {
     let Some(t) = crate::tasktree::ensure(dir, name, after)? else { return Ok("none".into()) };
     Ok(serde_json::json!({ "folder": t.folder, "branch": t.branch, "base": t.base, "created": t.created, "userOpen": crate::tasktree::open_in(dir) }).to_string())
+}
+
+/// For the reviewer: the changes and nothing more.
+fn tree_review(dir: &Path, name: &str, base: &str) -> Result<String, String> {
+    let Some(d) = crate::tasktree::diff(dir, name, base)? else { return Err("the copy and the branch of this task are gone".into()) };
+    Ok(serde_json::json!({ "patch": d.patch, "cut": d.cut }).to_string())
 }
 
 fn tree_diff(dir: &Path, name: &str, base: &str) -> Result<String, String> {
