@@ -1795,6 +1795,7 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 .first-start input:not([type="radio"]):focus { outline: 2px solid var(--link); outline-offset: 1px; }
 .first-start label:not(.first-model) { font-weight: 600; margin-bottom: -0.6rem; }
 .first-start textarea { width: 100%; resize: vertical; }
+.first-start code { overflow-wrap: anywhere; } /* a long folder must not make the card wider */
 .first-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .first-os { grid-template-columns: 1fr 1fr; }
 .first-folders { max-height: 15rem; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.3rem; display: grid; }

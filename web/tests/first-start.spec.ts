@@ -68,6 +68,15 @@ test("after the model: a folder, then the first task, and the app opens on it", 
   await page.getByRole("button", { name: "Allow this folder" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "What should it do first?" })).toBeVisible();
   await expect(page.getByLabel("First task")).toBeFocused();
+  // A long folder wraps: nothing in the card gets wider than the card.
+  const wide = await page.locator("#first-work").evaluate((card) => {
+    const code = card.querySelector("code")!, was = code.textContent;
+    code.textContent = `/home/${"averylongname/".repeat(12)}app`;
+    const over = card.scrollWidth - card.clientWidth;
+    code.textContent = was;
+    return over;
+  });
+  expect(wide).toBeLessThanOrEqual(0);
   await page.keyboard.type("Write a README");
   await page.getByRole("button", { name: "Start" }).click();
   // Not its row on the left: the demo task is done after 2 seconds, and then it leaves that list.
