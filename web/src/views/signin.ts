@@ -76,3 +76,15 @@ export function showSignIn(root: HTMLElement, api: KompanionApi, status: ServerS
   });
   draw();
 }
+
+/** SOLO-01: a server without accounts, opened from another computer. */
+export function showElsewhere(root: HTMLElement): void {
+  mount(root, html`
+    <main class="connect">
+      <div class="connect-card">
+        <h1>Kreative Kompanion</h1>
+        <p>This Kompanion works without an account, so it opens only on the computer it runs on, at <code>http://localhost</code>.</p>
+        <p class="hint">To use it from here, start it without <code>KOMPANION_SOLO</code> and make an account.</p>
+      </div>
+    </main>`);
+}

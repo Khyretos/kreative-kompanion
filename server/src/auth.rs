@@ -105,7 +105,7 @@ fn cookie_token(headers: &HeaderMap) -> Option<String> {
 
 pub async fn current_user(state: &AppState, headers: &HeaderMap) -> ApiResult<Option<User>> {
     let Some(token) = cookie_token(headers) else {
-        return Ok(None);
+        return crate::solo::user(state, headers).await;
     };
     let row: Option<(String, String)> = sqlx::query_as(
         "SELECT u.id, u.name FROM sessions s JOIN users u ON u.id = s.user_id
@@ -115,11 +115,15 @@ pub async fn current_user(state: &AppState, headers: &HeaderMap) -> ApiResult<Op
     .bind(util::now())
     .fetch_optional(&state.db)
     .await?;
-    Ok(row.map(|(id, name)| User { id, name }))
+    match row {
+        Some((id, name)) => Ok(Some(User { id, name })),
+        None => crate::solo::user(state, headers).await,
+    }
 }
 
-async fn users_exist(state: &AppState) -> ApiResult<bool> {
-    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
+/// Accounts to sign in with; the user of a server without accounts (solo.rs) is not one.
+pub(crate) async fn accounts_exist(state: &AppState) -> ApiResult<bool> {
+    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users WHERE solo = 0")
         .fetch_one(&state.db)
         .await?;
     Ok(n > 0)
@@ -128,7 +132,7 @@ async fn users_exist(state: &AppState) -> ApiResult<bool> {
 /// Prints a one-time setup code when no account exists yet. Only someone who
 /// can read the server log can create the first account.
 pub async fn ensure_setup_code(state: &AppState) -> anyhow::Result<()> {
-    if !users_exist(state).await? {
+    if !accounts_exist(state).await? && !crate::solo::on(state).await? {
         let code = util::random_token()[..12].to_string();
         tracing::warn!(
             "No account yet. Open the app and use this setup code to create one: {code}"
@@ -158,6 +162,12 @@ pub async fn status(
         .await?
         .unwrap_or((false, false, "system".into(), 5, "[]".into(), "{}".into())),
         None => (false, false, "system".into(), 5, "[]".into(), "{}".into()),
+    };
+    let solo = crate::solo::on(&state).await?;
+    // SOLO-01: an admin who has not picked a model yet.
+    let first_start = match &user {
+        Some(u) => sqlx::query_scalar::<_, bool>("SELECT first_start AND is_admin FROM users WHERE id = ?").bind(&u.id).fetch_optional(&state.db).await?.unwrap_or(false),
+        None => false,
     };
     // AUTO-01: steps one request may take (1-100); the default when signed out or unset.
     let max_steps = match &user {
@@ -217,7 +227,10 @@ pub async fn status(
             "voice": state.config.features.voice,
             "windshift": state.config.features.windshift,
         },
-        "setupNeeded": !users_exist(&state).await?,
+        "setupNeeded": !accounts_exist(&state).await? && !solo,
+        // SOLO-01: no accounts here; without a user this request came from another computer.
+        "solo": solo,
+        "firstStart": first_start,
         "user": user.map(|u| u.name),
         "logoVersion": crate::admin::logo_version(&state.db).await?,
         "windshift": if state.windshift { "connected" } else { "not configured" },
@@ -241,7 +254,7 @@ pub async fn setup(
     State(state): State<AppState>,
     Json(body): Json<SetupBody>,
 ) -> ApiResult<Response> {
-    if users_exist(&state).await? {
+    if accounts_exist(&state).await? {
         return Err(ApiError::Forbidden(
             "Setup is already done. Sign in instead.".into(),
         ));
@@ -255,14 +268,26 @@ pub async fn setup(
         ));
     }
     validate_credentials(&body.name, &body.password)?;
-    let id = util::new_id();
-    sqlx::query("INSERT INTO users (id, name, password_hash, created_at) VALUES (?, ?, ?, ?)")
-        .bind(&id)
-        .bind(body.name.trim())
-        .bind(hash_password(&body.password)?)
-        .bind(util::now())
-        .execute(&state.db)
-        .await?;
+    let hash = hash_password(&body.password)?;
+    // SOLO-01: a server that ran without accounts before: its user gets the name and password, and keeps everything.
+    let before: Option<String> = sqlx::query_scalar("SELECT id FROM users WHERE solo = 1").fetch_optional(&state.db).await?;
+    let id = match before {
+        Some(id) => {
+            sqlx::query("UPDATE users SET name = ?, password_hash = ?, solo = 0 WHERE id = ?").bind(body.name.trim()).bind(&hash).bind(&id).execute(&state.db).await?;
+            id
+        }
+        None => {
+            let id = util::new_id();
+            sqlx::query("INSERT INTO users (id, name, password_hash, created_at, first_start) VALUES (?, ?, ?, ?, 1)")
+                .bind(&id)
+                .bind(body.name.trim())
+                .bind(&hash)
+                .bind(util::now())
+                .execute(&state.db)
+                .await?;
+            id
+        }
+    };
     *state.setup_code.lock().unwrap() = None;
     tracing::info!(user = %body.name.trim(), "first account created");
     crate::admin::ensure_admin(&state.db).await?;

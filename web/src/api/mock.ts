@@ -503,6 +503,17 @@ export class MockApi implements KompanionApi {
       features: { assets: true, gpus: true, voice: true, windshift: true, ...off } };
   }
   async setup() {}
+  // SOLO-01: `/?demo&first=1` shows the first start; `first=none`: nothing found until "Look again".
+  private looked = 0;
+  async firstStart() {
+    await wait(400);
+    if (new URLSearchParams(location.search).get("first") === "none" && !this.looked++) return [];
+    return [{ id: "ollama", name: "Ollama on this PC", models: ["qwen3.5:9b", "gemma4:12b"] }, { id: "lm-studio", name: "LM Studio on this PC", models: ["phi-4-mini"] }];
+  }
+  async pickFirstModel(pick?: { server: string; model: string }) {
+    await wait(200);
+    if (pick) (globalThis as { __kkFirst?: object }).__kkFirst = pick;
+  }
   async logout() { return null; }
   async setTheme() {}
   async setMachinesRefresh() {}

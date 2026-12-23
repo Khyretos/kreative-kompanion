@@ -401,6 +401,14 @@ gaps, and every output is checked by something cheaper than the strong model.
    Vulkan, Rust) into the index, so the worker looks up real setting names
    instead of guessing them, which was its main failure in the hardening test.
 
+## First start without an account (SOLO-01, 2026-12-22)
+
+`KOMPANION_SOLO=1` starts a server for one person on one computer. `solo.rs` signs a request in as the one user when it names a
+local host, comes through no proxy and was not started by another site; outside a container the server also listens on 127.0.0.1
+only, and compose publishes the port there. `firststart.rs` asks a fixed list of local model servers (Ollama, LM Studio, llama.cpp,
+vLLM, Jan) what they have, and the picked model fills all four roles. Making an account later takes over the same user, so nothing
+is lost. No request can name an address to look at.
+
 ## Repository layout (one repo, Forgejo main, mirrored to GitHub like your others)
 
 ```text

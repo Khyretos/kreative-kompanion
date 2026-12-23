@@ -1775,3 +1775,16 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 .pc-models { list-style: none; margin: 0.6rem 0; padding: 0; display: grid; gap: 0.5rem; }
 .pc-models li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .model-row .chip { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+
+/* SOLO-01: the first start. A picked model is marked the way every selected row is. */
+.first-start h1 { font-size: 1.5rem; font-weight: 750; }
+.first-group { border: 0; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.first-group legend { padding: 0 0 0.4rem; font-weight: 600; color: var(--muted); }
+.first-model { display: flex; align-items: center; gap: 0.7rem; padding: 0.7rem 0.9rem; border-radius: var(--radius); border: 1px solid var(--line); cursor: pointer; overflow-wrap: anywhere; }
+.first-model > span { min-width: 0; }
+.first-model:hover { background: color-mix(in srgb, var(--surface-2) 50%, transparent); }
+.first-model:has(:checked) { background: var(--surface-2); box-shadow: inset 4px 0 0 var(--link); font-weight: 650; }
+.first-model:has(:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px; }
+.first-model input { accent-color: var(--brand); width: 1.1rem; height: 1.1rem; flex: none; }
+.first-steps { list-style: decimal; display: grid; gap: 0.5rem; padding-left: 1.4rem; }
+.first-buttons { display: flex; flex-wrap: wrap; gap: 0.6rem; }

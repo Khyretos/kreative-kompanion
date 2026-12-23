@@ -67,6 +67,8 @@ export class HttpApi implements KompanionApi {
     return this.request<void>("POST", "/setup", { code, name, password });
   }
   login(name: string, password: string) { return this.request<void>("POST", "/login", { name, password }); }
+  async firstStart() { return (await this.request<{ servers: import("../views/firststart").FoundServer[] }>("GET", "/first-start")).servers; }
+  pickFirstModel(pick?: { server: string; model: string }) { return this.request<void>("POST", "/first-start", pick ?? {}); }
   async logout() { return (await this.request<{ redirect?: string | null }>("POST", "/logout")).redirect ?? null; }
   getNotifications() { return this.request<NotificationPrefs>("GET", "/me/notifications"); }
   setNotifications(p: NotificationPrefs) { return this.request<void>("PUT", "/me/notifications", p); }

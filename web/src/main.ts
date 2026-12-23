@@ -1,4 +1,5 @@
-import { showSignIn } from "./views/signin";
+import { showElsewhere, showSignIn } from "./views/signin";
+import { showFirstStart } from "./firststartpage";
 import { HttpApi } from "./api/http";
 import { $, html, html as h, morph, mount, onAction, restoreBusy, busyWhile, swUrl } from "./core/html";
 import { attachLiveMarkdown } from "./core/livemd";
@@ -115,8 +116,9 @@ async function boot(): Promise<void> {
         const status = await http.status();
         api = http;
         const server = { url: location.origin, name: location.hostname, version: status.version };
-        if (status.user) return start(server);
-        return showSignIn(root, api, status, () => fresh().then(() => start(server)));
+        if (status.user) return enter(server, !!status.firstStart);
+        if (status.solo) return showElsewhere(root);
+        return showSignIn(root, api, status, () => fresh().then(async () => enter(server, !!(await http.status()).firstStart)));
       } catch {
         if (attempt >= 3) return showUnreachable(root, () => void boot());
         await new Promise((r) => setTimeout(r, 1500));
@@ -125,7 +127,13 @@ async function boot(): Promise<void> {
   }
   document.body.classList.add("demo");
   api = new MockApi();
-  showConnect(root, api, (server) => start(server));
+  showConnect(root, api, (server) => enter(server, new URLSearchParams(location.search).has("first")));
+}
+
+/** SOLO-01: an admin picks a model first, once. */
+async function enter(server: Server, first: boolean): Promise<void> {
+  if (first) showFirstStart(await fresh(), api, () => void start(server));
+  else await start(server);
 }
 
 function showUnreachable(el: HTMLElement, retry: () => void): void {
@@ -189,7 +197,7 @@ async function start(server: Server): Promise<void> {
   ]);
   store.set({
     server: { ...server, name: status.name || server.name }, projects, chats, tasks, providers, roles, machines, today,
-    userName: status.user ?? undefined, isAdmin: !!status.admin, isAdult: !!status.adult, machineName: status.machineName ?? undefined, mcpServers: status.mcp ?? [], mcpInfo: status.mcpInfo ?? {}, theme: status.theme ?? "system", overseer: status.overseer ?? { name: "Overseer", interject: false }, maxSteps: status.maxSteps ?? 10, maxUploadMb: status.maxUploadMb ?? 0, explain: status.explain ?? { on: false, verbose: false },
+    userName: status.user ?? undefined, solo: !!status.solo, isAdmin: !!status.admin, isAdult: !!status.adult, machineName: status.machineName ?? undefined, mcpServers: status.mcp ?? [], mcpInfo: status.mcpInfo ?? {}, theme: status.theme ?? "system", overseer: status.overseer ?? { name: "Overseer", interject: false }, maxSteps: status.maxSteps ?? 10, maxUploadMb: status.maxUploadMb ?? 0, explain: status.explain ?? { on: false, verbose: false },
     machinesRefresh: status.machinesRefresh ?? 5, gpuPins: status.gpuPins ?? [], cardStyle: status.cardStyle ?? {}, windshift: status.windshift, windshiftWarning: status.windshiftWarning, features: { ...ALL_FEATURES, ...(status.features ?? {}) }, logoVersion: status.logoVersion,
   });
   setStepCardStyle(status.cardStyle ?? {});
