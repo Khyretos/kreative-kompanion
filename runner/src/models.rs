@@ -66,6 +66,15 @@ pub fn switch(on: bool, server: &str, machine_id: &str, token: &str) {
     }
 }
 
+/// Another one at every start: the server then knows that the answers of the last start are not coming any more.
+fn run_id() -> &'static str {
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(|| {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        format!("{:x}-{now:x}", std::process::id())
+    })
+}
+
 /// Asks the server for the next question, over and over. The server holds the line until there is one, or for 25 seconds.
 fn fetch(s: &Server) {
     let agent = crate::agent(Some(Duration::from_secs(45)));
@@ -76,12 +85,12 @@ fn fetch(s: &Server) {
             // No room for another question, but the computer is there: without this the server drops it after 45 seconds.
             if told.elapsed() > Duration::from_secs(10) {
                 told = Instant::now();
-                let _ = agent.get(format!("{}/next?full=1", s.url)).header("Authorization", &s.auth).call();
+                let _ = agent.get(format!("{}/next?full=1&run={}", s.url, run_id())).header("Authorization", &s.auth).call();
             }
             thread::sleep(Duration::from_millis(200));
             continue;
         }
-        match agent.get(format!("{}/next", s.url)).header("Authorization", &s.auth).call() {
+        match agent.get(format!("{}/next?run={}", s.url, run_id())).header("Authorization", &s.auth).call() {
             Ok(mut r) => {
                 wait = 1;
                 if r.status().as_u16() != 200 {

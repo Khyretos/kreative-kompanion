@@ -23,6 +23,10 @@ async fn up() {
     .await;
 }
 
+async fn wait_for(machine_id: &str, hold: Duration) -> Option<Ask> {
+    wait_for_run(machine_id, hold, None).await
+}
+
 fn piece(data: &'static str, end: bool) -> Part {
     Part { status: 200, kind: "text/event-stream".into(), data: Bytes::from_static(data.as_bytes()), end, broken: false }
 }
@@ -110,7 +114,7 @@ async fn an_answer_nobody_waits_for_is_stopped_and_a_broken_one_is_an_error() {
 async fn a_busy_computer_is_still_there() {
     desk().waiting.entry("pc-e".into()).or_default().push_back(Ask { id: "q".into(), method: "GET".into(), path: "v1/models".into(), body: String::new() });
     assert!(!there("pc-e"));
-    seen("pc-e");
+    seen("pc-e", None);
     assert!(there("pc-e"));
     assert_eq!(wait_for("pc-e", Duration::from_secs(1)).await.unwrap().id, "q");
 }
@@ -119,7 +123,7 @@ async fn a_busy_computer_is_still_there() {
 #[tokio::test]
 async fn a_piece_that_found_no_room_is_not_taken_for_received() {
     let (parts, mut answer) = mpsc::channel(1);
-    desk().open.insert("slow".into(), Open { machine_id: "pc-f".into(), parts, next: 0 });
+    desk().open.insert("slow".into(), Open { machine_id: "pc-f".into(), parts, next: 0, by: None });
     assert_eq!(deliver("pc-f", "slow", 0, piece("a", false)).await, StatusCode::NO_CONTENT);
     assert!(tokio::time::timeout(Duration::from_millis(50), deliver("pc-f", "slow", 1, piece("b", true))).await.is_err());
     assert_eq!(answer.recv().await.unwrap().data, "a");
@@ -128,4 +132,26 @@ async fn a_piece_that_found_no_room_is_not_taken_for_received() {
     assert_eq!(deliver("pc-f", "slow", 1, piece("b", true)).await, StatusCode::NO_CONTENT);
     assert!(answer.try_recv().is_err(), "sent twice, counted once");
     desk().open.remove("slow");
+}
+
+/// The runner starts again while it answers: the one who asked hears that at once. A question nobody took yet stays.
+#[tokio::test]
+async fn an_answer_ends_when_its_runner_started_again() {
+    let open = |id: &str| {
+        let (parts, answer) = mpsc::channel(4);
+        desk().open.insert(id.into(), Open { machine_id: "pc-g".into(), parts, next: 0, by: None });
+        desk().waiting.entry("pc-g".into()).or_default().push_back(Ask { id: id.into(), method: "GET".into(), path: "v1/models".into(), body: String::new() });
+        answer
+    };
+    let (mut taken, mut later) = (open("g1"), open("g2"));
+    assert_eq!(take("pc-g", Some("one")).unwrap().id, "g1");
+    seen("pc-g", Some("one"));
+    assert!(matches!(taken.try_recv(), Err(mpsc::error::TryRecvError::Empty)), "the same start: it goes on");
+    seen("pc-g", Some("two"));
+    assert!(matches!(taken.try_recv(), Err(mpsc::error::TryRecvError::Disconnected)));
+    assert!(matches!(later.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
+    assert_eq!(take("pc-g", Some("two")).unwrap().id, "g2");
+    assert!(take("pc-g", Some("one")).is_none());
+    assert!(matches!(later.try_recv(), Err(mpsc::error::TryRecvError::Empty)), "a leftover of the last start ends nothing");
+    desk().open.remove("g2");
 }

@@ -129,6 +129,21 @@ fn a_question_behind_one_that_hangs_gets_a_new_program() {
 }
 
 #[test]
+fn a_program_taken_back_while_it_starts_gets_no_question() {
+    let (f, d) = list("early");
+    std::fs::write(d.join("s.py"), format!("import time\ntime.sleep(2)\n{SERVER}")).unwrap();
+    programs::allow(&f, python("early", &d)).unwrap();
+    std::thread::scope(|s| {
+        let first = s.spawn(|| count(&f, "early"));
+        std::thread::sleep(Duration::from_millis(700));
+        programs::forget(&f, "early").unwrap();
+        stop("early");
+        assert!(first.join().unwrap().unwrap_err().contains("not allowed"));
+    });
+    assert!(!lock(&OPEN).get_or_insert_default().contains_key("early"));
+}
+
+#[test]
 fn a_program_that_is_not_allowed_never_starts() {
     let (f, _) = list("no");
     assert!(count(&f, "no").unwrap_err().contains("not allowed"));

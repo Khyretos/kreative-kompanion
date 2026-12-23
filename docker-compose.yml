@@ -9,7 +9,7 @@ services:
     image: ${KOMPANION_IMAGE:-kreative-kompanion:latest}
     restart: unless-stopped
     ports:
-      - "${KOMPANION_SOLO:+127.0.0.1:}${KOMPANION_PORT:-8080}:8080" # every interface; KOMPANION_PORT=127.0.0.1:8080 keeps it to this computer
+      - "${KOMPANION_SOLO:+127.0.0.1:}${KOMPANION_PORT:-8080}:8080" # every interface; KOMPANION_PORT=127.0.0.1:8080 keeps it to this computer (with KOMPANION_SOLO only the number: that adds the address itself)
     extra_hosts:
       - "host.docker.internal:host-gateway" # reach a model server on this PC (e.g. Ollama) on Linux too
     env_file:
