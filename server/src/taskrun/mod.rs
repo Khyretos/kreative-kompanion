@@ -1132,10 +1132,10 @@ mod tests {
                 async move { Ok(answers[n].to_string()) }
             })
         };
-        let stuck = "2023-01-15T18:00:00.000Z\n2023-01-15T18:00:00.000Z";
-        assert_eq!(run(&[stuck, r#"["Add rate"]"#]).await.unwrap()[0].what, "Add rate");
+        const STUCK: &str = "2023-01-15T18:00:00.000Z\n2023-01-15T18:00:00.000Z";
+        assert_eq!(run(&[STUCK, r#"["Add rate"]"#]).await.unwrap()[0].what, "Add rate");
         assert_eq!(asked.get(), 2);
-        assert!(run(&[stuck, stuck]).await.unwrap().is_empty());
+        assert!(run(&[STUCK, STUCK]).await.unwrap().is_empty());
         assert_eq!(asked.get(), 2, "not a third time");
         assert_eq!(run(&[r#"["Add rate"]"#]).await.unwrap().len(), 1);
         assert_eq!(asked.get(), 1, "a good answer is asked for once");
