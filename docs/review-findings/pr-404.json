@@ -1,4 +1,22 @@
 {
+  "785298e2f8": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "9a37dac",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. \"title\" is read as well, with a test.",
+    "title": "Title-key plans",
+    "verdict": "bug"
+  },
+  "8b1a97eec6": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "9a37dac",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. The search for \"step\" only runs when the text holds JSON that is broken, with this example as a test.",
+    "title": "Prose plan lost",
+    "verdict": "bug"
+  },
   "8e64d44317": {
     "by": "kompanion",
     "checked": true,
