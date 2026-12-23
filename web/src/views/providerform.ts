@@ -127,6 +127,17 @@ function contextTools(providerId: string, m: ModelInfo): SafeHtml {
   </span>`;
 }
 
+/** PC-MODELS: paired computers where Ollama runs and that are not used yet, each with its button. */
+function computerOffers(s: AppState): SafeHtml {
+  const used = new Set(s.providers.map((p) => p.machineId).filter(Boolean));
+  const found = s.machines.filter((m) => m.online && m.ollama && !used.has(m.id));
+  if (!found.length) return used.size ? html`` : html`<p class="muted small">${t("provPcHelp")}</p>`;
+  return html`<ul class="pc-models">${found.map((m) => html`<li>
+    <span>${t("provPcFound", { name: m.name })}</span>
+    <button class="btn" type="button" id="pc-models-${m.id}" data-action="pc-models" data-id="${m.id}">${t("provPcUse")}</button>
+  </li>`)}</ul>`;
+}
+
 /** The "Connected models" section: every provider with its models; an admin's own ones editable. */
 export function providersSection(s: AppState): SafeHtml {
   const custom = new Map((s.customProviders?.providers ?? []).map((p) => [p.id, p]));
@@ -141,12 +152,12 @@ export function providersSection(s: AppState): SafeHtml {
           <strong>${p.name}</strong>
           <span class="chip ${p.local ? "good" : ""}">${p.local ? "Local" : "Cloud"}</span>
           ${s.isAdmin && own ? html`<span class="provider-tools">
-            <button class="btn small" id="prov-edit-${p.id}" type="button" data-action="provider-edit" data-id="${p.id}">${icon("edit")}${t("provEditButton")}</button>
+            ${p.machineId ? "" : html`<button class="btn small" id="prov-edit-${p.id}" type="button" data-action="provider-edit" data-id="${p.id}">${icon("edit")}${t("provEditButton")}</button>`}
             <button class="btn small danger" type="button" data-action="provider-remove" data-id="${p.id}">${icon("trash")}${t("provRemove")}</button>
           </span>` : ""}
         </div>
-        <small class="muted">${p.kind === "anthropic" ? "Anthropic API" : "OpenAI-compatible API"} · ${p.baseUrl}</small>
-        ${own ? html`<small class="muted">${keyNote(own)}</small>` : s.isAdmin && s.customProviders ? html`<small class="muted">${t("provFromToml")}</small>` : ""}
+        <small class="muted">${p.machineId ? t("provPcVia") : `${p.kind === "anthropic" ? "Anthropic API" : "OpenAI-compatible API"} · ${p.baseUrl}`}</small>
+        ${p.machineId ? "" : own ? html`<small class="muted">${keyNote(own)}</small>` : s.isAdmin && s.customProviders ? html`<small class="muted">${t("provFromToml")}</small>` : ""}
         ${p.error ? html`<p class="error small">Can't reach it: ${p.error}</p>` : ""}
         ${form?.id === p.id ? providerForm(form, s.providerFormError, s.customProviders?.secretDirs ?? []) : ""}
         ${p.models.map((m) => html`
@@ -165,6 +176,7 @@ export function providersSection(s: AppState): SafeHtml {
           </div>`)}
       </li>`;
     })}</ul>
+    ${s.isAdmin && !form ? computerOffers(s) : ""}
     ${form && !form.id ? providerForm(form, s.providerFormError, s.customProviders?.secretDirs ?? []) : ""}
     ${s.isAdmin && !form ? html`<button class="btn" id="add-provider" type="button" data-action="add-provider">${icon("plus")} ${t("provAdd")}</button>` : ""}
     <p class="muted small">${t("mctxHelp")}</p>

@@ -2,10 +2,11 @@
 import type { KompanionApi } from "./api/client";
 import type { TaskChanges } from "./api/types";
 import { parsePatch, type DiffFile } from "./core/diff";
+import { placeNotes } from "./core/notes";
 import { mount } from "./core/html";
 import { store } from "./state";
 import { toastError, toastOk } from "./core/toast";
-import { POINTS_FOLD, renderChanges, type ChangesView, type CommentPlace } from "./views/changes";
+import { POINTS_FOLD, renderChanges, type ChangesView, type CommentPlace, type ShipSaid } from "./views/changes";
 import { toReview } from "./core/worklist";
 
 interface Page {
@@ -15,6 +16,8 @@ interface Page {
   data?: TaskChanges;
   files: DiffFile[];
   draft?: CommentPlace;
+  shipping?: boolean;
+  said?: ShipSaid;
   toggled: Set<string>;
   busy: boolean;
 }
@@ -30,9 +33,11 @@ export function setupChanges(a: KompanionApi, el: HTMLElement): void {
   root = el;
   root.addEventListener("submit", (ev) => {
     const form = ev.target as HTMLFormElement;
-    if (form.dataset.form !== "chg-comment") return;
+    if (!form.dataset.form?.startsWith("chg-")) return;
     ev.preventDefault();
-    void addComment(String(new FormData(form).get("body") ?? ""));
+    const of = (name: string) => String(new FormData(form).get(name) ?? "");
+    if (form.dataset.form === "chg-comment") void addComment(of("body"));
+    else void ship(of("title"), of("body"), (ev.submitter as HTMLButtonElement | null)?.value === "1");
   });
   // Ctrl+Enter sends the comment, Escape closes the box; the arrow keys walk over the line numbers.
   root.addEventListener("keydown", (ev) => {
@@ -98,13 +103,14 @@ function draw(): void {
   const s = store.get();
   const t = s.tasks.find((x) => x.id === page!.taskId);
   const d = page.data;
-  const text = root.querySelector<HTMLTextAreaElement>("#chg-text");
-  const typed = text && { value: text.value, from: text.selectionStart, to: text.selectionEnd, focused: document.activeElement === text };
+  type Field = HTMLTextAreaElement | HTMLInputElement;
+  const typed = [...root.querySelectorAll<Field>("textarea[id], input[id]")].map((el) => ({ id: el.id, value: el.value, from: el.selectionStart, to: el.selectionEnd, focused: document.activeElement === el }));
   const html = renderChanges({
     taskId: page.taskId, title: t?.title ?? "", project: s.projects.find((p) => p.id === t?.projectId)?.name ?? "",
     running: t?.state === "running", toReview: !!t && toReview(t), load: page.load, error: page.error, files: page.files,
     cut: d?.cut ?? 0, copy: d?.copy ?? false, open: d?.open ?? 0, branch: d?.branch ?? t?.branch ?? "", folder: d?.folder ?? "",
-    points: d?.points ?? [], comments: d?.comments ?? [], draft: page.draft, toggled: page.toggled, busy: page.busy,
+    ship: d?.ship, shipping: page.shipping, said: page.said, prUrl: d?.prUrl,
+    points: d?.points ?? [], comments: d?.comments ?? [], review: d?.review, draft: page.draft, toggled: page.toggled, busy: page.busy,
   });
   if (html.value === drawn && root.childElementCount) return; // a live update that changes nothing here
   drawn = html.value;
@@ -113,11 +119,12 @@ function draw(): void {
   mount(root, html);
   root.scrollTop = top;
   if (back) root.querySelector<HTMLElement>(back)?.focus({ preventScroll: true });
-  const again = root.querySelector<HTMLTextAreaElement>("#chg-text");
-  if (typed && again) {
-    again.value = typed.value;
-    again.setSelectionRange(typed.from, typed.to);
-    if (typed.focused) again.focus();
+  for (const t of typed) {
+    const again = root.querySelector<Field>(`#${t.id}`);
+    if (!again) continue;
+    again.value = t.value;
+    again.setSelectionRange(t.from, t.to);
+    if (t.focused) again.focus({ preventScroll: true });
   }
 }
 
@@ -138,7 +145,7 @@ async function addComment(body: string): Promise<void> {
 /** What has the focus now, as a selector that finds it again after a redraw. */
 function focusPath(): string | undefined {
   const el = document.activeElement as HTMLElement | null;
-  if (!el || !root.contains(el) || el.id === "chg-text") return undefined;
+  if (!el || !root.contains(el) || el.matches("input, textarea")) return undefined;
   const { action, id, file: to } = el.dataset;
   const file = el.closest<HTMLElement>(".chg-file")?.dataset.file;
   const row = el.closest<HTMLElement>(".chg-line")?.dataset;
@@ -189,6 +196,20 @@ async function removeCopy(): Promise<void> {
   });
 }
 
+/** The place on the form is the yes: it names the branch, the repo and the branch it goes into. */
+async function ship(title: string, body: string, pr: boolean): Promise<void> {
+  if (!page || !title.trim()) return;
+  const id = page.taskId;
+  await busy(async () => {
+    let r = await api.shipTask(id, title, body, pr, false);
+    if (r.needsAllow) r = await api.shipTask(id, title, body, pr, true); // the click is the yes for this one step
+    // Another task may be open by now: the answer belongs to the one that was sent.
+    if (page?.taskId === id) page = { ...page, shipping: false, said: r };
+    toastOk(r.made ? "The pull request is ready." : r.pushed ? "The branch is sent." : "The work is committed.");
+    await load(false);
+  });
+}
+
 async function goBack(point: string): Promise<void> {
   const p = page?.data?.points?.find((x) => x.id === point);
   if (!page || !p) return;
@@ -231,6 +252,12 @@ export const changesActions: Record<string, (el: HTMLElement) => void | Promise<
       if (page?.data) { page = { ...page, data: { ...page.data, comments } }; draw(); }
     } catch (e) { toastError(e instanceof Error ? e.message : String(e)); }
   },
+  "chg-take": (el) => busy(async () => {
+    const p = page!, notes = p.data?.review?.notes ?? [], i = Number(el.dataset.note), n = placeNotes(p.files, notes)[i];
+    if (!n?.file || !n.side || !n.line) return;
+    const { comments } = await api.addTaskComment(p.taskId, { file: n.file, side: n.side, line: n.line, quote: notes[i].quote ?? "", body: n.text });
+    if (page?.data) page = { ...page, data: { ...page.data, comments } };
+  }),
   "chg-send": () => busy(async () => {
     await api.sendTaskComments(page!.taskId);
     toastOk("The worker has your comments.");
@@ -241,5 +268,11 @@ export const changesActions: Record<string, (el: HTMLElement) => void | Promise<
     toastOk("Marked as good.");
   }),
   "chg-remove": () => removeCopy(),
+  "chg-ship": () => {
+    if (!page) return;
+    page = { ...page, shipping: !page.shipping };
+    draw();
+    root.querySelector<HTMLElement>(page.shipping ? "#chg-title" : '.chg-actions [data-action="chg-ship"]')?.focus();
+  },
   "chg-back": (el) => goBack(el.dataset.id ?? ""),
 };

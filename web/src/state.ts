@@ -6,6 +6,7 @@ export interface AppState {
   server?: Server;
   userName?: string; // signed-in user
   isAdmin: boolean;
+  solo: boolean; // SOLO-01: this server has no accounts
   isAdult: boolean; // STU-01c: the adult-content right (Studio ratings)
   mcpInfo: Record<string, string>; // UI-02: description per tool server
   mcpServers: string[]; // CHAT-01: tool servers a chat can turn on
@@ -15,6 +16,7 @@ export interface AppState {
   maxUploadMb: number; // CHAT-09: the largest attachment in MB (0 = no limit), saved per user
   maxSteps: number; // AUTO-01: tool steps one request may take (0 = no limit, else 1-100), saved per user
   explain: import("./api/types").ExplainPrefs; // CMD-01: "Explain running actions", saved per user
+  mcpOwn?: { servers: import("./api/types").McpServer[]; http: boolean; secretDirs: string[] }; // MCP-ADD: the user's own MCP servers
   customProviders?: { providers: import("./api/types").CustomProvider[]; secretDirs: string[] }; // PROV-UI: admins only
   providerForm?: import("./api/types").ProviderDraft; // PROV-UI: the provider being added or changed
   providerFormError?: string;
@@ -169,6 +171,7 @@ export const store = new Store<AppState>({
   overviewOpen: {},
   assetPick: { project: "", q: "", items: [], busy: false },
   isAdmin: false,
+  solo: false,
   isAdult: false,
   theme: "system",
   machinesRefresh: 5,

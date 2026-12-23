@@ -1,6 +1,6 @@
 // A fake server so the UI can be built and tried before the real one exists.
 // Everything here is example data.
-import { DEMO_BRANCH, demoPatchAt } from "./mock-changes";
+import { DEMO_BRANCH, demoPatchAt, demoReview } from "./mock-changes";
 import { AUDIO_TYPES } from "./http";
 import type { AccessEvent, GrantView } from "../views/access";
 import type { KompanionApi, Lesson, ServerEvent } from "./client";
@@ -360,7 +360,13 @@ let demoMaxUploadMb = 0; // CHAT-09
 let demoExplain: import("./types").ExplainPrefs = { on: false, verbose: false }; // CMD-01
 const demoNotify: import("./types").NotificationPrefs = { email: "kees@example.com", onNeedsInput: true, onFailed: true, onDone: false, dailySummary: false,
   onApproval: true, mailOn: true, pushOn: true, quietFrom: "", quietTo: "", tzOffset: 0 }; // NOTIFY
+const demoOllama = new URLSearchParams(location.search).get("ollama") === "pc" ? "0.14.2" : null; // PC-MODELS: `/?demo&ollama=pc`: Ollama runs on soucouyant
 const demoCustom: import("./types").CustomProvider[] = []; // PROV-UI
+// MCP-ADD: a program the demo's user allowed on their computer.
+const demoMcp: import("./types").McpServer[] = [{
+  id: "mcp-browser", name: "Browser", description: "Opens web pages and clicks", kind: "program", enabled: true, url: "", tokenEnv: null, tokenFile: null,
+  machineId: "soucouyant", machineName: "soucouyant", command: "npx -y @playwright/mcp@latest --headless", folder: null, envFile: null,
+}];
 
 let roles: RoleAssignment[] = [
   { role: "orchestrator", providerId: "deepseek", modelId: "deepseek-chat" },
@@ -376,7 +382,7 @@ const machines: MachineStats[] = [
     gpus: [{ name: "Arc A770", load: 0.71, vramUsedGb: 11.2, vramTotalGb: 16, watts: 162, tempC: 67, use: "Qwen3.5-9B (OVMS)" }],
   },
   {
-    id: "soucouyant", name: "soucouyant", os: "CachyOS", online: true, runnerVersion: "0.5.0", runnerLatest: "0.6.0", cpu: 0.58, ramUsedGb: 19, ramTotalGb: 32,
+    id: "soucouyant", name: "soucouyant", os: "CachyOS", online: true, runnerVersion: "0.5.0", runnerLatest: "0.6.0", ollama: demoOllama, cpu: 0.58, ramUsedGb: 19, ramTotalGb: 32,
     kompanionShare: 0.31, busy: "Steam is running", history: [180, 190, 260, 255, 270, 262, 258, 265, 270, 268, 266, 271],
     gpus: [{ name: "GPU", load: 0.64, vramUsedGb: 6.1, vramTotalGb: 8, watts: 141, tempC: 72, use: "Game (not Kompanion)" }],
   },
@@ -495,10 +501,21 @@ export class MockApi implements KompanionApi {
   }
   async status() {
     const off = (globalThis as { __kkDemoFeatures?: Partial<import("./types").Features> }).__kkDemoFeatures ?? {};
-    return { name: "Kreative Kompanion (demo)", machineName: "kireserver", mcp: ["Web", "Stack Overflow", "Developer docs", "History", "Memory"], maxUploadMb: demoMaxUploadMb, overseer: { ...overseerPrefs }, maxSteps: demoMaxSteps, explain: { ...demoExplain }, mcpInfo: { "Stack Overflow": "3.5 million answered programming questions", "Developer docs": "Indexed developer documentation" }, version: "0.1.0", setupNeeded: false, user: "Kees", admin: true, adult: !!(globalThis as { __kkDemoAdult?: boolean }).__kkDemoAdult, theme: "system" as const,
+    return { name: "Kreative Kompanion (demo)", machineName: "kireserver", mcp: ["Web", "Stack Overflow", "Developer docs", ...demoMcp.filter((m) => m.enabled).map((m) => m.name), "History", "Memory"], maxUploadMb: demoMaxUploadMb, overseer: { ...overseerPrefs }, maxSteps: demoMaxSteps, explain: { ...demoExplain }, mcpInfo: { "Stack Overflow": "3.5 million answered programming questions", "Developer docs": "Indexed developer documentation" }, version: "0.1.0", setupNeeded: false, user: "Kees", admin: true, adult: !!(globalThis as { __kkDemoAdult?: boolean }).__kkDemoAdult, theme: "system" as const,
       features: { assets: true, gpus: true, voice: true, windshift: true, ...off } };
   }
   async setup() {}
+  // SOLO-01: `/?demo&first=1` shows the first start; `first=none`: nothing found until "Look again".
+  private looked = 0;
+  async firstStart() {
+    await wait(400);
+    if (new URLSearchParams(location.search).get("first") === "none" && !this.looked++) return [];
+    return [{ id: "ollama", name: "Ollama on this PC", models: ["qwen3.5:9b", "gemma4:12b"] }, { id: "lm-studio", name: "LM Studio on this PC", models: ["phi-4-mini"] }];
+  }
+  async pickFirstModel(pick?: { server: string; model: string }) {
+    await wait(200);
+    if (pick) (globalThis as { __kkFirst?: object }).__kkFirst = pick;
+  }
   async logout() { return null; }
   async setTheme() {}
   async setMachinesRefresh() {}
@@ -558,11 +575,50 @@ export class MockApi implements KompanionApi {
     this.showProvider(c);
     return structuredClone(c);
   }
+  async addComputerModels(machineId: string) {
+    await wait(300);
+    const name = `Ollama on ${machines.find((m) => m.id === machineId)?.name}`;
+    const c: import("./types").CustomProvider = { id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name, kind: "openai-compatible", baseUrl: "", local: true, apiKeyEnv: null, apiKeyFile: null, maxTokens: null, contextWindow: null, hasKey: true, machineId };
+    demoCustom.push(c);
+    providers.push({ id: c.id, name, kind: c.kind, baseUrl: "", machineId, local: true, models: [{ id: "qwen3.5:9b", contextTokens: 32_768, contextSource: "detected", contextFrom: "Ollama" }, { id: "gemma4:12b" }] });
+    return structuredClone(c);
+  }
   async deleteProvider(pid: string) {
     const used = roles.filter((r) => r.providerId === pid).map((r) => r.role);
     if (used.length) throw new Error(`Roles still use it (${used.join(", ")}): pick another model for them first.`);
     demoCustom.splice(demoCustom.findIndex((x) => x.id === pid), 1);
     providers.splice(providers.findIndex((x) => x.id === pid), 1);
+  }
+  // MCP-ADD: the demo's own servers. A command is asked back once, as the server does.
+  private mcpTools(m: import("./types").McpServer) { return /browser|playwright/i.test(`${m.name} ${m.command}`) ? ["browser_open", "browser_click", "browser_read"] : ["search", "read"]; }
+  async mcpServers() { return structuredClone({ servers: demoMcp, http: true, secretDirs: ["/run/secrets", "/data/secrets"] }); }
+  async saveMcpServer(d: import("./types").McpDraft): Promise<import("./types").McpServer | { confirm: import("./types").McpConfirm }> {
+    await wait(150);
+    const name = d.name.trim();
+    if (!name) throw new Error("Give the server a name of up to 40 characters.");
+    if (demoMcp.some((x) => x.id !== d.id && x.name.toLowerCase() === name.toLowerCase())) throw new Error(`There is already a server called ${name}.`);
+    if (d.kind === "http" && !/^https?:\/\/./.test(d.url.trim())) throw new Error("The address starts with https:// (or http:// on your own network) and holds no login.");
+    const command = d.kind === "program" ? d.command.trim().replace(/\s+/g, " ") : "";
+    if (d.kind === "program" && !command) throw new Error("Write the command first.");
+    const machine = machines.find((m) => m.id === d.machineId);
+    const old = demoMcp.find((x) => x.id === d.id);
+    if (d.kind === "program" && !(old && old.command === command && old.machineId === d.machineId && (old.folder ?? "") === d.folder.trim() && (old.envFile ?? "") === d.envFile.trim())) {
+      if (d.confirmed !== command) return { confirm: { command, machine: machine?.name ?? "", folder: d.folder.trim() || null, envFile: d.envFile.trim() || null } };
+      if (!machine?.online) throw new Error(`The runner on ${machine?.name ?? "that computer"} is off or too old for this. Start it, or update it in Devices.`);
+    }
+    const program = d.kind === "program";
+    const m = {
+      id: d.id ?? `mcp${Date.now()}`, name, description: d.description.trim() || null, kind: d.kind, enabled: d.enabled, url: program ? "" : d.url.trim(),
+      tokenEnv: (!program && d.tokenEnv.trim()) || null, tokenFile: (!program && d.tokenFile.trim()) || null, machineId: program ? d.machineId : null,
+      machineName: program ? machine?.name ?? null : null, command, folder: (program && d.folder.trim()) || null, envFile: (program && d.envFile.trim()) || null,
+    };
+    if (old) Object.assign(old, m); else demoMcp.push(m);
+    return structuredClone(m);
+  }
+  async deleteMcpServer(id: string) { demoMcp.splice(demoMcp.findIndex((x) => x.id === id), 1); }
+  async checkMcpServer(id: string) {
+    await wait(300);
+    return { tools: this.mcpTools(demoMcp.find((x) => x.id === id)!).length };
   }
   async createProject(p: { name: string; description?: string; ptype?: import("./types").ProjectType }) {
     const name = p.name.trim().replace(/\s+/g, " ");
@@ -1123,6 +1179,7 @@ export class MockApi implements KompanionApi {
         { name: "Stack Overflow", status: "ok" as const, description: "3.5 million answered questions", tools: [
           { name: "search_stackoverflow", description: "Search Stack Overflow questions" }, { name: "get_post", description: "Read a question and its answers" }] },
         { name: "Developer docs", status: "down" as const, description: null, error: "Developer docs answered 401 Unauthorized", tools: [] },
+        ...demoMcp.map((m) => ({ id: m.id, name: m.name, status: m.enabled ? "ok" as const : "off" as const, description: m.description, tools: m.enabled ? this.mcpTools(m).map((name) => ({ name })) : [] })),
       ],
       indexes: [{ id: "assets", name: "Asset search by meaning", items: 41_230, of: 47_012, failed: 12, model: "Embedder (ovms-cpu)", status: "partly" as const }],
       skills: [
@@ -1294,6 +1351,8 @@ export class MockApi implements KompanionApi {
   // REVIEW-01: one task has a copy; its comments live in memory. ?demo&changes=allow starts without rights.
   private comments: import("../views/changes").ReviewComment[] = [];
   private copyGone = false;
+  private open = 2;
+  private prUrl: string | null = null;
   private filesAt = "Step 2: write the tests";
   private points = ["Before the run", "Step 1: add the test file to the build", "Step 2: write the tests"].map((label, i) => ({ id: String(i + 1), label, at: Math.round(Date.now() / 1000) - 60 * (14 - 2 * i) })).reverse();
   private withCopy(taskId: string): Task {
@@ -1304,9 +1363,9 @@ export class MockApi implements KompanionApi {
   async taskChanges(taskId: string, allow: boolean): Promise<import("./types").TaskChanges> {
     const t = this.withCopy(taskId);
     await new Promise((r) => setTimeout(r, 150));
-    const place = { branch: DEMO_BRANCH, folder: "/home/kees/projects/kk-engine", running: t.state === "running", comments: structuredClone(this.comments) };
+    const place = { branch: DEMO_BRANCH, folder: "/home/kees/projects/kk-engine", running: t.state === "running", comments: structuredClone(this.comments), review: demoReview(t.state === "running") };
     if (!allow && new URLSearchParams(location.search).get("changes") === "allow") return { ...place, needsAllow: true };
-    return { ...place, patch: demoPatchAt(this.filesAt), cut: 0, copy: !this.copyGone, open: this.copyGone ? 0 : 2, commits: 0, points: this.copyGone ? [] : structuredClone(this.points) };
+    return { ...place, patch: demoPatchAt(this.filesAt), cut: 0, copy: !this.copyGone, open: this.copyGone ? 0 : this.open, commits: 0, prUrl: this.prUrl, ship: { remote: "origin", base: "main", site: "https://git.example.com", repo: "kees/kk-engine" }, points: this.copyGone ? [] : structuredClone(this.points) };
   }
   async addTaskComment(taskId: string, c: import("../views/changes").CommentPlace & { body: string }) {
     this.withCopy(taskId);
@@ -1333,6 +1392,18 @@ export class MockApi implements KompanionApi {
     t.state = "done"; t.step = "Done"; t.progress = 1; t.reviewedAt = new Date().toISOString();
     this.emit({ type: "task", task: structuredClone(t) });
   }
+  // ?demo&pr=byhand: the site has no login for it, so the link leads to the page to make it.
+  async shipTask(taskId: string, _title: string, _body: string, pr: boolean, _allow: boolean) {
+    const t = this.withCopy(taskId);
+    await new Promise((r) => setTimeout(r, 200));
+    this.open = 0;
+    if (!pr) return { committed: true, pushed: false, made: false, link: null, why: null };
+    if (new URLSearchParams(location.search).get("pr") === "byhand") return { committed: true, pushed: true, made: false, link: `https://git.example.com/kees/kk-engine/compare/main...${DEMO_BRANCH}`, why: "git has no login for that site stored on this computer" };
+    this.prUrl = "https://git.example.com/kees/kk-engine/pulls/7";
+    t.state = "done"; t.step = "Done"; t.progress = 1; t.reviewedAt = new Date().toISOString();
+    this.emit({ type: "task", task: structuredClone(t) });
+    return { committed: true, pushed: true, made: true, link: this.prUrl, why: null };
+  }
   async restoreTaskCopy(taskId: string, point: string, _allow: boolean) {
     this.withCopy(taskId);
     const p = this.points.find((x) => x.id === point);
@@ -1343,7 +1414,7 @@ export class MockApi implements KompanionApi {
   }
   async removeTaskCopy(taskId: string, force: boolean, _allow: boolean) {
     this.withCopy(taskId);
-    if (!force) throw new Error("2 files with work that is not committed, so the copy stays");
+    if (!force && this.open) throw new Error("2 files with work that is not committed, so the copy stays");
     this.copyGone = true;
     return { text: `removed; the branch ${DEMO_BRANCH} stays` };
   }

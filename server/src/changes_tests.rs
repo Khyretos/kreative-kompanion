@@ -58,6 +58,20 @@ async fn a_comment_the_run_never_read_goes_back_to_not_sent() {
 }
 
 #[tokio::test]
+async fn only_a_pull_request_that_was_made_is_kept() {
+    let db = db().await;
+    let now = async || sqlx::query_as::<_, (Option<String>, Option<String>)>("SELECT pr_url, reviewed_at FROM tasks WHERE id = 't1'").fetch_one(&db).await.unwrap();
+    for said in [json!({"committed": true, "link": null, "made": false}), json!({"link": "https://git.example.com/compare/x", "made": false}), json!({"link": "javascript:x", "made": true})] {
+        shipped(&db, "t1", &said).await.unwrap();
+        assert_eq!(now().await, (None, None), "{said}");
+    }
+    shipped(&db, "t1", &json!({"link": "https://git.example.com/a/b/pulls/7", "made": true})).await.unwrap();
+    let (link, seen) = now().await;
+    assert_eq!(link.as_deref(), Some("https://git.example.com/a/b/pulls/7"));
+    assert!(seen.is_some());
+}
+
+#[tokio::test]
 async fn a_comment_of_a_stopped_run_can_be_sent_again() {
     let db = db().await;
     assert!(!unfinished(&db, "t1", false).await.unwrap());
@@ -68,4 +82,22 @@ async fn a_comment_of_a_stopped_run_can_be_sent_again() {
     assert!(with_comments(&db, "t1", "Goal".into()).await.contains("Check the range"));
     run_ended(&db, "t1", true).await;
     assert!(!unfinished(&db, "t1", false).await.unwrap());
+}
+
+#[tokio::test]
+async fn the_reviewers_newest_round_shows_and_an_older_run_has_sentences_only() {
+    let db = db().await;
+    assert_eq!(review_of(&db, "t1", "u1").await.unwrap(), Value::Null);
+    let run = async |id: &str, at: &str, rounds: Value| {
+        sqlx::query("INSERT INTO runs (id, task_id, user_id, chat_id, machine_id, folder, started_at, status, rounds) VALUES (?, 't1', 'u1', 'c1', 'm1', '/w/app', ?, 'done', ?)")
+            .bind(id).bind(at).bind(rounds.to_string()).execute(&db).await.unwrap();
+    };
+    run("r1", "2026-01", json!([{"round": 1, "ok": false, "findings": ["Old words"]}])).await;
+    assert_eq!(review_of(&db, "t1", "u1").await.unwrap(), json!({"round": 1, "ok": false, "notes": [{"text": "Old words"}]}));
+    let note = json!({"text": "Name it", "file": "a.rs", "quote": "let x = 1;"});
+    run("r2", "2026-02", json!([{"round": 1, "ok": false, "findings": ["x"], "notes": [{"text": "x"}]}, {"round": 2, "ok": false, "findings": ["y"], "notes": [note]}])).await;
+    assert_eq!(review_of(&db, "t1", "u1").await.unwrap(), json!({"round": 2, "ok": false, "notes": [note]}));
+    assert_eq!(review_of(&db, "t1", "u2").await.unwrap(), Value::Null, "only the owner");
+    run("r3", "2026-03", json!([])).await;
+    assert_eq!(review_of(&db, "t1", "u1").await.unwrap(), Value::Null, "a new run starts clean");
 }

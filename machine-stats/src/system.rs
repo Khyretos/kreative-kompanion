@@ -29,6 +29,9 @@ pub struct Snapshot {
     /// GPU-01: a game runs on this PC (the runner sets it; None from older runners).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gaming: Option<bool>,
+    /// PC-MODELS: the version of the Ollama that runs on this PC (the runner sets it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ollama: Option<String>,
 }
 
 /// Reads snapshots; keeps the previous CPU counters for the busy share.
@@ -104,6 +107,7 @@ impl Sampler {
                 gpus
             },
             gaming: None,
+            ollama: None,
         }
     }
 }

@@ -190,6 +190,40 @@ The runner (0.6.8 or newer) keeps the files of a task's copy as commits under `r
   worker made stay in its history. The files as they are now become a point first.
 - A task that was called good waits for a look again after that. Removing the copy removes its points.
 
+### Commit and pull request (SHIP-01, 2026-12-22)
+
+`POST /api/tasks/{id}/ship` lets the runner (0.6.9 or newer) commit the open work of a task's copy and, when asked, push its
+branch and make a pull request (`runner/src/tasktree/ship.rs`, `runner/src/pullreq.rs`).
+
+- The form names the branch, the repo and the branch it goes into. Pressing the button is the yes; the worker cannot do this.
+- The commit has the user's name from git. It is not signed, because signing may open a window nobody sees.
+- Only `refs/heads/kompanion/<name>` is pushed, to a branch of the same name. git refuses when that branch has other work,
+  and Kompanion never forces it.
+- The pull request is made with the login from `git credential fill`. It goes to the site of the remote only, follows no
+  redirect, and is never sent to the Kompanion server. Without a login the answer is the site's page to make it by hand.
+- When a later step fails, the earlier ones stay done and the screen says which. A second time adds to the same pull request.
+
+### MCP servers added in the app (MCP-ADD, 2026-12-22)
+
+A user adds an MCP server on Models and tools, next to the `[[mcp]]` entries of kompanion.toml, which stay as they are. An
+added server belongs to the user who added it (`mcp_servers`, `server/src/mcp_added.rs`). There are two kinds.
+
+- **An address** (streamable HTTP). Only admins add one, because the server makes the connection. The key is never typed
+  into the app: the form names an environment variable or a secret file.
+- **A program** on one of the user's own computers (stdio), started by the runner (0.6.10 or newer).
+
+How a program gets its permission:
+
+1. The server cuts the command line into words without a shell (`mcp_words.rs`) and sends the exact command back.
+2. The user reads it and presses "Allow and save". A command that changed in between is shown again.
+3. The runner keeps the command in `programs.json`, next to its grants, readable by the user only.
+4. A later question names the entry, never a command. So a program that is not in that list on that computer cannot start.
+
+The runner (`mcpprog.rs`) keeps a program open between calls, and closes it after ten minutes without a question or when it
+does not answer. Removing a server takes the entry off the computer's list, also when that computer is off at that moment.
+A program can do what the user can do on that computer; the confirmation says so. Its keys come from a file on that computer
+and are never sent to the server. The worker of a task still needs a grant for each server (`mcp_grants`).
+
 ### Layout of the app
 
 Left sidebar: chats and projects. Middle: the conversation with the project's
@@ -366,6 +400,14 @@ gaps, and every output is checked by something cheaper than the strong model.
 8. **Local docs.** Mirror the docs your projects use (DevDocs, man pages, Qt,
    Vulkan, Rust) into the index, so the worker looks up real setting names
    instead of guessing them, which was its main failure in the hardening test.
+
+## First start without an account (SOLO-01, 2026-12-22)
+
+`KOMPANION_SOLO=1` starts a server for one person on one computer. `solo.rs` signs a request in as the one user when it names a
+local host, comes through no proxy and was not started by another site; outside a container the server also listens on 127.0.0.1
+only, and compose publishes the port there. `firststart.rs` asks a fixed list of local model servers (Ollama, LM Studio, llama.cpp,
+vLLM, Jan) what they have, and the picked model fills all four roles. Making an account later takes over the same user, so nothing
+is lost. No request can name an address to look at.
 
 ## Repository layout (one repo, Forgejo main, mirrored to GitHub like your others)
 
@@ -565,3 +607,20 @@ thing that asks).
 - `deploy`: Dockerfile and a compose service for kireserver, behind your reverse
   proxy with Keycloak (e.g. kompanion.kreative-kompas.com).
 - Done when you can open it on your phone, pick Qwen or DeepSeek, and chat.
+
+### Models of Ollama on a paired computer (PC-MODELS, 2026-12-22)
+
+An admin uses the models of Ollama on one of their own paired computers. Ollama keeps listening on that computer only, and
+nothing new listens there: the runner (0.6.11 or newer) fetches each question over the connection it makes itself.
+
+1. The runner reports the version of the Ollama it finds. Settings then offers "Use its models" for that computer.
+2. That makes a provider with a `machine_id` (`custom_providers`, migration 0149). It goes away with the computer.
+3. For the rest of the server it is a normal OpenAI-compatible provider. Its address is the relay (`server/src/relay.rs`), which
+   listens on the server's own loopback address only, behind a key that is new at every start.
+4. The runner asks `GET /machines/{id}/models/next` for the next question. The server holds that for up to 25 seconds.
+5. The runner asks Ollama and sends the answer in numbered pieces while the model writes it. A piece that comes twice counts once.
+6. When the user stops an answer, the next piece gets "410" and the runner stops reading from Ollama.
+
+Both sides hold the same short list of allowed calls: list models, show a model, chat, embeddings. Loading or deleting models is not
+on it. The runner fetches questions only while the server says the computer's models are in use. Another address of Ollama goes
+in the runner's `config.toml` as `ollama = "http://..."`.

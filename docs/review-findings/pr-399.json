@@ -1,0 +1,128 @@
+{
+  "1b920b0807": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "e1a05e7",
+    "path": "server/src/changes.rs",
+    "reason": "Right. \"ship\" is left out when the runner does not say anything about it, so the page shows no Commit button.",
+    "title": "Old Runner",
+    "verdict": "bug"
+  },
+  "21c1bad08d1e": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "19625ab",
+    "path": "runner/src/mcpprog.rs",
+    "reason": "Right. After the start the list is read again, and a program that was taken back or changed is stopped without a question. With a test.",
+    "title": "Revocation Race",
+    "verdict": "bug"
+  },
+  "355ba81749": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "1905882",
+    "path": "web/src/views/mcpform.ts",
+    "reason": "Right. Who may not add addresses always starts with \"program\" and sees the note about pairing a computer, with a test.",
+    "title": "Wrong Form",
+    "verdict": "bug"
+  },
+  "39b1487310": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "1905882",
+    "path": "server/src/mcp_added.rs",
+    "reason": "Right. update_chat now drops a name that was in the old list and no longer exists; a new unknown name is still refused.",
+    "title": "Stale Selection",
+    "verdict": "bug"
+  },
+  "3c0344a4af": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "182edf1",
+    "path": "runner/src/mcpprog.rs",
+    "reason": "Right. A question that waited behind one that broke the program gets a new program, with a test.",
+    "title": "Queued Calls",
+    "verdict": "bug"
+  },
+  "56e1e66342": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "291a09f",
+    "path": "web/src/changespage.ts",
+    "reason": "Right. The answer is only shown when the page still belongs to the task that was sent.",
+    "title": "Stale Result",
+    "verdict": "bug"
+  },
+  "6bfa45c4fc": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "a4121cf",
+    "path": "runner/src/mcpprog.rs",
+    "reason": "Right. The list is read again after a wait, so a program that was taken back does not start. With a test.",
+    "title": "Revoked Program",
+    "verdict": "bug"
+  },
+  "6c9f296236": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "19625ab",
+    "path": "runner/src/mcpprog.rs",
+    "reason": "Right. After the start the list is read again, and a program that was taken back or changed is stopped without a question. With a test.",
+    "title": "Revocation Race",
+    "verdict": "bug"
+  },
+  "8ff7d999b3": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "4bc9692",
+    "path": "server/src/mcp_words.rs",
+    "reason": "Right. A backslash now only escapes a space or a quote, never another backslash, and the line that is shown puts such words between single quotes, so it is what runs. With a test for a network path.",
+    "title": "UNC Paths",
+    "verdict": "bug"
+  },
+  "c1fc80494b": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "291a09f",
+    "path": "runner/src/pullreq.rs",
+    "reason": "Right. The search now goes through the pages (50 at a time, at most 20) until one is empty, with a test for a later page and for none.",
+    "title": "Pagination",
+    "verdict": "bug"
+  },
+  "d497c4ed8d47": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "1905882",
+    "path": "server/src/mcp_added.rs",
+    "reason": "Right. update_chat now drops a name that was in the old list and no longer exists; a new unknown name is still refused.",
+    "title": "Stale Selection",
+    "verdict": "bug"
+  },
+  "db9df0fe16": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "4bc9692",
+    "path": "runner/src/mcpprog.rs",
+    "reason": "Right. Looking for the open program and starting it is now one step per program, and a broken one only takes itself off the list. With a test: four first questions at once share one program.",
+    "title": "Start Race",
+    "verdict": "bug"
+  },
+  "e7cd15494c": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "182edf1",
+    "path": "runner/src/mcpprog.rs",
+    "reason": "Right. A thread of its own writes now, so the time limit counts for the question as well, with a test that sends more than a pipe holds.",
+    "title": "Blocking Write",
+    "verdict": "bug"
+  },
+  "f340ce4491": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "1905882",
+    "path": "server/src/mcp_words.rs",
+    "reason": "Right. A backslash only escapes a space, a quote or a backslash; before anything else it stays, so a Windows path is kept as typed. With a test.",
+    "title": "Windows Paths",
+    "verdict": "bug"
+  }
+}

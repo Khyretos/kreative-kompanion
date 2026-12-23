@@ -67,6 +67,8 @@ export class HttpApi implements KompanionApi {
     return this.request<void>("POST", "/setup", { code, name, password });
   }
   login(name: string, password: string) { return this.request<void>("POST", "/login", { name, password }); }
+  async firstStart() { return (await this.request<{ servers: import("../views/firststart").FoundServer[] }>("GET", "/first-start")).servers; }
+  pickFirstModel(pick?: { server: string; model: string }) { return this.request<void>("POST", "/first-start", pick ?? {}); }
   async logout() { return (await this.request<{ redirect?: string | null }>("POST", "/logout")).redirect ?? null; }
   getNotifications() { return this.request<NotificationPrefs>("GET", "/me/notifications"); }
   setNotifications(p: NotificationPrefs) { return this.request<void>("PUT", "/me/notifications", p); }
@@ -82,7 +84,14 @@ export class HttpApi implements KompanionApi {
   listCustomProviders() { return this.request<{ providers: import("./types").CustomProvider[]; secretDirs: string[] }>("GET", "/admin/providers"); }
   addProvider(p: import("./types").ProviderInput) { return this.request<import("./types").CustomProvider>("POST", "/admin/providers", p); }
   updateProvider(id: string, p: import("./types").ProviderInput) { return this.request<import("./types").CustomProvider>("PUT", `/admin/providers/${encodeURIComponent(id)}`, p); }
+  addComputerModels(machineId: string) { return this.request<import("./types").CustomProvider>("POST", "/admin/providers/computer", { machineId }); }
   deleteProvider(id: string) { return this.request<void>("DELETE", `/admin/providers/${encodeURIComponent(id)}`); }
+  mcpServers() { return this.request<{ servers: import("./types").McpServer[]; http: boolean; secretDirs: string[] }>("GET", "/mcp-servers"); }
+  saveMcpServer({ id, ...d }: import("./types").McpDraft) {
+    return this.request<import("./types").McpServer | { confirm: import("./types").McpConfirm }>(id ? "PUT" : "POST", id ? `/mcp-servers/${encodeURIComponent(id)}` : "/mcp-servers", d);
+  }
+  deleteMcpServer(id: string) { return this.request<void>("DELETE", `/mcp-servers/${encodeURIComponent(id)}`); }
+  checkMcpServer(id: string) { return this.request<{ tools: number }>("POST", `/mcp-servers/${encodeURIComponent(id)}/check`); }
   createProject(p: { name: string; description?: string; ptype?: import("./types").ProjectType }) { return this.request<{ id: string; name: string }>("POST", "/projects", p); }
   explainStep(id: string, lang: string) { return this.request<{ text: string; cached: boolean; model: string }>("POST", `/actions/${encodeURIComponent(id)}/explain`, { lang }); }
   overseerTasks(b: { project: string; projectId: string | null; tasks: { title: string; description: string }[] }) { return this.request<{ projectId: string }>("POST", "/overseer/tasks", b); }
@@ -215,6 +224,7 @@ export class HttpApi implements KompanionApi {
   reviewedTask(id: string) { return this.request<void>("POST", `/tasks/${encodeURIComponent(id)}/reviewed`); }
   removeTaskCopy(id: string, force: boolean, allow: boolean) { return this.request<{ needsAllow?: boolean; text?: string }>("POST", `/tasks/${encodeURIComponent(id)}/copy/remove`, { force, allow }); }
   restoreTaskCopy(id: string, point: string, allow: boolean) { return this.request<{ needsAllow?: boolean; text?: string }>("POST", `/tasks/${encodeURIComponent(id)}/copy/restore`, { point, allow }); }
+  shipTask(id: string, title: string, body: string, pr: boolean, allow: boolean) { return this.request<import("../views/changes").ShipSaid>("POST", `/tasks/${encodeURIComponent(id)}/ship`, { title, body, pr, allow }); }
   stopChat(id: string) { return this.request<void>("POST", `/chats/${encodeURIComponent(id)}/stop`); }
   checkFolder(machineId: string, path: string) {
     return this.request<{ state: "ok" | "nogrant" | "missing" | "notfolder" | "noanswer"; path: string; folders?: string[]; files?: number; message?: string }>("POST", `/machines/${encodeURIComponent(machineId)}/folder`, { path });

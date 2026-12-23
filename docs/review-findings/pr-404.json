@@ -1,0 +1,65 @@
+{
+  "275dbffd1e": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "583843b",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. An object with both gives one step, its \"step\", also when the text stops inside that step. With a test.",
+    "title": "Extra steps",
+    "verdict": "bug"
+  },
+  "2d99167ea1": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "583843b",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. After brackets that are not JSON the search goes on behind them, and only a value with words in it counts there. With a test.",
+    "title": "Valid JSON rejected",
+    "verdict": "bug"
+  },
+  "785298e2f8": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "9a37dac",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. \"title\" is read as well, with a test.",
+    "title": "Title-key plans",
+    "verdict": "bug"
+  },
+  "8b1a97eec6": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "9a37dac",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. The search for \"step\" only runs when the text holds JSON that is broken, with this example as a test.",
+    "title": "Prose plan lost",
+    "verdict": "bug"
+  },
+  "8e64d44317": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "ef84fb7",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. A value that breaks after a string was read is JSON with a mistake: json_in gives None then, and never a piece from inside it. With a test.",
+    "title": "Inner value returned",
+    "verdict": "bug"
+  },
+  "9b9a237bec": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "ef84fb7",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. The fallback now takes every whole \"step\" text, whatever way the objects are laid out. With tests for one object per line and for all on one line.",
+    "title": "Cut-off plan",
+    "verdict": "bug"
+  },
+  "fba671eaa3": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "ef84fb7",
+    "path": "server/src/taskrun/parse.rs",
+    "reason": "Right. When the ```json block is cut off or broken, the text before it is not searched any more. With a test.",
+    "title": "Cut-off fence",
+    "verdict": "bug"
+  }
+}

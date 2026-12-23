@@ -13,6 +13,11 @@
 
 mod grants;
 mod tasktree;
+mod pullreq;
+mod programs;
+mod mcpprog;
+mod modelparts;
+mod models;
 mod tools;
 mod proc;
 mod edit;
@@ -39,6 +44,9 @@ struct Config {
     /// GPU-01: studio app name -> its container name (`[gpu_apps]` in config.toml).
     #[serde(default)]
     gpu_apps: std::collections::BTreeMap<String, String>,
+    /// PC-MODELS: the address of Ollama when it is not the usual one on this computer.
+    #[serde(default)]
+    ollama: Option<String>,
 }
 
 fn default_grants() -> String {
@@ -162,6 +170,9 @@ fn main() {
     }
 
     let _ = gpuapps::APPS.set(cfg.gpu_apps.clone());
+    if let Some(o) = &cfg.ollama {
+        let _ = models::OLLAMA.set(o.clone());
+    }
     let base_url = cfg.server.trim_end_matches('/');
     let url = format!("{}/api/machines/{}/stats", base_url, cfg.machine_id);
     let agent = agent(Some(Duration::from_secs(15)));
@@ -197,13 +208,17 @@ fn main() {
     loop {
         thread::sleep(Duration::from_secs(interval.max(1)));
         let mut snap = sampler.sample();
+        // MCP-ADD: a program nobody asked anything for ten minutes is closed.
+        mcpprog::stop_unused(Duration::from_secs(600));
         // GPU-01: the server switches this PC's studio apps off while a game runs.
+        snap.ollama = models::version();
         snap.gaming = Some(gpuapps::game_running(std::path::Path::new("/proc")));
         match agent.post(&url).header("Authorization", &format!("Bearer {token}")).header("X-Kompanion-Runner", env!("CARGO_PKG_VERSION")).send_json(&snap) {
             Ok(mut resp) => {
                 backoff = 0;
                 if let Ok(v) = resp.body_mut().read_json::<serde_json::Value>() {
                     interval = v["interval"].as_u64().unwrap_or(60).clamp(1, 300);
+                    models::switch(v["models"] == true, base_url, &cfg.machine_id, &token);
 
                     if let Some(jobs) = v["jobs"].as_array() {
                         for job_val in jobs {

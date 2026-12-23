@@ -78,6 +78,10 @@ test("a phone shows it without sideways scrolling", async ({ page }) => {
   await open(page);
   expect(await page.locator("#changes").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   await expect(page.locator("#changes .chg-sum")).toBeVisible();
+  await open(page, "&review=notes"); // a remark on a file with a long path
+  await expect(page.locator("#changes .chg-review")).toContainText("without_any_content");
+  expect(await page.locator("#changes").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await page.locator("#changes .chg-review").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test("going back to a saved point changes the files, and the way forward again is saved", async ({ page }) => {
@@ -91,4 +95,37 @@ test("going back to a saved point changes the files, and the way forward again i
   await page.getByRole("button", { name: "Go back to Step 2" }).click();
   await expect(page.locator("#changes .chg-sum")).toContainText("2 files");
   await expect(page.locator("#changes .chg-points li").first()).toContainText("Before going back to: Step 2");
+});
+
+test("the work goes out as a pull request, and its page stays one click away", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Pull request" }).click();
+  await expect(page.locator("#chg-title")).toBeFocused();
+  await expect(page.locator("#chg-title")).toHaveValue(TASK);
+  await expect(page.locator(".chg-shipform")).toContainText("git.example.com/kees/kk-engine");
+  await page.locator("#chg-body").fill("Eleven tests.");
+  await page.getByRole("button", { name: "Commit and make pull request" }).click();
+  await expect(page.getByRole("link", { name: "Open the pull request" })).toHaveAttribute("href", "https://git.example.com/kees/kk-engine/pulls/7");
+  await expect(page.locator(".chg-shipform")).toHaveCount(0);
+  await expect(page.locator('#changes [data-action="chg-good"]')).toHaveCount(0);
+});
+
+test("without a login for the site the branch is sent and the rest is one link", async ({ page }) => {
+  await open(page, "&pr=byhand");
+  await page.getByRole("button", { name: "Pull request" }).click();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#changes")).toContainText("the pull request is not made: git has no login");
+  await expect(page.getByRole("link", { name: "Make it on the site" })).toBeVisible();
+});
+
+test("a reviewer's note stands on its line, and one press sends it on as a comment", async ({ page }) => {
+  await open(page, "&review=notes");
+  await expect(page.locator("#changes .chg-review")).toContainText("No test covers a module file that is empty.");
+  await expect(page.locator("#changes .chg-file .by-reviewer")).toHaveCount(2);
+  await expect(page.locator("#changes .chg-file .by-reviewer").first()).toContainText("links a new library");
+  await page.getByRole("button", { name: "Make it my comment" }).first().click();
+  await expect(page.locator("#changes .chg-note.s-open")).toContainText("links a new library");
+  await expect(page.getByRole("button", { name: "Make it my comment" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Send 1 comment" }).click();
+  await expect(page.locator("#changes .chg-note.s-sent")).toContainText("The worker has it");
 });

@@ -1,3 +1,4 @@
+use super::notes::Note;
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -8,117 +9,77 @@ pub struct PlanStep {
     pub area: String,
 }
 
-/// Extracts the first JSON value from text.
-/// 1. Try parsing the whole trimmed text.
-/// 2. If that fails, look for a ```json or ``` fence and parse its content.
-/// 3. If that fails, find the first `{` or `[` and try to parse up to the matching `}` or `]`.
+/// Extracts the first JSON value from text: the whole text, else what stands in a ```json block, else the first value
+/// in the prose. Text around it, and marks inside its strings, do no harm. None when the JSON was cut off or is broken.
 pub fn json_in(text: &str) -> Option<Value> {
-    let trimmed = text.trim();
-    
-    // 1. Try the whole text
-    if let Ok(val) = serde_json::from_str(trimmed) {
-        return Some(val);
-    }
-
-    // 2. Try fenced code blocks
-    if let Some(val) = extract_from_fence(text) {
-        return Some(val);
-    }
-
-    // 3. Try raw substring extraction
-    if let Some(val) = extract_raw_substring(text) {
-        return Some(val);
-    }
-
-    None
+    look(text).ok().flatten()
 }
 
-fn extract_from_fence(text: &str) -> Option<Value> {
-    let start_marker = "```json";
-    let alt_start_marker = "```";
-    
-    // Look for explicit json fence
-    if let Some(idx) = text.find(start_marker) {
-        let end_idx = text[idx + start_marker.len()..].find('`').map(|i| idx + start_marker.len() + i).unwrap_or(0);
-        if end_idx > idx + start_marker.len() {
-            if let Ok(val) = serde_json::from_str(&text[(idx + start_marker.len())..end_idx]) {
-                return Some(val);
-            }
+/// Err as in first_value.
+fn look(text: &str) -> Result<Option<Value>, ()> {
+    if let Ok(v) = serde_json::from_str(text.trim()) {
+        return Ok(Some(v));
+    }
+    if let Some(i) = text.find("```json") {
+        match first_value(&text[i + 7..]) {
+            Ok(None) => {}
+            found => return found,
         }
     }
-
-    // Look for generic fence
-    if let Some(idx) = text.find(alt_start_marker) {
-        let end_idx = text[idx + alt_start_marker.len()..].find('`').map(|i| idx + alt_start_marker.len() + i).unwrap_or(0);
-        if end_idx > idx + alt_start_marker.len() {
-            if let Ok(val) = serde_json::from_str(&text[(idx + alt_start_marker.len())..end_idx]) {
-                return Some(val);
-            }
-        }
-    }
-
-    None
+    first_value(text)
 }
 
-fn extract_raw_substring(text: &str) -> Option<Value> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut start = None;
-    let mut end = None;
+/// Err: there is JSON, but it stops half way or has a mistake. A value inside it is not the answer; one after it can be,
+/// because code in the prose (`env["HOME" + x]`) looks like JSON with a mistake.
+fn first_value(text: &str) -> Result<Option<Value>, ()> {
+    let (mut at, mut broken) = (0, false);
+    for _ in 0..50 {
+        let Some(i) = text[at..].find(['{', '[']).map(|i| at + i) else { break };
+        let rest = &text[i..];
+        let mut values = serde_json::Deserializer::from_str(rest).into_iter::<Value>();
+        match values.next() {
+            // After something broken, "[2]" in the prose is no answer: an answer has words in it.
+            Some(Ok(v)) if !broken || rest[..values.byte_offset()].contains('"') => return Ok(Some(v)),
+            Some(Ok(_)) => at = i + values.byte_offset(),
+            Some(Err(e)) if e.is_eof() => return Err(()),
+            Some(Err(e)) => {
+                // Words in brackets fail at the first word. JSON with a mistake has a string before it.
+                let line: usize = rest.split_inclusive('\n').take(e.line().saturating_sub(1)).map(str::len).sum();
+                let good = (line + e.column()).saturating_sub(1).clamp(1, rest.len());
+                if rest.as_bytes()[1..good].contains(&b'"') {
+                    broken = true;
+                    at = i + closing(rest).ok_or(())?;
+                } else {
+                    at = i + 1;
+                }
+            }
+            None => break,
+        }
+    }
+    if broken { Err(()) } else { Ok(None) }
+}
 
-    for (i, c) in chars.iter().enumerate() {
-        match c {
-            '{' => {
-                if start.is_none() {
-                    start = Some(i);
-                }
-                if end.is_none() {
-                    end = Some(i);
-                }
-            }
-            '[' => {
-                if start.is_none() {
-                    start = Some(i);
-                }
-                if end.is_none() {
-                    end = Some(i);
-                }
-            }
-            '}' => {
-                if let Some(s) = start {
-                    if i == s {
-                        continue;
-                    }
-                    // Found closing brace for opening brace
-                    if end.is_none() {
-                        end = Some(i);
-                    }
-                }
-            }
-            ']' => {
-                if let Some(s) = start {
-                    if i == s {
-                        continue;
-                    }
-                    // Found closing bracket for opening bracket
-                    if end.is_none() {
-                        end = Some(i);
-                    }
-                }
-            }
+/// The brackets outside the strings of a piece of JSON: where each one ends, and how deep it is from there on.
+fn depths(json: &str) -> impl Iterator<Item = (usize, i32)> + '_ {
+    let (mut depth, mut in_string, mut escaped) = (0, false, false);
+    json.bytes().enumerate().filter_map(move |(i, b)| {
+        if in_string {
+            (in_string, escaped) = (escaped || b != b'"', !escaped && b == b'\\');
+            return None;
+        }
+        match b {
+            b'"' => in_string = true,
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => depth -= 1,
             _ => {}
         }
-    }
+        matches!(b, b'{' | b'[' | b'}' | b']').then_some((i + 1, depth))
+    })
+}
 
-    if let (Some(s), Some(e)) = (start, end) {
-        if e > s {
-            let sub = &text[s..=e];
-            if let Ok(val) = serde_json::from_str(sub) {
-                return Some(val);
-            }
-        }
-    }
-
-    None
+/// Where the bracket that `json` starts with is closed.
+fn closing(json: &str) -> Option<usize> {
+    depths(json).find(|(_, depth)| *depth == 0).map(|(end, _)| end)
 }
 
 /// One plan item: a string, or an object with "step"/"title" and an optional
@@ -169,8 +130,48 @@ pub fn plan(text: &str) -> Vec<PlanStep> {
     if real.is_empty() { steps } else { real }
 }
 
+/// A JSON plan that was cut off or has a mistake: every whole "step" or "title" text in it, not its brackets.
+/// As in plan_item, an object with both is one step: its "step".
+fn steps_in_broken(text: &str) -> Vec<String> {
+    let mut keys: Vec<(usize, &str)> = ["\"step\"", "\"title\""].iter().flat_map(|k| text.match_indices(k)).collect();
+    keys.sort_unstable();
+    let mut found: Vec<(bool, String)> = Vec::new();
+    let mut end = 0; // of the last text that was read
+    for (i, key) in keys {
+        let Some(value) = text[i + key.len()..].trim_start().strip_prefix(':') else { continue };
+        if i < end {
+            continue; // words inside that text
+        }
+        let mut strings = serde_json::Deserializer::from_str(value).into_iter::<String>();
+        let what = match strings.next() {
+            Some(Ok(s)) => s.trim().to_string(),
+            Some(Err(e)) if !e.is_eof() => continue,
+            _ => String::new(), // cut off here: its title is not the step either
+        };
+        let is_step = key == "\"step\"";
+        let between: Vec<i32> = depths(&text[end..i]).map(|(_, depth)| depth).collect();
+        let same_object = between.iter().all(|d| *d >= 0) && between.last().is_none_or(|d| *d == 0);
+        match found.last_mut() {
+            Some(last) if same_object => {
+                if is_step && !last.0 {
+                    *last = (true, what);
+                }
+            }
+            _ => found.push((is_step, what)),
+        }
+        end = text.len() - value.len() + strings.byte_offset();
+    }
+    found.into_iter().map(|(_, what)| what).filter(|what| !what.is_empty()).collect()
+}
+
 fn fallback_plan(text: &str) -> Vec<String> {
-    let lines: Vec<&str> = text.lines().collect();
+    if look(text).is_err() {
+        let cut = steps_in_broken(text);
+        if !cut.is_empty() {
+            return cut;
+        }
+    }
+    let lines: Vec<&str> = text.lines().filter(|l| l.contains(char::is_alphanumeric) && !l.trim_start().starts_with("```")).collect();
     let mut result = Vec::new();
 
     for line in lines {
@@ -208,7 +209,7 @@ fn fallback_plan(text: &str) -> Vec<String> {
 #[derive(Debug, Clone)]
 pub struct Review {
     pub ok: bool,
-    pub findings: Vec<String>,
+    pub findings: Vec<Note>,
 }
 
 /// Reviews text for approval status.
@@ -221,17 +222,7 @@ pub fn review(text: &str) -> Review {
             
             // Handle findings: if missing, treat as empty list
             let findings_val = obj.get("findings");
-            let findings: Vec<String> = match findings_val {
-                Some(v) => v
-                    .as_array()
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|item| item.as_str().map(String::from))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                None => Vec::new(),
-            };
+            let findings: Vec<Note> = findings_val.and_then(Value::as_array).map(|a| a.iter().filter_map(super::notes::read).collect()).unwrap_or_default();
             
             return Review { ok, findings };
         }
@@ -247,7 +238,7 @@ pub fn review(text: &str) -> Review {
 
     // ok false with the whole trimmed text (first 2000 chars) as one finding
     let finding = text.trim().chars().take(2000).collect::<String>();
-    Review { ok: false, findings: vec![finding] }
+    Review { ok: false, findings: vec![Note::said(finding)] }
 }
 
 #[cfg(test)]
@@ -344,7 +335,7 @@ More text."#;
         let text = r#"{"ok":false,"findings":["f"]}"#;
         let rev = review(text);
         assert!(!rev.ok);
-        assert_eq!(rev.findings, vec!["f"]);
+        assert_eq!(rev.findings, vec![Note::said("f".into())]);
     }
 
     #[test]
@@ -353,6 +344,51 @@ More text."#;
         let rev = review(text);
         assert!(rev.ok);
         assert!(rev.findings.is_empty());
+    }
+
+    const FENCED: &str = "Here is the plan:\n```json\n[\n  {\n    \"step\": \"add `discounted` to prices.py\",\n    \"done_when\": \"it is [there]\"\n  },\n  {\n    \"step\": \"write CHANGES.md\",\n    \"done_when\": \"\"\n  }\n]\n```\nDone.";
+
+    #[test]
+    fn a_plan_of_objects_in_a_code_block_is_read_as_steps() {
+        let steps = |t: &str| plan(t).into_iter().map(|s| s.what).collect::<Vec<_>>();
+        assert_eq!(steps(FENCED), ["add `discounted` to prices.py", "write CHANGES.md"]);
+        assert_eq!(steps(&FENCED.replace("```json", "").replace("```", "")), ["add `discounted` to prices.py", "write CHANGES.md"]);
+        // Cut off in the second object's last field: both steps are there, and no brackets.
+        let cut = &FENCED[..FENCED.rfind("done_when").unwrap()];
+        assert_eq!(steps(cut), ["add `discounted` to prices.py", "write CHANGES.md"]);
+        assert_eq!(steps("```\n1. one thing\n]\n```"), ["one thing"]);
+        // One object per line, or all on one line with a comma too many.
+        assert_eq!(steps("```json\n[\n{\"step\": \"a\", \"done_when\": \"b\"},\n{\"step\": \"c\"},\n{\"step\": \"d"), ["a", "c"]);
+        assert_eq!(steps(r#"[{"step":"a"},{"step":"b"},]"#), ["a", "b"]);
+        assert_eq!(steps("[\n  {\n    \"title\": \"a\",\n    \"done_when\": \"b\"\n  },\n]"), ["a"]);
+        // Words that only look like it are a plan in words.
+        assert_eq!(steps("1. Add \"step\": \"build\" to ci.json\n2. Write the docs"), ["Add \"step\": \"build\" to ci.json", "Write the docs"]);
+    }
+
+    #[test]
+    fn json_after_words_in_brackets_is_found_and_cut_off_json_is_none() {
+        assert_eq!(json_in("See [the task] {x}: {\"ok\": false}"), Some(serde_json::json!({"ok": false})));
+        assert_eq!(json_in("{\"ok\": false, \"findings\": [{\"text\": \"a\"}, {\"te"), None);
+        assert_eq!(json_in("Changes [2] files:\n```json\n[{\"step\": \"a\"}, {\"st"), None);
+        assert_eq!(json_in("{\"ok\": false, \"findings\": [{\"text\": \"a\"},]}"), None, "one finding is not the review");
+    }
+
+    #[test]
+    fn a_title_and_a_step_in_one_broken_object_are_one_step() {
+        let steps = |t: &str| plan(t).into_iter().map(|s| s.what).collect::<Vec<_>>();
+        assert_eq!(steps(r#"[{"title": "Prices", "step": "add the discount"},]"#), ["add the discount"]);
+        assert_eq!(steps(r#"[{"step": "add the discount", "files": ["a.py"], "title": "Prices"}, {"title": "write } the docs"},]"#), ["add the discount", "write } the docs"]);
+        assert_eq!(steps(r#"[{"step": "a"}, {"title": "Prices", "step": "add th"#), ["a"]);
+        assert_eq!(steps(r#"[{"step": "a"}, {"title": "Prices", "step":"#), ["a"]);
+    }
+
+    #[test]
+    fn code_in_the_prose_does_not_hide_the_answer() {
+        assert_eq!(json_in(r#"Check env["HOME" + dir] first: {"ok": true}"#), Some(serde_json::json!({"ok": true})));
+        assert_eq!(json_in(r#"Check env["HOME" + dir] first."#), None);
+        // Something inside broken JSON, or a number in brackets after it, is still no answer.
+        assert_eq!(json_in(r#"[{"step": "a"}, {"step": "b"},] as in [2]"#), None);
+        assert_eq!(json_in(r#"{"a \" ]": "}", "b": ["c"],} "#), None);
     }
 
     #[test]

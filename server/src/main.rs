@@ -50,6 +50,9 @@ mod mail;
 mod mailhtml;
 mod mcp;
 mod mcp_grants;
+mod mcp_added;
+mod mcp_words;
+mod relay;
 mod repomem;
 mod chat_tools;
 mod chat_history;
@@ -86,6 +89,8 @@ mod sharing;
 mod statesum;
 mod scheduler_web;
 mod thread;
+mod solo;
+mod firststart;
 mod util;
 mod voice;
 mod windshift;
@@ -323,6 +328,7 @@ async fn main() -> anyhow::Result<()> {
         custom_providers: Default::default(),
         windows: Default::default(),
     };
+    relay::listen().await.context("listening for models on other computers")?;
     providers_admin::load(&state).await;
     context_windows::load(&state).await;
     if args.get(1).map(String::as_str) == Some("studio-run") {
@@ -357,6 +363,7 @@ async fn main() -> anyhow::Result<()> {
         windshift::spawn(state.db.clone(), ws);
     }
     admin::ensure_admin(&state.db).await?;
+    solo::prepare(&state).await?;
     auth::ensure_setup_code(&state).await?;
 
     let api = Router::new()
@@ -366,6 +373,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/admin/settings", get(admin::get_settings).put(admin::put_settings))
         .route("/admin/test-mail", post(admin::test_mail))
         .route("/admin/providers", get(providers_admin::list).post(providers_admin::create))
+        .route("/admin/providers/computer", post(providers_admin::from_computer))
         .route("/admin/providers/{id}", axum::routing::put(providers_admin::update).delete(providers_admin::delete))
         .route("/admin/context-size", axum::routing::put(context_windows::put_size))
         .route("/admin/context-size/detect", post(context_windows::detect))
@@ -381,6 +389,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/search", get(search::search))
         .route("/mail-logo.png", get(admin::get_mail_logo))
         .route("/setup", post(auth::setup))
+        .route("/first-start", get(firststart::get).post(firststart::pick))
         .route("/login", post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/auth/oidc/start", get(oidc::start))
@@ -420,6 +429,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/projects/{id}/dev-settings", get(devsettings_web::get).put(devsettings_web::put))
         .route("/projects/{id}/dev-settings/run/{kind}", post(devsettings_web::run))
         .route("/tasks/{id}/budget", axum::routing::put(scheduler_web::set_budget))
+        .route("/mcp-servers", get(mcp_added::list).post(mcp_added::create))
+        .route("/mcp-servers/{id}", axum::routing::put(mcp_added::update).delete(mcp_added::delete))
+        .route("/mcp-servers/{id}/check", post(mcp_added::try_now))
         .route("/mcp-grants", get(mcp_grants::list).post(mcp_grants::create))
         .route("/mcp-grants/{id}", axum::routing::delete(mcp_grants::revoke))
         .route("/tasks/{id}/start", post(taskrun::start))
@@ -432,6 +444,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/tasks/{id}/reviewed", post(changes::reviewed))
         .route("/tasks/{id}/copy/remove", post(changes::remove_copy))
         .route("/tasks/{id}/copy/restore", post(changes::restore))
+        .route("/tasks/{id}/ship", post(changes::ship))
         .route("/overseer/tasks", post(overseer::create_tasks))
         .route("/tasks/{id}/runs", get(runs::of_task))
         .route("/tasks/{id}/costs", get(costs::of_task))
@@ -462,6 +475,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/lessons/{id}", post(lessons::decide))
         .route("/actions/{id}/decide", post(pcagent::decide))
         .route("/machines/{id}", axum::routing::delete(hoststats::delete))
+        .route("/machines/{id}/models/next", get(relay::next))
+        .route("/machines/{id}/models/{ask}", post(relay::part))
         .route("/machines/{id}/results", post(access::results).layer(axum::extract::DefaultBodyLimit::max(6 * 1024 * 1024 + 128 * 1024)))
         .route("/machines/{id}/grants", get(access::list_grants).post(access::add_grant))
         .route("/machines/{id}/grants/revoke", post(access::revoke_grant))

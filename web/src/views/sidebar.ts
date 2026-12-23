@@ -175,7 +175,7 @@ export function renderSidebar(s: AppState): SafeHtml {
       <div class="user-row">
         <span class="avatar" aria-hidden="true">${(s.userName ?? "?").slice(0, 1).toUpperCase()}</span>
         <span class="nav-title">${s.userName ?? ""}</span>
-        <button class="btn small" data-action="logout">${icon("logout")} Sign out</button>
+        ${s.solo ? "" : html`<button class="btn small" data-action="logout">${icon("logout")} Sign out</button>`}
       </div>
     </div>`;
 }

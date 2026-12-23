@@ -71,7 +71,7 @@ pub(crate) async fn stub() -> String {
 }
 
 pub(crate) fn server(url: &str, token_env: Option<&str>) -> crate::config::McpServerConfig {
-    crate::config::McpServerConfig { name: "stub".into(), url: url.into(), token_env: token_env.map(String::from), enabled: true, description: None }
+    crate::config::McpServerConfig { name: "stub".into(), url: url.into(), token_env: token_env.map(String::from), enabled: true, description: None, token_file: None, key: String::new(), program: None }
 }
 
 #[tokio::test]

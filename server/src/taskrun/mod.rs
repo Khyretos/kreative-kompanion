@@ -6,6 +6,7 @@
 //! (Claude rewrote the loop after two failed model drafts; parse.rs is the model's.)
 pub mod copy;
 pub mod ladder;
+pub mod notes;
 pub mod parse;
 pub mod protect;
 pub mod restart;
@@ -605,7 +606,7 @@ async fn check_gate(s: &AppState, r: &Run, review: &mut parse::Review) -> Option
         crate::scheduler::Verdict::Pass => None,
         crate::scheduler::Verdict::Fail(out) => {
             review.ok = false;
-            review.findings.push(format!("The check command `{cmd}` failed:\n{out}"));
+            review.findings.push(notes::Note::said(format!("The check command `{cmd}` failed:\n{out}")));
             None
         }
         crate::scheduler::Verdict::NotRun(why) => Some(why),
@@ -956,13 +957,18 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             &r,
             &r.reviewer,
             "Review the result.",
-            &format!("You review a finished task. Answer only with JSON: {{\"ok\": true|false, \"findings\": [\"...\"]}}. \
+            &format!("You review a finished task. Answer only with JSON: {{\"ok\": true|false, \"findings\": [{{\"file\": \"...\", \"quote\": \"...\", \"text\": \"...\"}}]}}. \
+             text says what is wrong and what to do. quote is the one line of the diff it is about, copied exactly, and file is its path; leave both out when it is about no single line. \
              ok only when the check passed and the changes do what the task asks, nothing more.\n\nThe rules the worker had to follow:\n\n{review_skills}"),
             &review_user,
         )
         .await
         {
-            Ok(t) => parse::review(&t),
+            Ok(t) => {
+                let mut v = parse::review(&t);
+                v.findings.iter_mut().for_each(|n| n.inside(&r.folder));
+                v
+            }
             Err(e) => {
                 note(&s, &r, &format!("The review failed: {e}")).await;
                 return end(&s, &r, "needs_input", "review failed").await;
@@ -972,10 +978,10 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
         let changed = if r.tests_may_change { vec![] } else { protected_changed(&s, &r.chat_id, &started, &r.protected, &r.tests_allowed).await };
         if !changed.is_empty() {
             review.ok = false;
-            review.findings.push(format!(
+            review.findings.push(notes::Note::said(format!(
                 "Changed test files: {}. The task may not change tests: undo that and fix the code instead.",
                 changed.join(", ")
-            ));
+            )));
         }
         if review.ok
             && let Some(why) = check_gate(&s, &r, &mut review).await
@@ -983,8 +989,9 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             note(&s, &r, &format!("Not done: {why}.")).await;
             return end(&s, &r, "needs_input", &format!("check could not run: {why}")).await;
         }
+        let lines: Vec<String> = review.findings.iter().map(notes::Note::line).collect();
         let _ = sqlx::query("UPDATE runs SET rounds = json_insert(rounds, '$[#]', json(?)) WHERE id = ?")
-            .bind(json!({ "round": round, "ok": review.ok, "findings": review.findings }).to_string())
+            .bind(json!({ "round": round, "ok": review.ok, "findings": lines, "notes": review.findings.iter().map(notes::Note::kept).collect::<Vec<_>>() }).to_string())
             .bind(&r.run_id)
             .execute(&s.db)
             .await;
@@ -992,10 +999,10 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             note(&s, &r, "Review: looks good.").await;
             return end(&s, &r, "done", &format!("done after {round} round(s)")).await;
         }
-        let findings = review.findings.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n");
+        let findings = lines.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n");
         note(&s, &r, &format!("Review, round {round}:\n{findings}")).await;
         crate::thread::post_run(&s, &r.run_id, &format!("**{}**, review round {round}: {} finding(s). [Open the task](#task={})", r.title, review.findings.len(), r.task_id)).await;
-        propose_lessons(&s, &r, &review.findings, &used).await;
+        propose_lessons(&s, &r, &lines, &used).await;
         if round == rounds {
             note(&s, &r, &format!("Still not right after {rounds} round(s); it needs you.")).await;
             // Changed tests, or a refused try at it: the impossible test is the likely cause.
@@ -1009,11 +1016,12 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             .await
             .unwrap_or(None);
             let tried = refused.is_some_and(|(n,)| n > 0);
-            let why = if changed.is_empty() && !tried { "review failed 3 times" } else { "the task may not change tests" };
+            let times = if rounds == 1 { "once".to_string() } else { format!("{rounds} times") };
+            let why = if changed.is_empty() && !tried { format!("review failed {times}") } else { "the task may not change tests".to_string() };
             if changed.is_empty() && !tried {
-                return Outcome::Failed(why.into());
+                return Outcome::Failed(why);
             }
-            return end(&s, &r, "needs_input", why).await;
+            return end(&s, &r, "needs_input", &why).await;
         }
         let worked = work_with(&s, &r, r.effort_for(&r.worker).tool_rounds() * 2, format!("The task:\n{}\n\nFix these review findings, then answer with one short line:\n{findings}", cut(&r.description, 3000)), &fix_skills).await;
         save_point(&s, &r, &format!("Fixes after review {round}")).await;

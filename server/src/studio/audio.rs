@@ -321,15 +321,23 @@ mod tests {
         assert_eq!(audio_target(&gpus, "a580", "heartmula"), None);
     }
 
+    /// A port nobody listens on yet, held so that no other test gets it meanwhile.
+    fn quiet_port() -> (tokio::net::TcpSocket, std::net::SocketAddr) {
+        let port = tokio::net::TcpSocket::new_v4().unwrap();
+        port.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let addr = port.local_addr().unwrap();
+        (port, addr)
+    }
+
     /// STU-A1: the runner starts a stopped app with `docker start`; it takes seconds to listen.
     #[tokio::test]
     async fn waits_for_an_app_that_starts_late() {
         use axum::{Router, routing::get};
-        let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let (port, addr) = quiet_port();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(1500)).await;
             let app = Router::new().route("/health", get(|| async { Json(json!({"loaded": false, "busy": false})) }));
-            let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
+            let listener = port.listen(16).unwrap();
             axum::serve(listener, app).await.unwrap();
         });
         wait_up(&crate::http().build().expect("http client"), &format!("http://{addr}"), Duration::from_secs(10)).await.unwrap();
@@ -337,7 +345,7 @@ mod tests {
 
     #[tokio::test]
     async fn gives_up_on_an_app_that_never_starts() {
-        let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let (_port, addr) = quiet_port();
         let t = std::time::Instant::now();
         let e = wait_up(&crate::http().build().expect("http client"), &format!("http://{addr}"), Duration::from_millis(1500)).await.unwrap_err().to_string();
         assert!(e.contains("did not start within 1 s"), "{e}");

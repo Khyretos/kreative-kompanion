@@ -3,6 +3,7 @@
 import { html, type SafeHtml } from "../core/html";
 import { icon } from "./icons";
 import type { DiffFile, DiffLine } from "../core/diff";
+import { placeNotes, type PlacedNote, type ReviewNote } from "../core/notes";
 
 export const BIG_FILE = 400;
 
@@ -27,8 +28,16 @@ export interface CommentPlace {
 /** UNDO-01: the copy as it was at some moment; `at` in seconds. */
 export interface SavedPoint { id: string; label: string; at: number }
 
+/** SHIP-01: where a pull request would go; `site` and `repo` are null for a remote without pull requests. */
+export interface ShipTarget { remote: string; base: string; site: string | null; repo: string | null }
+/** What happened when the work was sent. `link`: the pull request, or the page to make it by hand (`made` false). */
+export interface ShipSaid { needsAllow?: boolean; committed: boolean; pushed: boolean; made: boolean; link: string | null; why: string | null }
+
 /** In `toggled` for the list of saved points: no file has an empty name. */
 export const POINTS_FOLD = "";
+
+/** The reviewer's newest round. */
+export interface Review { round: number; ok: boolean; notes: ReviewNote[] }
 
 export interface ChangesView {
   taskId: string;
@@ -45,7 +54,12 @@ export interface ChangesView {
   branch: string;
   folder: string;
   points: SavedPoint[];
+  ship?: ShipTarget | null; // undefined: the runner cannot do it; null: the project has no remote
+  shipping?: boolean; // the form is open
+  said?: ShipSaid;
+  prUrl?: string | null;
   comments: ReviewComment[];
+  review?: Review | null;
   draft?: CommentPlace;
   toggled: ReadonlySet<string>;
   busy: boolean;
@@ -75,6 +89,29 @@ const unfinished = (v: ChangesView, c: ReviewComment): boolean => c.state === "s
 const commentBox = (v: ChangesView, c: ReviewComment): SafeHtml => html`<article class="chg-note s-${c.state}"><p class="chg-body">${c.body}</p>
   <footer class="item-detail"><span>${unfinished(v, c) ? "The worker stopped before this was done" : STATES[c.state]}</span>${c.state === "open" ? html`<button class="link" type="button" data-action="chg-delete" data-id="${c.id}">Delete</button>` : ""}</footer></article>`;
 
+/** What the reviewer said in its newest round, each note with the line it is about when that was found. */
+const placedOf = new WeakMap<ChangesView, PlacedNote[]>(); // asked for every line, worked out once
+function reviewNotes(v: ChangesView): PlacedNote[] {
+  const all = placedOf.get(v) ?? placeNotes(v.files, v.review?.notes ?? []);
+  placedOf.set(v, all);
+  return all;
+}
+/** A note with a line becomes the user's own comment with one press. (Its place in the list is its name.) */
+const reviewBox = (v: ChangesView, n: PlacedNote, i: number): SafeHtml => {
+  const taken = v.comments.some((c) => c.file === n.file && c.side === n.side && c.line === n.line && c.body === n.text);
+  return html`<article class="chg-note by-reviewer"><h3 class="chg-by">${icon("eye")} Reviewer</h3>${n.file && !n.line ? html`<p class="item-detail"><code>${n.file}</code></p>` : ""}<p class="chg-body">${n.text}</p>
+  ${n.line && !v.running && v.copy && !taken ? html`<footer class="item-detail"><button class="btn small" type="button" data-action="chg-take" data-note="${i}" ${off(v.busy)}>Make it my comment</button></footer>` : ""}</article>`;
+};
+
+function review(v: ChangesView): SafeHtml | "" {
+  const all = reviewNotes(v);
+  if (!v.review || !all.length) return "";
+  const loose = all.map((n, i) => ({ n, i })).filter(({ n }) => !n.line), placed = all.length - loose.length;
+  const how = v.running ? "The worker is on it." : v.review.ok ? "The reviewer said yes, with a remark." : "The worker did not get these done.";
+  const there = placed ? ` ${plural(placed, "note stands", "notes stand")} on ${placed === 1 ? "its line" : "their lines"} below.` : "";
+  return html`<section class="chg-review"><h2 class="section-head">Review, round ${v.review.round}</h2><p class="muted">${how}${there}</p>${loose.map(({ n, i }) => reviewBox(v, n, i))}</section>`;
+}
+
 const form = (d: CommentPlace): SafeHtml => html`<form class="chg-form" data-form="chg-comment">
   <label for="chg-text">Comment on ${where(d.side, d.line)}</label>
   <textarea id="chg-text" name="body" rows="3" required placeholder="What should change here?"></textarea>
@@ -82,9 +119,9 @@ const form = (d: CommentPlace): SafeHtml => html`<form class="chg-form" data-for
 
 function lineRow(f: DiffFile, l: DiffLine, first: boolean, v: ChangesView): SafeHtml {
   const n = numberOf(l), side = sideOf(l);
-  const here = (p: CommentPlace | ReviewComment): boolean => p.file === f.path && p.side === side && p.line === n;
+  const here = (p: { file?: string; side?: string; line?: number }): boolean => p.file === f.path && p.side === side && p.line === n;
   return html`<div class="chg-line ${l.kind}" data-side="${side}" data-line="${n}"><button class="chg-no" type="button" data-action="chg-comment" tabindex="${first ? "0" : "-1"}" aria-label="Comment on ${where(side, n)}">${n}</button><span class="chg-sign" aria-hidden="true">${l.kind === "add" ? "+" : l.kind === "del" ? "-" : ""}</span><code>${l.text}</code></div>
-    ${v.comments.filter(here).map((c) => commentBox(v, c))}${v.draft && here(v.draft) ? form(v.draft) : ""}`;
+    ${reviewNotes(v).map((r, i) => (here(r) ? reviewBox(v, r, i) : ""))}${v.comments.filter(here).map((c) => commentBox(v, c))}${v.draft && here(v.draft) ? form(v.draft) : ""}`;
 }
 
 function fileBox(f: DiffFile, v: ChangesView): SafeHtml {
@@ -98,16 +135,42 @@ function fileBox(f: DiffFile, v: ChangesView): SafeHtml {
 }
 
 function fileLink(f: DiffFile, v: ChangesView): SafeHtml {
-  const n = v.comments.filter((c) => c.file === f.path).length;
+  const n = v.comments.filter((c) => c.file === f.path).length + reviewNotes(v).filter((r) => r.file === f.path && r.line).length;
   return html`<button class="chg-item" type="button" data-action="chg-goto" data-file="${f.path}"><span class="chg-name">${f.path}</span>${chip(f)}${n ? html`<span class="count" title="${plural(n, "comment")}">${n}</span>` : ""}${counts(f.added, f.removed)}</button>`;
 }
 
 function buttons(v: ChangesView): SafeHtml {
   const open = v.comments.filter((c) => c.state === "open" || unfinished(v, c)).length;
+  const main = !v.shipping && !open;
   return html`<div class="chg-actions">
-    ${open ? html`<button class="btn primary" type="button" data-action="chg-send" ${off(v.busy)}>${icon("send")} Send ${plural(open, "comment")}</button>` : ""}
-    ${v.toReview ? html`<button class="${open ? "btn" : "btn primary"}" type="button" data-action="chg-good" ${off(v.busy)}>${icon("check")} Looks good</button>` : ""}
+    ${open ? html`<button class="${v.shipping ? "btn" : "btn primary"}" type="button" data-action="chg-send" ${off(v.busy)}>${icon("send")} Send ${plural(open, "comment")}</button>` : ""}
+    ${v.toReview ? html`<button class="${main ? "btn primary" : "btn"}" type="button" data-action="chg-good" ${off(v.busy)}>${icon("check")} Looks good</button>` : ""}
+    ${canShip(v) ? html`<button class="btn" type="button" data-action="chg-ship" aria-expanded="${v.shipping ? "true" : "false"}" ${off(v.busy)}>${icon("diff")} ${v.prUrl ? "Send again" : v.ship ? "Pull request" : "Commit"}</button>` : ""}
     ${!v.running && v.copy ? html`<button class="btn danger" type="button" data-action="chg-remove" ${off(v.busy)}>${icon("trash")} Remove the copy</button>` : ""}</div>`;
+}
+
+const canShip = (v: ChangesView): boolean => v.ship !== undefined && !v.running && v.copy && v.files.length > 0;
+const web = (url: string | null | undefined): url is string => !!url && /^https?:\/\//.test(url);
+
+function shipForm(v: ChangesView): SafeHtml {
+  const t = v.ship;
+  const place = !t ? html`This project has no remote, so the work is only committed.`
+    : t.site ? html`Only the branch <code>${v.branch}</code> goes to <strong>${t.site.replace(/^https?:\/\//, "")}/${t.repo}</strong>, as a pull request into <code>${t.base}</code>.`
+    : html`Only the branch <code>${v.branch}</code> goes to <strong>${t.remote}</strong>.`;
+  const send = v.prUrl ? "Commit and send" : t?.site ? "Commit and make pull request" : "Commit and send the branch";
+  return html`<form class="chg-shipform" data-form="chg-ship"><p>${place} Everything on this page is committed.</p>
+    <label for="chg-title">Title</label><input id="chg-title" name="title" value="${v.title}" required maxlength="200" autocomplete="off">
+    <label for="chg-body">Description (optional)</label><textarea id="chg-body" name="body" rows="3"></textarea>
+    <div class="chg-form-actions">${t ? html`<button class="btn primary small" type="submit" name="pr" value="1" ${off(v.busy)}>${send}</button><button class="btn small" type="submit" name="pr" value="" ${off(v.busy)}>Only commit</button>`
+      : html`<button class="btn primary small" type="submit" name="pr" value="" ${off(v.busy)}>Commit</button>`}<button class="btn small" type="button" data-action="chg-ship">Cancel</button></div></form>`;
+}
+
+/** The way to the pull request, or what went wrong on the way there. */
+function shipNote(v: ChangesView): SafeHtml | "" {
+  const s = v.said;
+  if (s?.why && s.pushed) return html`<p class="chg-said" role="status">The branch is sent, but the pull request is not made: ${s.why}. ${web(s.link) ? html`<a href="${s.link}" target="_blank" rel="noopener">Make it on the site</a>` : ""}</p>`;
+  if (s?.why) return html`<p class="chg-said" role="alert">The work is committed, but not sent: ${s.why}.</p>`;
+  return web(v.prUrl) ? html`<p class="chg-said"><a href="${v.prUrl}" target="_blank" rel="noopener">Open the pull request</a></p>` : "";
 }
 
 function savedPoints(v: ChangesView): SafeHtml | "" {
@@ -123,7 +186,10 @@ function ready(v: ChangesView): SafeHtml {
   const lost = v.comments.filter((c) => !v.files.some((f) => f.path === c.file && f.hunks.some((h) => h.lines.some((l) => sideOf(l) === c.side && numberOf(l) === c.line))));
   return html`<p class="chg-sum">${plural(v.files.length, "file")} ${counts(sum("added"), sum("removed"))} on the branch <code>${v.branch}</code>${v.files.length ? ". Press a line number to comment on that line." : ""}</p>
     ${v.running ? html`<p class="muted" role="status">The task is still working, so this can change.</p>` : ""}
+    ${shipNote(v)}
+    ${v.shipping && canShip(v) ? shipForm(v) : ""}
     ${savedPoints(v)}
+    ${review(v)}
     ${v.files.length ? "" : html`<p class="muted">This task changed no files.</p>`}
     ${v.files.length > 1 ? html`<nav class="chg-list" aria-label="Changed files">${v.files.map((f) => fileLink(f, v))}</nav>` : ""}
     ${v.files.map((f) => fileBox(f, v))}

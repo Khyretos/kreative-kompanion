@@ -1,4 +1,5 @@
-import { showSignIn } from "./views/signin";
+import { showElsewhere, showSignIn } from "./views/signin";
+import { showFirstStart } from "./firststartpage";
 import { HttpApi } from "./api/http";
 import { $, html, html as h, morph, mount, onAction, restoreBusy, busyWhile, swUrl } from "./core/html";
 import { attachLiveMarkdown } from "./core/livemd";
@@ -47,6 +48,7 @@ import { AssetsView } from "./views/assets";
 import { HttpAssets, type AssetsApi } from "./api/assets";
 import { MockAssets } from "./api/assets-mock";
 import { openActs, renderActivity } from "./views/activity";
+import { loadMcpOwn, mcpActions, setupMcp } from "./mcpdialog";
 import { renderCapabilities, type GpuModeName } from "./views/capabilities";
 import { renderKnowledge } from "./views/knowledge";
 import { renderStudioMake, renderStudioLibrary } from "./views/studio";
@@ -114,8 +116,9 @@ async function boot(): Promise<void> {
         const status = await http.status();
         api = http;
         const server = { url: location.origin, name: location.hostname, version: status.version };
-        if (status.user) return start(server);
-        return showSignIn(root, api, status, () => fresh().then(() => start(server)));
+        if (status.user) return enter(server, !!status.firstStart);
+        if (status.solo) return showElsewhere(root);
+        return showSignIn(root, api, status, () => fresh().then(async () => enter(server, !!(await http.status()).firstStart)));
       } catch {
         if (attempt >= 3) return showUnreachable(root, () => void boot());
         await new Promise((r) => setTimeout(r, 1500));
@@ -124,7 +127,13 @@ async function boot(): Promise<void> {
   }
   document.body.classList.add("demo");
   api = new MockApi();
-  showConnect(root, api, (server) => start(server));
+  showConnect(root, api, (server) => enter(server, new URLSearchParams(location.search).has("first")));
+}
+
+/** SOLO-01: an admin picks a model first, once. */
+async function enter(server: Server, first: boolean): Promise<void> {
+  if (first) showFirstStart(await fresh(), api, () => void start(server));
+  else await start(server);
 }
 
 function showUnreachable(el: HTMLElement, retry: () => void): void {
@@ -188,7 +197,7 @@ async function start(server: Server): Promise<void> {
   ]);
   store.set({
     server: { ...server, name: status.name || server.name }, projects, chats, tasks, providers, roles, machines, today,
-    userName: status.user ?? undefined, isAdmin: !!status.admin, isAdult: !!status.adult, machineName: status.machineName ?? undefined, mcpServers: status.mcp ?? [], mcpInfo: status.mcpInfo ?? {}, theme: status.theme ?? "system", overseer: status.overseer ?? { name: "Overseer", interject: false }, maxSteps: status.maxSteps ?? 10, maxUploadMb: status.maxUploadMb ?? 0, explain: status.explain ?? { on: false, verbose: false },
+    userName: status.user ?? undefined, solo: !!status.solo, isAdmin: !!status.admin, isAdult: !!status.adult, machineName: status.machineName ?? undefined, mcpServers: status.mcp ?? [], mcpInfo: status.mcpInfo ?? {}, theme: status.theme ?? "system", overseer: status.overseer ?? { name: "Overseer", interject: false }, maxSteps: status.maxSteps ?? 10, maxUploadMb: status.maxUploadMb ?? 0, explain: status.explain ?? { on: false, verbose: false },
     machinesRefresh: status.machinesRefresh ?? 5, gpuPins: status.gpuPins ?? [], cardStyle: status.cardStyle ?? {}, windshift: status.windshift, windshiftWarning: status.windshiftWarning, features: { ...ALL_FEATURES, ...(status.features ?? {}) }, logoVersion: status.logoVersion,
   });
   setStepCardStyle(status.cardStyle ?? {});
@@ -199,6 +208,7 @@ async function start(server: Server): Promise<void> {
   api.voiceInfo().then((voice) => store.set({ voice }), () => store.set({ voice: { enabled: false, voices: [] } }));
   wire(shellRoot);
   setupChanges(api, $("#changes"));
+  setupMcp(api);
   void loadAgents();
   await openChat(chats[0]?.id);
   await followHash();
@@ -406,7 +416,7 @@ function render(s: AppState, prev: AppState): void {
   shell.dataset.section = s.section;
   if (s.section === "assets" && (s.section !== prev.section || firstRender)) assetsView?.show();
   if (s.section !== prev.section || firstRender) watchCapabilities(s.section === "capabilities");
-  if (s.section === "capabilities" && changed(s, prev, ["capabilities", "section", "gpuTimeline", "gpuRange", "features", "knowledge", "knowledgeUploads", "projects"])) mount($("#caps"), renderCapabilities(s.capabilities, s.gpuTimeline, s.gpuRange, s.features.gpus, renderKnowledge(s.knowledge, s.projects, s.knowledgeUploads)));
+  if (s.section === "capabilities" && changed(s, prev, ["capabilities", "section", "gpuTimeline", "gpuRange", "features", "knowledge", "knowledgeUploads", "projects", "mcpOwn"])) remount($("#caps"), renderCapabilities(s.capabilities, s.gpuTimeline, s.gpuRange, s.features.gpus, renderKnowledge(s.knowledge, s.projects, s.knowledgeUploads), s.mcpOwn?.servers));
   if (s.section === "devices" && changed(s, prev, ["section", "devicesTab", "machines", "today", "machinesRefresh", "tasks", "pairing", "gpuOpen", "gpuPins", "cardStyle", "grants", "accessHistory"])) remount($("#devices"), renderDevices(s));
   if (s.section === "changes" && changed(s, prev, ["tasks", "projects"])) {
     const at = (x: AppState) => x.tasks.find((t) => t.id === changesTask())?.state;
@@ -603,7 +613,10 @@ function render(s: AppState, prev: AppState): void {
   // the list arriving late does not redraw an open form someone is typing in (closing it shows the list).
   const slot = document.getElementById("providers-slot");
   const listOnly = changed(s, prev, ["customProviders"]) && !changed(s, prev, ["providerForm", "providerFormError"]);
-  if (slot && s.section === "settings" && (settingsRedrawn || changed(s, prev, ["providerForm", "providerFormError"]) || (listOnly && !s.providerForm))) remount(slot, providersSection(s));
+  // PC-MODELS: the machines change every second; only which of them have Ollama matters here.
+  const withOllama = (x: AppState) => x.machines.filter((m) => m.online && m.ollama).map((m) => m.id).join();
+  const offers = s.machines !== prev.machines && !s.providerForm && withOllama(s) !== withOllama(prev);
+  if (slot && s.section === "settings" && (settingsRedrawn || offers || changed(s, prev, ["providerForm", "providerFormError"]) || (listOnly && !s.providerForm))) remount(slot, providersSection(s));
   // NOTIFY: the push row draws on its own (after the page, which may have just been drawn).
   const pushSlot = document.getElementById("webpush-slot");
   if (pushSlot && s.section === "settings" && (!pushSlot.firstElementChild || changed(s, prev, ["webPush"]))) remount(pushSlot, webPushRow(s));
@@ -1004,6 +1017,7 @@ function loadKnowledge(): void {
 
 function loadCapabilities(): void {
   api.getCapabilities().then((capabilities) => store.set({ capabilities }), showError);
+  loadMcpOwn();
   loadKnowledge();
   api.gpuTimeline(store.get().gpuRange).then((gpuTimeline) => store.set({ gpuTimeline }), () => undefined);
 }
@@ -1065,7 +1079,7 @@ function refetch(what: string): void {
         overviewFailed.clear();
         for (const id of Object.keys(store.get().overviews)) void loadOverview(id);
       }
-      if ((what === "access" || what === "machines" || what === "gpus") && store.get().section === "capabilities") loadCapabilities();
+      if ((what === "access" || what === "machines" || what === "gpus" || what === "mcp") && store.get().section === "capabilities") loadCapabilities();
       if (what === "studio") store.set({ studioRuns: await api.studioMine() });
       if (what === "projects") {
         for (const id of Object.keys(store.get().devSettings)) void loadDevSettings(id);
@@ -1181,6 +1195,7 @@ function wire(shell: HTMLElement): void {
     devices: () => showDevices(store.get().devicesTab),
     "open-changes": (el) => openChanges(el.dataset.id ?? ""),
     ...changesActions,
+    ...mcpActions,
     // LOOK-01: the phone's Work button: the work list, from any page.
     work: () => store.set({ section: "chat", pane: "left", chatMenuId: undefined }),
     assets: () => store.set({ section: "assets", pane: "main", chatMenuId: undefined }),
@@ -1531,6 +1546,11 @@ function wire(shell: HTMLElement): void {
         applyContext(providerId, r);
         if (!r.found) showError(t("visNone", { model: modelId }));
       }, showError).finally(() => el.removeAttribute("aria-busy"));
+    },
+    // PC-MODELS: use the models of Ollama on this paired computer.
+    "pc-models": (el) => {
+      const name = store.get().machines.find((m) => m.id === el.dataset.id)?.name ?? "";
+      return api.addComputerModels(el.dataset.id ?? "").then(async () => { await refreshProviders(); toastOk(t("provPcAdded", { name })); }, showError);
     },
     "provider-remove": (el) => {
       const id = el.dataset.id ?? "";

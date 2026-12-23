@@ -138,7 +138,7 @@ pub async fn results(
         let new_state = if b.refused { "refused" } else if b.ok { "done" } else { "failed" };
         let tool: Value = serde_json::from_str(&tool).unwrap_or(Value::Null);
         // IMAGE-01: a picture is base64 text of up to about 4 MiB; the agent takes it out again before anything shows it. A task's patch (REVIEW-01) is JSON that a cut would break.
-        let keep = if matches!(tool["tool"].as_str(), Some("read_image" | "task_tree")) { 6 * 1024 * 1024 } else { 64 * 1024 };
+        let keep = if matches!(tool["tool"].as_str(), Some("read_image" | "task_tree" | "mcp_program")) { 6 * 1024 * 1024 } else { 64 * 1024 };
         sqlx::query("UPDATE machine_jobs SET state = ?, result = ?, done_at = ? WHERE id = ?")
             .bind(new_state)
             .bind(crate::util::cut_marked(&b.output, keep))
