@@ -17,7 +17,7 @@ test("a found model is picked with the keyboard and fills the roles", async ({ p
   await expect(page.getByRole("radio", { name: "gemma4:12b" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "gemma4:12b" })).toBeFocused();
   await page.getByRole("button", { name: "Use this model" }).click();
-  await expect(page.locator("#left")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "May it work on a computer?" })).toBeVisible();
   expect(await page.evaluate(() => (globalThis as { __kkFirst?: object }).__kkFirst)).toEqual({ server: "ollama", model: "gemma4:12b" });
 });
 
@@ -51,4 +51,105 @@ test("a server without accounts, opened elsewhere, says where it works; here it 
   await page.goto("/");
   await expect(page.locator(".connect-card")).toContainText("opens only on the computer it runs on");
   await expect(page.locator("input")).toHaveCount(0);
+});
+
+test("after the model: a folder, then the first task, and the app opens on it", async ({ page }) => {
+  await open(page, "first=1");
+  await page.getByRole("button", { name: "Use this model" }).click();
+  await expect(page.getByLabel("Folder", { exact: true })).toBeFocused();
+  await page.keyboard.type("projects");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("Use a whole path, like /home/you/projects/app or C:\\Users\\you\\app.");
+  await page.getByLabel("Folder", { exact: true }).fill("/home/kees/nowhere");
+  await page.getByRole("button", { name: "Allow this folder" }).click();
+  await expect(page.getByRole("alert")).toContainText("Folder not found");
+  await expect(page.getByLabel("Folder", { exact: true })).toHaveValue("/home/kees/nowhere");
+  await page.getByLabel("Folder", { exact: true }).fill("/home/kees/projects/kompanion/");
+  await page.getByRole("button", { name: "Allow this folder" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "What should it do first?" })).toBeVisible();
+  await expect(page.getByLabel("First task")).toBeFocused();
+  // A long folder wraps: nothing in the card gets wider than the card.
+  const wide = await page.locator("#first-work").evaluate((card) => {
+    const code = card.querySelector("code")!, was = code.textContent;
+    code.textContent = `/home/${"averylongname/".repeat(12)}app`;
+    const over = card.scrollWidth - card.clientWidth;
+    code.textContent = was;
+    return over;
+  });
+  expect(wide).toBeLessThanOrEqual(0);
+  await page.keyboard.type("Write a README");
+  await page.getByRole("button", { name: "Start" }).click();
+  // Not its row on the left: the demo task is done after 2 seconds, and then it leaves that list.
+  await expect(page.locator("#messages")).toContainText("Started Write a README on soucouyant.");
+  await expect(page.locator("h2, h1, h3", { hasText: "Write a README" }).first()).toBeVisible();
+});
+
+test("without a connected computer: the line to run, and it goes on by itself", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "first=1&pc=none");
+  await page.getByRole("button", { name: "Use this model" }).click();
+  await expect(page.getByLabel("Install command")).toHaveValue(/^curl -fsSL http.*\/install\.sh \| sh -s -- DEMO-C0DE$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await expect(page.getByLabel("Folder", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await expect(page.locator("#conv-head")).toBeVisible();
+});
+
+test("Browse walks through the folders with the keyboard, and what is open is what gets allowed", async ({ page }) => {
+  await open(page, "first=1");
+  await page.getByRole("button", { name: "Use this model" }).click();
+  const box = page.getByLabel("Folder", { exact: true }), browse = page.getByRole("button", { name: "Browse" });
+  await browse.click();
+  const list = page.locator(".first-folders");
+  await expect(list.getByRole("button")).toHaveText(["Up to /home", "notes", "projects"]);
+  await expect(box).toHaveValue("/home/kees");
+  await expect(browse).toHaveAttribute("aria-expanded", "true");
+  await list.getByRole("button", { name: "projects" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(list.getByRole("button")).toHaveText(["Up to /home/kees", "kk-engine", "kompanion"]);
+  await expect(list.getByRole("button").first()).toBeFocused();
+  await list.getByRole("button", { name: "kompanion" }).click();
+  await expect(box).toHaveValue("/home/kees/projects/kompanion");
+  await browse.click();
+  await expect(list).toHaveCount(0);
+  await expect(box).toHaveValue("/home/kees/projects/kompanion");
+  // A folder that is not there says so, and what was typed stays.
+  await box.fill("/home/kees/nowhere");
+  await browse.click();
+  await expect(page.getByRole("alert")).toContainText("that folder is not there");
+  await expect(box).toHaveValue("/home/kees/nowhere");
+  await box.fill("/home/kees/projects");
+  await browse.click();
+  await list.getByRole("button", { name: "kk-engine" }).click();
+  await expect(box).toHaveValue("/home/kees/projects/kk-engine");
+  await page.getByRole("button", { name: "Allow this folder" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "What should it do first?" })).toBeVisible();
+  await expect(page.locator(".connect-card code")).toHaveText("/home/kees/projects/kk-engine");
+});
+
+test("a Windows PC gets its own line, for PowerShell", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "first=1&pc=never");
+  await page.getByRole("button", { name: "Use this model" }).click();
+  const line = page.getByLabel("Install command");
+  await expect(line).toHaveValue(/^curl /);
+  await page.getByRole("radio", { name: "Linux" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "Windows" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Windows" })).toBeFocused();
+  await expect(line).toHaveValue(/^& \(\[scriptblock\]::Create\(\(irm http.*\/install\.ps1\)\)\) DEMO-C0DE$/);
+  await expect(page.locator(".first-start")).toContainText("not as administrator");
+  await expect(page.locator(".first-start")).toContainText("A Mac can't run jobs yet.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("a server without the program for Windows shows no line that would fail", async ({ page }) => {
+  await open(page, "first=1&pc=never&windows=none");
+  await page.getByRole("button", { name: "Use this model" }).click();
+  await expect(page.getByLabel("Install command")).toBeVisible();
+  await page.getByRole("radio", { name: "Windows" }).check();
+  await expect(page.locator(".first-start")).toContainText("has no program for Windows PCs");
+  await expect(page.getByLabel("Install command")).toHaveCount(0);
+  await page.getByRole("radio", { name: "Linux" }).check();
+  await expect(page.getByLabel("Install command")).toHaveValue(/^curl /);
 });

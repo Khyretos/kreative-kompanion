@@ -1,6 +1,7 @@
 //! Does a folder exist on a computer, and what is in it? Asked through the runner's
 //! list_dir job, which reports "no such file or folder" before it checks grants, so it
 //! answers even without a grant (a grant is still needed to see what is inside).
+//! And the folders a user can pick from (Browse), by name only.
 //! Used by the Run form (check before Start, folder browser) and by W2 before it plans.
 use std::time::Duration;
 
@@ -46,11 +47,17 @@ pub fn read(state: &str, output: &str) -> Folder {
     }
 }
 
-/// Ask `machine_id` about `path`, waiting up to `wait`. The runner reports every second
-/// while this waits (the same speed-up as an open Machines tab).
+/// Ask `machine_id` about `path`, waiting up to `wait`.
 pub async fn check(s: &AppState, user_id: &str, machine_id: &str, path: &str, wait: Duration) -> ApiResult<Folder> {
+    let answer = ask(s, user_id, machine_id, &json!({ "tool": "list_dir", "path": path }), wait).await?;
+    Ok(answer.map_or(Folder::NoAnswer, |(state, out)| read(&state, &out)))
+}
+
+/// One job for the computer and its answer (state, output); None when it did not answer in time. The runner reports
+/// every second while this waits (the same speed-up as an open Machines tab).
+async fn ask(s: &AppState, user_id: &str, machine_id: &str, job: &Value, wait: Duration) -> ApiResult<Option<(String, String)>> {
     s.host.watch(user_id);
-    let job = access::queue_job(&s.db, machine_id, user_id, &json!({ "tool": "list_dir", "path": path }), None).await?;
+    let job = access::queue_job(&s.db, machine_id, user_id, job, None).await?;
     let deadline = tokio::time::Instant::now() + wait;
     while tokio::time::Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -59,12 +66,12 @@ pub async fn check(s: &AppState, user_id: &str, machine_id: &str, path: &str, wa
         if let Some((state, out)) = row
             && matches!(state.as_str(), "done" | "failed" | "refused")
         {
-            return Ok(read(&state, &out.unwrap_or_default()));
+            return Ok(Some((state, out.unwrap_or_default())));
         }
     }
     // Nobody waits for it any more; don't let it run later.
     let _ = sqlx::query("DELETE FROM machine_jobs WHERE id = ? AND state = 'queued'").bind(&job).execute(&s.db).await;
-    Ok(Folder::NoAnswer)
+    Ok(None)
 }
 
 #[derive(Deserialize)]
@@ -96,6 +103,35 @@ pub async fn api(State(s): State<AppState>, Extension(u): Extension<User>, Path(
     }))
 }
 
+/// What the computer said about the folders to pick from: only what the screen shows is passed on.
+fn listed(state: &str, output: &str) -> Result<Value, String> {
+    if state != "done" {
+        return Err(output.chars().take(200).collect());
+    }
+    let v: Value = serde_json::from_str(output).map_err(|_| "the computer gave an answer that can't be read".to_string())?;
+    let folders: Vec<Value> = v["folders"].as_array().into_iter().flatten().filter(|f| f["name"].is_string() && f["path"].is_string()).map(|f| json!({ "name": f["name"], "path": f["path"] })).collect();
+    Ok(json!({ "path": v["path"], "parent": v["parent"], "folders": folders, "more": v["more"] == true }))
+}
+
+/// SOLO-01: POST /machines/{id}/browse {path}: the names of the folders in one folder of the user's own computer, for the
+/// Browse button. "" is the home folder. No grant is needed or given: no file is named or read.
+pub async fn browse(State(s): State<AppState>, Extension(u): Extension<User>, Path(id): Path<String>, Json(b): Json<Body>) -> ApiResult<Json<Value>> {
+    let path = b.path.trim();
+    if !path.is_empty() && !machine_stats::paths::folder_ok(path) {
+        return Err(ApiError::BadRequest("Use an absolute folder, like /home/you/projects/app.".into()));
+    }
+    let name: Option<(String,)> =
+        sqlx::query_as("SELECT name FROM machines WHERE id = ? AND user_id = ?").bind(&id).bind(&u.id).fetch_optional(&s.db).await?;
+    let Some((name,)) = name else { return Err(ApiError::NotFound) };
+    if !crate::pcagent::tools::runner_browses(s.host.runner_version(&id).as_deref()) {
+        return Err(ApiError::BadRequest(format!("The program on {name} is too old to show its folders. Update it in Devices, or type the folder.")));
+    }
+    let Some((state, out)) = ask(&s, &u.id, &id, &json!({ "tool": "browse", "path": path }), Duration::from_secs(20)).await? else {
+        return Err(ApiError::BadRequest(format!("{name} didn't answer within 20 s (offline?).")));
+    };
+    listed(&state, &out).map(Json).map_err(|e| ApiError::BadRequest(format!("{name}: {e}.")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,5 +143,14 @@ mod tests {
         assert_eq!(read("refused", "not granted: Read on /home/k"), Folder::NoGrant);
         assert_eq!(read("failed", "not a directory: /etc/hosts"), Folder::NotAFolder);
         assert_eq!(read("failed", "something else"), Folder::NoAnswer);
+    }
+
+    #[test]
+    fn only_folder_names_are_passed_on() {
+        let told = json!({ "path": "/home/k", "parent": "/home", "more": false, "files": ["secret.txt"], "folders": [{ "name": "app", "path": "/home/k/app", "size": 3 }, { "name": 4 }] });
+        let v = listed("done", &told.to_string()).unwrap();
+        assert_eq!(v, json!({ "path": "/home/k", "parent": "/home", "more": false, "folders": [{ "name": "app", "path": "/home/k/app" }] }));
+        assert_eq!(listed("failed", "that folder is not there").unwrap_err(), "that folder is not there");
+        assert!(listed("done", "nonsense").is_err());
     }
 }

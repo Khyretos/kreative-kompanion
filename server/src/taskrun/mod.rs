@@ -131,6 +131,21 @@ async fn held_or_stopped(s: &AppState, r: &Run) -> bool {
     false
 }
 
+/// The task's own chat, also when its title changed. Without one: a chat with its title that no other task has, so two
+/// tasks with the same title never talk in one chat.
+async fn own_chat(db: &sqlx::SqlitePool, user_id: &str, project_id: &str, task_id: &str, title: &str) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT c.id FROM chats c JOIN tasks t ON t.id = ? WHERE c.user_id = ? AND (c.id = t.chat_id OR (t.chat_id IS NULL AND c.project_id = ? AND c.title = ?
+         AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.chat_id = c.id))) LIMIT 1",
+    )
+    .bind(task_id)
+    .bind(user_id)
+    .bind(project_id)
+    .bind(title)
+    .fetch_optional(db)
+    .await
+}
+
 /// Shows a step text on the task without changing its progress.
 async fn progress_step(s: &AppState, r: &Run, step: &str) {
     let _ = sqlx::query("UPDATE tasks SET step = ?, updated_at = ? WHERE id = ?")
@@ -241,8 +256,8 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
         .fetch_optional(&s.db)
         .await?;
     let Some((machine_name,)) = machine else { return Err(ApiError::NotFound) };
-    let folder = copy::users_folder(b.folder.trim()).trim_end_matches('/').to_string();
-    if !folder.starts_with('/') || folder.split('/').any(|c| c == "..") {
+    let folder = copy::users_folder(b.folder.trim()).trim_end_matches(['/', '\\']).to_string();
+    if !machine_stats::paths::folder_ok(&folder) {
         return Err(ApiError::BadRequest("Use an absolute folder.".into()));
     }
     let Some(orchestrator) = role(&s, &u.id, "orchestrator").await? else {
@@ -251,16 +266,9 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
     let worker = role(&s, &u.id, "worker").await?.unwrap_or_else(|| orchestrator.clone());
     let reviewer = role(&s, &u.id, "reviewer").await?.unwrap_or_else(|| orchestrator.clone());
 
-    // The task's own chat, in its project.
     let chat_title = format!("Task: {title}");
-    let chat: Option<(String,)> = sqlx::query_as("SELECT id FROM chats WHERE user_id = ? AND project_id = ? AND title = ? LIMIT 1")
-        .bind(&u.id)
-        .bind(&project_id)
-        .bind(&chat_title)
-        .fetch_optional(&s.db)
-        .await?;
-    let chat_id = match chat {
-        Some((c,)) => c,
+    let chat_id = match own_chat(&s.db, &u.id, &project_id, &id, &chat_title).await? {
+        Some(c) => c,
         None => {
             let c = util::new_id();
             sqlx::query("INSERT INTO chats (id, project_id, title, updated_at, user_id) VALUES (?, ?, ?, ?, ?)")
@@ -654,25 +662,30 @@ async fn own_copy(s: &AppState, r: &mut Run) -> Result<(), String> {
     let _ = sqlx::query("UPDATE runs SET folder = ? WHERE id = ?").bind(&c.folder).bind(&r.run_id).execute(&s.db).await;
     note(s, r, &copy::started(&c)).await;
     r.enter(c);
-    save_point(s, r, "Before the run").await;
+    if let Err(why) = save_point(s, r, "Before the run").await {
+        note(s, r, &format!("There are no saved points to go back to in this run: {why}.")).await;
+    }
     Ok(())
 }
 
-/// UNDO-01: keeps the copy's files as they are now, to go back to later. Best effort: a run never stops or asks
-/// for a missing point.
-async fn save_point(s: &AppState, r: &Run, label: &str) {
-    let Some(name) = r.branch.as_deref().and_then(|b| b.strip_prefix("kompanion/")) else { return };
-    if !pcagent::tools::runner_points(s.host.runner_version(&r.machine_id).as_deref()) {
-        return;
+/// UNDO-01: keeps the copy's files as they are now, to go back to later. Best effort: a run never stops for a
+/// missing point, and says so once. It needs only the write right: the computer uses its own fixed git commands for it,
+/// in this task's copy, and refuses where git would start a program of the project. The yes to the own copy names it.
+async fn save_point(s: &AppState, r: &Run, label: &str) -> Result<(), String> {
+    let Some(name) = r.branch.as_deref().and_then(|b| b.strip_prefix("kompanion/")) else { return Ok(()) };
+    let version = s.host.runner_version(&r.machine_id);
+    let old = !pcagent::tools::runner_saves_plainly(version.as_deref());
+    let all = json!({ "tool": "task_tree", "action": "restore", "folder": copy::users_folder(&r.folder) });
+    if !pcagent::tools::runner_points(version.as_deref()) || (old && !pcagent::covered(s, &r.machine_id, &all).await) {
+        return Err(format!("the runner on {} is too old for it; update it in Devices", r.machine_name));
     }
     let job = json!({ "tool": "task_tree", "action": "save", "folder": copy::users_folder(&r.folder), "name": name, "label": label });
-    if !pcagent::covered(s, &r.machine_id, &job).await {
-        return;
-    }
     let (state, result) = pcagent::by_user(s, &r.user_id, &r.machine_id, &job).await;
     if state != "done" {
         tracing::warn!("no saved point for task {}: {result}", r.task_id);
+        return Err(result.trim().chars().take(300).collect());
     }
+    Ok(())
 }
 
 async fn run(s: AppState, mut r: Run) {
@@ -895,7 +908,7 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
         }
         let instruction = with_notes(step_instruction(&r.description, i, n, step, &plan_list), &added);
         let worked = work_with(&s, &r, r.effort_for(&r.worker).tool_rounds() * 2, instruction, &crate::skills::text_with(&skills_root, &lessons_dir, &picked[i])).await;
-        save_point(&s, &r, &format!("Step {}: {}", i + 1, step.what)).await;
+        let _ = save_point(&s, &r, &format!("Step {}: {}", i + 1, step.what)).await;
         match worked {
             Ok(line) => {
                 note(&s, &r, &format!("Step {}: {line}", i + 1)).await;
@@ -1024,7 +1037,7 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             return end(&s, &r, "needs_input", &why).await;
         }
         let worked = work_with(&s, &r, r.effort_for(&r.worker).tool_rounds() * 2, format!("The task:\n{}\n\nFix these review findings, then answer with one short line:\n{findings}", cut(&r.description, 3000)), &fix_skills).await;
-        save_point(&s, &r, &format!("Fixes after review {round}")).await;
+        let _ = save_point(&s, &r, &format!("Fixes after review {round}")).await;
         match worked {
             Ok(line) => note(&s, &r, &format!("Fix {round}: {line}")).await,
             Err(_) if stopped_here(&s, &r).await => return Outcome::Ended,
@@ -1047,6 +1060,26 @@ mod tests {
 
     fn role() -> RoleAssignment {
         RoleAssignment { role: "worker".into(), provider_id: "p".into(), model_id: "m".into(), effort: "auto".into() }
+    }
+
+    #[tokio::test]
+    async fn two_tasks_with_one_title_never_share_a_chat() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        for q in [
+            "CREATE TABLE chats (id TEXT, user_id TEXT, project_id TEXT, title TEXT)",
+            "CREATE TABLE tasks (id TEXT, chat_id TEXT)",
+            "INSERT INTO chats VALUES ('c1','u','p','Task: A'), ('c2','u','p','Task: B'), ('c3','other','p','Task: C')",
+            "INSERT INTO tasks VALUES ('first','c1'), ('twin',NULL), ('free',NULL), ('gone','deleted')",
+        ] {
+            sqlx::query(q).execute(&db).await.unwrap();
+        }
+        let chat = async |task: &str, title: &str| own_chat(&db, "u", "p", task, title).await.unwrap();
+        assert_eq!(chat("first", "Task: A").await.as_deref(), Some("c1"));
+        assert_eq!(chat("first", "Task: another name").await.as_deref(), Some("c1"), "a new title keeps the chat");
+        assert_eq!(chat("twin", "Task: A").await, None, "that chat is the first task's");
+        assert_eq!(chat("free", "Task: B").await.as_deref(), Some("c2"));
+        assert_eq!(chat("free", "Task: C").await, None, "not another user's");
+        assert_eq!(chat("gone", "Task: A").await, None);
     }
 
     #[test]

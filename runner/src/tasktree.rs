@@ -38,7 +38,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 /// Like git(), with an index of its own when asked: saving the files then leaves the copy's index alone.
 fn git_with(dir: &Path, args: &[&str], index: Option<&Path>) -> Result<String, String> {
     let mut cmd = Command::new("git");
-    cmd.current_dir(plain_path(dir)).args(["-c", if cfg!(windows) { "core.hooksPath=NUL" } else { "core.hooksPath=/dev/null" }]).args(args);
+    cmd.current_dir(plain_path(dir)).args(["-c", if cfg!(windows) { "core.hooksPath=NUL" } else { "core.hooksPath=/dev/null" }, "-c", "core.fsmonitor=false"]).args(args);
     for k in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"] {
         cmd.env_remove(k);
     }

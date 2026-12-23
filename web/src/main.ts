@@ -1,5 +1,6 @@
 import { showElsewhere, showSignIn } from "./views/signin";
 import { showFirstStart } from "./firststartpage";
+import { showFirstWork } from "./firstworkpage";
 import { HttpApi } from "./api/http";
 import { $, html, html as h, morph, mount, onAction, restoreBusy, busyWhile, swUrl } from "./core/html";
 import { attachLiveMarkdown } from "./core/livemd";
@@ -97,6 +98,7 @@ import { counts as taskCounts, openTrace, renderTasksOverview } from "./views/ta
 import { pageHead } from "./views/pagehead";
 import { modal } from "./core/modal";
 import { doneChip as overseerDoneChip, markDone as markOverseerDone } from "./core/overseer";
+import { taskOfChat } from "./core/worklist";
 import { openSkillSheet } from "./views/skillsheet";
 
 
@@ -132,8 +134,15 @@ async function boot(): Promise<void> {
 
 /** SOLO-01: an admin picks a model first, once. */
 async function enter(server: Server, first: boolean): Promise<void> {
-  if (first) showFirstStart(await fresh(), api, () => void start(server));
-  else await start(server);
+  if (!first) return start(server);
+  showFirstStart(await fresh(), api, async (picked) => {
+    if (!picked) return start(server);
+    // Then a folder and the first task; the app opens on that task.
+    showFirstWork(await fresh(), api, (task) => {
+      if (task) history.replaceState(null, "", `#task=${encodeURIComponent(task)}`);
+      void start(server);
+    });
+  });
 }
 
 function showUnreachable(el: HTMLElement, retry: () => void): void {
@@ -460,7 +469,7 @@ function render(s: AppState, prev: AppState): void {
   }
   // LOOK-01: the route of the task this chat belongs to.
   if (changed(s, prev, ["tasks", "activeChatId", "taskCosts"])) {
-    const own = s.activeChatId ? s.tasks.find((x) => x.chatId === s.activeChatId) : undefined;
+    const own = taskOfChat(s.tasks, s.activeChatId);
     const line = own ? renderRoute(own, s.taskCosts?.taskId === own.id ? s.taskCosts.cost : null) : h``;
     if (line.value !== lastRoute) { lastRoute = line.value; mount($("#route-slot"), line); }
   }

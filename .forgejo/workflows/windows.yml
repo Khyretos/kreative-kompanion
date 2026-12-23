@@ -8,6 +8,8 @@ on:
     paths:
       - machine-stats/**
       - runner/**
+      - server/assets/install.ps1
+      - tools/test_install_ps1.py
       - .forgejo/workflows/windows.yml
 
 jobs:
@@ -38,3 +40,7 @@ jobs:
       - name: Runner starts
         working-directory: runner
         run: .\target\release\kompanion-runner.exe --version
+
+      # A stand-in for the runner and temporary folders: the runner that lives on this PC is not touched.
+      - name: The PowerShell line that installs it
+        run: python tools\test_install_ps1.py
