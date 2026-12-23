@@ -228,6 +228,10 @@ pub fn review(text: &str) -> Review {
         }
     }
 
+    if let Some(said) = text_of_broken(text) {
+        return Review { ok: false, findings: vec![Note::said(said)] };
+    }
+
     // Fallback: check for "LGTM" or "looks good"
     let lower_text = text.to_lowercase();
     let has_good = lower_text.contains("lgtm") || lower_text.contains("looks good");
@@ -239,6 +243,18 @@ pub fn review(text: &str) -> Review {
     // ok false with the whole trimmed text (first 2000 chars) as one finding
     let finding = text.trim().chars().take(2000).collect::<String>();
     Review { ok: false, findings: vec![Note::said(finding)] }
+}
+
+/// What the reviewer says in JSON with a mistake (a quote that is not escaped, an end that is missing): the user and the
+/// next round read the sentence, not the JSON around it. Everything after the first "text" is kept, so nothing is lost.
+fn text_of_broken(text: &str) -> Option<String> {
+    let (before, rest) = text.split_once("\"text\":")?;
+    if !before.contains("\"ok\"") {
+        return None;
+    }
+    let said = rest.trim().trim_start_matches('"').trim_end_matches(|c: char| c.is_whitespace() || "`}]".contains(c));
+    let said = said.strip_suffix('"').unwrap_or(said).replace("\\n", "\n").replace("\\\"", "\"");
+    Some(said.trim().chars().take(2000).collect()).filter(|s: &String| !s.is_empty())
 }
 
 #[cfg(test)]
@@ -396,5 +412,17 @@ More text."#;
         let plan = plan(r#"[{"step": "add the button", "done_when": "the button shows", "area": "worker/web"}, "write the docs"]"#);
         assert_eq!(plan[0].area, "worker/web");
         assert_eq!(plan[1].area, "");
+    }
+
+    /// Both came from a local model: a quote inside the sentence, and an answer without its end.
+    #[test]
+    fn a_review_with_a_mistake_in_its_json_reads_as_a_sentence() {
+        let r = review(r#"{"ok": false, "findings": [{"file": "prices.py", "quote": "def d(a):\n    return a", "text": "The task's "Done when" says that `d` has a \"test\"."}]}"#);
+        assert!(!r.ok);
+        assert_eq!(r.findings[0].text, "The task's \"Done when\" says that `d` has a \"test\".");
+        let r = review(r#"{"ok": false, "findings": [{"file": "prices.py", "text": "No commit is shown."}"#);
+        assert_eq!((r.ok, r.findings[0].text.as_str()), (false, "No commit is shown."));
+        let r = review(r#"{"ok": true, "findings": [{"text": "looks good "but" broken"}]"#);
+        assert!(!r.ok, "a broken answer never passes a task");
     }
 }
