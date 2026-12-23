@@ -1,7 +1,7 @@
 //! SHIP-01: the work of a task becomes a commit, is pushed to its own branch and gets a pull request. Only the task's
 //! branch is pushed, never by force; the logins are the ones git itself has on this computer.
 //! (Claude wrote this after three failed model drafts; `login_in` and the pushed branch are the model's.)
-use super::{check_name, git, is_tree, top_of};
+use super::{add_all, check_name, git, guard, is_tree, no_hooks, top_of};
 use std::path::Path;
 
 /// Where the work goes: the remote, the branch it goes into, and the site (its address, "owner/repo") when the remote is one.
@@ -98,7 +98,8 @@ fn env(k: &str, v: &str) -> (String, String) {
 
 /// Runs git as the user (their name, their logins) with a time limit, without the repo's hooks and without asking anything.
 fn run(dir: &Path, args: &[&str], mut envs: Vec<(String, String)>, seconds: u64) -> Result<(), String> {
-    let mut all = vec!["-c".to_string(), format!("core.hooksPath={}", if cfg!(windows) { "NUL" } else { "/dev/null" }), "-c".into(), "diff.ignoreSubmodules=dirty".into()];
+    let mut all = vec!["-c".to_string(), format!("core.hooksPath={}", if cfg!(windows) { "NUL" } else { "/dev/null" }), "-c".into(), "diff.ignoreSubmodules=dirty".into(), "-c".into(), "core.fsmonitor=false".into()];
+    envs.extend(no_hooks(dir, args));
     all.extend(args.iter().map(|a| a.to_string()));
     envs.extend([env("GIT_TERMINAL_PROMPT", "0"), env("SSH_ASKPASS_REQUIRE", "never"), env("GCM_INTERACTIVE", "never")]);
     if !cfg!(windows) {
@@ -123,8 +124,9 @@ pub fn commit(folder: &Path, name: &str, message: &str) -> Result<bool, String> 
     if !is_tree(folder, &top) {
         return Err("this task has no copy here".into());
     }
-    run(&top, &["add", "--all", "--", ":/"], vec![], 120)?;
-    if git(&top, &["diff", "--cached", "--quiet"]).is_ok() {
+    guard(&top, None)?;
+    add_all(&top, None, |args| run(&top, args, vec![], 120))?;
+    if git(&top, &["diff", "--cached", "--quiet", "--no-ext-diff", "--no-textconv"]).is_ok() {
         return Ok(false);
     }
     // Signing would open a window for the key's password, and nobody may be there to type it.

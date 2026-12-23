@@ -48,7 +48,7 @@ struct Parts {
     git: PathBuf,
     /// Shown as the copy's `.git` file: it points at `git`.
     link: PathBuf,
-    /// Their home folder, with the caches of their build tools; the tasks of one project share it.
+    /// Their home folder, with the caches of their build tools. Each task has its own.
     home: PathBuf,
     /// Their /tmp.
     tmp: PathBuf,
@@ -74,8 +74,13 @@ fn run_by(program: &str, copy: &Copy, cwd: &Path, command: &str, envs: &[(String
         Ok(r) => r,
         Err(e) => return refuse(e),
     };
+    let home = crate::platform::home_dir();
+    let shield = shield_args(&parts, copy, cwd, envs, &std::env::var("PATH").unwrap_or_default(), &home);
+    if let Err(e) = clear_way(&parts.home, Path::new(&home), &shield) {
+        return refuse(e);
+    }
     let args = |script: &str, more: &[&str]| -> Vec<String> {
-        let mut a = shield_args(&parts, copy, cwd, envs, &std::env::var("PATH").unwrap_or_default(), &crate::platform::home_dir());
+        let mut a = shield.clone();
         a.extend(["sh", "-c", script, "sh"].iter().chain(more).map(|s| s.to_string()));
         a
     };
@@ -98,7 +103,8 @@ fn run_by(program: &str, copy: &Copy, cwd: &Path, command: &str, envs: &[(String
 
 /// The runner moves the branch too (a commit from the app, work of another task): the commands' own Git follows it.
 /// Files and staged work stay as they are when it did not move.
-const SYNC: &str = r#"[ "$(git rev-parse -q --verify HEAD)" = "$1" ] || git reset -q "$1" >/dev/null"#;
+/// The first time there is no list of files yet (the index): without one, Git would take every file for deleted.
+const SYNC: &str = r#"[ -f "$(git rev-parse --git-path index)" ] && [ "$(git rev-parse -q --verify HEAD)" = "$1" ] || git reset -q "$1" >/dev/null"#;
 
 /// The new commits: their last one on a line, then a pack with everything the project does not have yet.
 const EXPORT: &str = r#"h=$(git rev-parse -q --verify 'HEAD^{commit}') && [ "$h" != "$1" ] || exit 0
@@ -112,7 +118,7 @@ fn prepare(copy: &Copy, branch: &str) -> Result<Parts, String> {
     let parts = Parts {
         git: at.join("git").join(&copy.name),
         link: at.join("git").join(format!("{}.link", copy.name)),
-        home: at.join("home"),
+        home: at.join("home").join(&copy.name),
         tmp: at.join("tmp").join(&copy.name),
         objects: objects(&copy.folder)?,
     };
@@ -234,6 +240,38 @@ fn shield_args(parts: &Parts, copy: &Copy, cwd: &Path, envs: &[(String, String)]
     a
 }
 
+/// Folders are shown inside the task's home folder, and bubblewrap makes the places for them before the wall is closed.
+/// A link that a task left on the way there could lead it to the user's files, so links on those ways go first.
+fn clear_way(own: &Path, home: &Path, args: &[String]) -> Result<(), String> {
+    for w in args.windows(3).filter(|w| w[0].starts_with("--bind") || w[0].starts_with("--ro-bind")) {
+        let Ok(rest) = Path::new(&w[2]).strip_prefix(home) else { continue };
+        let mut at = own.to_path_buf();
+        for part in rest.components() {
+            at.push(part);
+            match fs::symlink_metadata(&at) {
+                Ok(m) if m.file_type().is_symlink() => fs::remove_file(&at).map_err(|e| format!("{}: {e}", at.display()))?,
+                Ok(_) => {}
+                Err(_) => break,
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether commands of this task ran behind the shield, also when its copy is gone since. Then its files and its branch
+/// are not to be trusted with programs outside.
+pub fn used(folder: &Path, name: &str) -> bool {
+    let at = folder.join(".kompanion/git");
+    at.join(format!("{name}.ready")).exists() || at.join(format!("{name}.was")).exists()
+}
+
+/// The copy `top` starts with work of such a task.
+pub fn remember(folder: &Path, top: &Path) -> Result<(), String> {
+    let name = top.file_name().and_then(|n| n.to_str()).ok_or("no name")?;
+    let at = folder.join(".kompanion/git");
+    fs::create_dir_all(&at).and_then(|()| fs::write(at.join(format!("{name}.was")), "")).map_err(|e| format!("{}: {e}", at.display()))
+}
+
 /// Brings the commits of the commands into the project. What comes out of the shield is only data here: a commit name
 /// and a pack, and the project's Git checks both. The branch moves only from where it was.
 fn take_over(program: &str, copy: &Copy, branch: &str, tip: &str, export: &[String]) -> Result<(), String> {
@@ -254,7 +292,8 @@ fn take_over(program: &str, copy: &Copy, branch: &str, tip: &str, export: &[Stri
     // Everything the commit needs is there now.
     git(&copy.folder, &["rev-list", "--objects", "--quiet", &new, &format!("^{tip}")])?;
     git(&copy.folder, &["update-ref", branch, &new, tip])?;
-    git(&copy.top, &["reset", "-q"]).map(|_| ())
+    // Only the list of files follows; `git reset` would also read the files, with the filters of the user.
+    git(&copy.top, &["read-tree", "--reset", "HEAD"]).map(|_| ())
 }
 
 fn store(folder: &Path, pack: &mut impl Read) -> Result<(), String> {
@@ -271,10 +310,12 @@ fn store(folder: &Path, pack: &mut impl Read) -> Result<(), String> {
 /// The copy is gone: so is what its commands had.
 pub fn forget(folder: &Path, name: &str) {
     let at = folder.join(".kompanion");
-    let _ = fs::remove_file(at.join("git").join(format!("{name}.ready")));
+    let ready = at.join("git").join(format!("{name}.ready"));
+    let _ = fs::rename(ready, at.join("git").join(format!("{name}.was")));
     let _ = fs::remove_file(at.join("git").join(format!("{name}.link")));
     let _ = fs::remove_dir_all(at.join("git").join(name));
     let _ = fs::remove_dir_all(at.join("tmp").join(name));
+    let _ = fs::remove_dir_all(at.join("home").join(name));
 }
 
 #[cfg(test)]

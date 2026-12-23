@@ -178,3 +178,35 @@ fn without_the_right_to_run_commands_no_program_of_the_project_starts() {
     assert!(no_programs(&r, "t1").unwrap_err().contains("submodules"));
     assert!(no_programs(&r, "../t1").is_err(), "only a task's own copy");
 }
+
+#[test]
+fn a_repository_inside_the_copy_is_saved_as_its_commit() {
+    let (r, copy) = start("inside");
+    let inner = copy.join("inner");
+    fs::create_dir_all(&inner).unwrap();
+    sh(&inner, &["init", "-q"]);
+    fs::write(inner.join("f.txt"), "1\n").unwrap();
+    sh(&inner, &["add", "f.txt"]);
+    sh(&inner, &["commit", "-q", "-m", "one"]);
+    super::super::ship::commit(&r, "t1", "With a repository").unwrap();
+    fs::write(inner.join("f.txt"), "2\n").unwrap();
+    sh(&inner, &["commit", "-q", "-a", "-m", "two"]);
+    let two = sh(&inner, &["rev-parse", "HEAD"]);
+    let mark = r.join("ran");
+    let trap = format!("touch '{}'", mark.display().to_string().replace('\\', "/"));
+    fs::write(inner.join(".gitattributes"), "* filter=x\n").unwrap();
+    fs::write(inner.join("f.txt"), "3\n").unwrap();
+    sh(&inner, &["config", "filter.x.clean", &format!("{trap}; cat")]);
+    sh(&inner, &["config", "core.fsmonitor", &trap]);
+    let p = save_point(&r, "t1", "x").unwrap().unwrap();
+    super::super::changes(&r, "t1").unwrap();
+    assert!(super::super::ship::commit(&r, "t1", "Moved").unwrap());
+    assert!(!mark.exists());
+    for place in [format!("refs/kompanion/t1/{}", p.id), "kompanion/t1".into()] {
+        assert_eq!(sh(&r, &["rev-parse", &format!("{place}:inner")]), two, "{place}");
+    }
+    fs::remove_dir_all(&inner).unwrap();
+    assert!(super::super::ship::commit(&r, "t1", "Gone").unwrap());
+    assert_eq!(sh(&r, &["ls-tree", "--name-only", "kompanion/t1"]), ".gitignore\na.txt\nsub");
+    let _ = fs::remove_dir_all(&r);
+}

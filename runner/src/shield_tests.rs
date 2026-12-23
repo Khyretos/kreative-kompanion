@@ -56,6 +56,144 @@ fn without_the_shield_nothing_runs() {
     let _ = fs::remove_dir_all(&base);
 }
 
+/// As if a command of the task ran behind the shield: from then on its files are not trusted outside.
+fn worked(copy: &Copy) {
+    fs::create_dir_all(copy.folder.join(".kompanion/git")).unwrap();
+    fs::write(copy.folder.join(".kompanion/git").join(format!("{}.ready", copy.name)), "").unwrap();
+}
+
+/// A program that leaves a mark when it runs, as a command for a setting of Git.
+fn marks(base: &Path) -> (PathBuf, String) {
+    let mark = base.join("ran");
+    let command = format!("touch '{}'", mark.display().to_string().replace('\\', "/"));
+    (mark, command)
+}
+
+/// Everything the app does with a copy: look, save, go back, compare, commit, build on it, remove.
+fn all_steps(copy: &Copy) -> Vec<(&'static str, Result<(), String>)> {
+    use crate::tasktree::{changes, diff, ensure, points, remove, ship};
+    let (f, n) = (&copy.folder, copy.name.as_str());
+    let base = git(f, &["rev-parse", "main"]).unwrap();
+    vec![
+        ("changes", changes(f, n).map(|_| ())),
+        ("save", points::save_point(f, n, "x").map(|_| ())),
+        ("restore", points::restore(f, n, "1").map(|_| ())),
+        ("diff", diff(f, n, &base).map(|_| ())),
+        ("commit", ship::commit(f, n, "Work").map(|_| ())),
+        ("build on it", ensure(f, "t2", &[n.to_string()]).map(|_| ())),
+        ("remove", remove(f, n, true).map(|_| ())),
+        ("again", ensure(f, n, &[]).map(|_| ())),
+    ]
+}
+
+#[test]
+fn hooks_that_the_settings_name_do_not_run_in_a_copy() {
+    let (base, copy) = start("hooks");
+    let (mark, trap) = marks(&base);
+    for on in ["post-index-change", "reference-transaction", "prepare-commit-msg", "pre-commit", "post-commit", "post-checkout", "post-merge"] {
+        git(&copy.folder, &["config", &format!("hook.a=b.{on}.event"), on]).unwrap();
+        git(&copy.folder, &["config", &format!("hook.a=b.{on}.command"), &trap]).unwrap();
+    }
+    fs::write(copy.top.join("b.txt"), "two\n").unwrap();
+    for (step, done) in all_steps(&copy) {
+        assert_eq!(done, Ok(()), "{step}");
+        assert!(!mark.exists(), "{step} ran a hook");
+    }
+    let _ = fs::remove_dir_all(&base);
+}
+
+/// The user's own filter or merge driver may start a script of the project, and in the copy that script is the task's.
+#[test]
+fn a_program_from_the_files_of_a_copy_never_starts_outside() {
+    for (kind, set, attribute) in [("clean", "filter.x.clean", "filter=x"), ("smudge", "filter.x.smudge", "filter=x"), ("process", "filter.x.process", "filter=x"), ("driver", "merge.x.driver", "merge=x")] {
+        let (base, copy) = start(kind);
+        let (mark, trap) = marks(&base);
+        fs::write(copy.top.join("b.txt"), "two\n").unwrap();
+        crate::tasktree::points::save_point(&copy.folder, "t1", "before").unwrap().unwrap();
+        worked(&copy);
+        git(&copy.folder, &["config", set, "sh ./tool.sh"]).unwrap();
+        // As long as no file asks for it, all goes on as usual.
+        assert!(crate::tasktree::changes(&copy.folder, "t1").is_ok(), "{kind}");
+        fs::write(copy.top.join("tool.sh"), format!("{trap}\ncat\n")).unwrap();
+        fs::write(copy.top.join(".gitattributes"), format!("*.txt {attribute}\n")).unwrap();
+        fs::write(copy.top.join("a.txt"), "changed\n").unwrap();
+        for (step, done) in all_steps(&copy) {
+            assert!(!mark.exists(), "{step} started {set}");
+            match step {
+                "remove" | "again" => {} // its last commit has no such file
+                _ => assert!(done.unwrap_err().contains("shield off"), "{kind}: {step}"),
+            }
+        }
+        let _ = fs::remove_dir_all(&base);
+    }
+}
+
+#[test]
+fn a_branch_of_such_a_task_starts_nothing_either() {
+    let (base, copy) = start("branch");
+    let (mark, trap) = marks(&base);
+    fs::write(copy.top.join("tool.sh"), format!("{trap}\ncat\n")).unwrap();
+    fs::write(copy.top.join(".gitattributes"), "*.txt filter=x\n").unwrap();
+    crate::tasktree::ship::commit(&copy.folder, "t1", "Trap").unwrap();
+    worked(&copy);
+    git(&copy.folder, &["config", "filter.x.smudge", "sh ./tool.sh"]).unwrap();
+    git(&copy.folder, &["config", "filter.x.clean", "sh ./tool.sh"]).unwrap();
+    crate::tasktree::remove(&copy.folder, "t1", true).unwrap();
+    assert!(crate::tasktree::ensure(&copy.folder, "t1", &[]).unwrap_err().contains("shield off"));
+    assert!(crate::tasktree::ensure(&copy.folder, "t2", &["t1".into()]).unwrap_err().contains("shield off"));
+    assert!(!mark.exists());
+    // Git LFS works on the content alone.
+    git(&copy.folder, &["config", "filter.x.smudge", "git-lfs smudge -- %f"]).unwrap();
+    git(&copy.folder, &["config", "filter.x.clean", "git-lfs clean -- %f"]).unwrap();
+    assert_eq!(crate::tasktree::no_programs_from(&copy.folder, "t1", &copy.folder, Some("kompanion/t1")), Ok(()));
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[cfg(unix)]
+#[test]
+fn links_and_strange_names_stay_in_the_copy() {
+    use crate::tasktree::{points, ship};
+    let (base, copy) = start("names");
+    let link = |to: &Path, at: &str| std::os::unix::fs::symlink(to, copy.top.join(at)).unwrap();
+    fs::create_dir(copy.top.join("d")).unwrap();
+    fs::write(copy.top.join("d/login"), "mine\n").unwrap();
+    for odd in ["-rf", ":(top)x", ":!a.txt", "new\nline", "é", "--source=HEAD", " "] {
+        fs::write(copy.top.join(odd), "odd\n").unwrap();
+    }
+    let p = points::save_point(&copy.folder, "t1", "x").unwrap().unwrap();
+    // The folder becomes a link to the user's files: going back must not write through it.
+    fs::remove_dir_all(copy.top.join("d")).unwrap();
+    link(&base, "d");
+    link(&base.join("login"), "secret");
+    assert!(ship::commit(&copy.folder, "t1", "Links").unwrap());
+    assert_eq!(git(&copy.folder, &["show", "kompanion/t1:secret"]).unwrap(), base.join("login").display().to_string(), "the link, not what it leads to");
+    assert_eq!(git(&copy.folder, &["show", "kompanion/t1:new\nline"]).unwrap(), "odd");
+    points::restore(&copy.folder, "t1", &p.id).unwrap();
+    assert_eq!(fs::read_to_string(copy.top.join("d/login")).unwrap(), "mine\n");
+    assert_eq!(fs::read_to_string(base.join("login")).unwrap(), "secret");
+    let _ = fs::remove_dir_all(&base);
+}
+
+/// A setting of the project may include a file of the project. In a copy it is still the user's file that counts.
+#[test]
+fn settings_never_come_from_the_copy() {
+    let (base, copy) = start("include");
+    let (mark, trap) = marks(&base);
+    fs::write(copy.folder.join("shared.cfg"), "[user]\n\tname = Ada\n").unwrap();
+    git(&copy.folder, &["config", "include.path", "../shared.cfg"]).unwrap();
+    worked(&copy);
+    let bad = format!("[core]\n\tfsmonitor = \"{trap}\"\n\tsshCommand = \"{trap}\"\n[filter \"x\"]\n\tclean = \"{trap}\"\n[diff]\n\texternal = \"{trap}\"\n");
+    for name in ["shared.cfg", ".gitconfig", ".lfsconfig", ".gitmodules"] {
+        fs::write(copy.top.join(name), &bad).unwrap();
+    }
+    fs::write(copy.top.join(".gitattributes"), "* filter=x diff=x\n").unwrap();
+    for (step, done) in all_steps(&copy) {
+        assert_eq!(done, Ok(()), "{step}");
+        assert!(!mark.exists(), "{step}");
+    }
+    let _ = fs::remove_dir_all(&base);
+}
+
 /// These start real programs behind the real shield: Linux with bubblewrap, as in the build's own container.
 #[cfg(target_os = "linux")]
 mod real {
@@ -107,6 +245,7 @@ mod real {
     fn commits_come_over_and_the_users_stash_and_branch_stay() {
         let (base, copy) = start("commit");
         let (main, stash, first) = (git(&copy.folder, &["rev-parse", "main"]).unwrap(), git(&copy.folder, &["stash", "list"]).unwrap(), head(&copy));
+        assert_eq!(ok(&copy, "git status --porcelain"), "", "nothing changed yet");
         ok(&copy, "echo two > b.txt && git add b.txt");
         assert_eq!(ok(&copy, "git diff --cached --name-only"), "b.txt", "staged work is still staged at the next command");
         ok(&copy, "git commit -q -m 'Add b' && echo three > c.txt && git add -A && git commit -q -m 'Add c'");
@@ -153,11 +292,26 @@ mod real {
         let _ = fs::remove_file(&mark); // the shield has a folder of that name of its own; the real one is what counts
         crate::tasktree::changes(&copy.folder, "t1").unwrap();
         crate::tasktree::points::save_point(&copy.folder, "t1", "x").unwrap();
-        assert!(!mark.exists());
+        crate::tasktree::diff(&copy.folder, "t1", &head(&copy)).unwrap();
+        ok(&copy, "echo 3 > sub/f && echo 2 > a.y");
+        crate::tasktree::ship::commit(&copy.folder, "t1", "From the app").unwrap();
+        assert!(!mark.exists(), "a repository inside the copy started a program");
         // Without a last commit, or with rubbish for one, the branch stays where it was.
         let now = head(&copy);
         sh(&copy, "d=$(git rev-parse --git-dir); echo rubbish > $d/HEAD");
         assert_eq!(head(&copy), now);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// bubblewrap makes the places for the folders it shows while the real disk is still there under another name.
+    #[test]
+    fn a_link_in_the_tasks_home_leads_nowhere() {
+        let (base, copy) = start("way");
+        let name = base.file_name().unwrap().to_str().unwrap().to_string();
+        let far = base.join("far");
+        sh(&copy, &format!("mv ~/{name} ~/aside && ln -s /oldroot{} ~/{name}; ln -s /oldroot{} ~/.cargo", far.display(), far.display()));
+        assert_eq!(ok(&copy, "cat a.txt"), "one");
+        assert!(!far.exists());
         let _ = fs::remove_dir_all(&base);
     }
 
