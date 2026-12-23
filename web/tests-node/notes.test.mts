@@ -61,3 +61,14 @@ test("a line that stands in the file more than once is not guessed", () => {
   assert.deepEqual([at("Ok(())").file, at("Ok(())").line], ["c.rs", undefined]);
   assert.equal(at("Err(1)").line, 5);
 });
+
+test("a short file name that fits more files: the whole name wins, else the line decides", () => {
+  const of = (path: string, line: string) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1,1 +1,2 @@\n one\n+${line}\n`;
+  const all = parsePatch(of("a/mod.rs", "in a") + of("b/mod.rs", "in b") + of("mod.rs", "in top"));
+  const at = (file: string, quote: string) => { const n = placeNotes(all, [{ text: "t", file, quote }])[0]; return [n.file, n.line]; };
+  assert.deepEqual(at("mod.rs", "in top"), ["mod.rs", 2]);
+  assert.deepEqual(at("mod.rs", "in b"), ["mod.rs", undefined]);
+  const two = all.slice(0, 2), in2 = (quote: string) => { const n = placeNotes(two, [{ text: "t", file: "mod.rs", quote }])[0]; return [n.file, n.line]; };
+  assert.deepEqual(in2("in b"), ["b/mod.rs", 2]);
+  assert.deepEqual(in2("one"), ["mod.rs", undefined]);
+});
