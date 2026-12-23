@@ -308,7 +308,7 @@ pub fn summary(job: &Value) -> String {
             format!("{} {} with {}", s("action"), names.join(", "), s("manager"))
         }
         "reload" => format!("reload {}", s("what")),
-        "task_tree" => format!("Give the task its own copy of {} (git worktree and branch)", s("folder")),
+        "task_tree" => format!("Give the task its own copy of {} (git worktree and branch), with saved points to go back to", s("folder")),
         "system_info" => "Show system info".to_string(),
         super::spawn::NAME => super::spawn::summary(job),
         other => format!("Run {other}"),
@@ -484,6 +484,7 @@ mod tests {
         let job = json!({"tool": "task_tree", "action": "ensure", "folder": "/home/k/app", "name": "x-1"});
         assert_eq!(grant_for(&job), Some(("/home/k/app".into(), vec!["write", "shell"])));
         assert_eq!(grant_for(&json!({"tool": "task_tree", "folder": "/home/k/../x"})), None);
+        assert!(summary(&job).contains("saved points"), "the yes to the copy covers them, so the card must say so");
         let file = |p: &str| grant_for(&json!({"tool": "read_file", "path": p})).map(|g| g.0);
         assert_eq!(file("C:\\Users\\k\\app\\a.py").as_deref(), Some("C:\\Users\\k\\app"));
         assert_eq!((file("C:\\a.py").as_deref(), file("C:a.py")), (Some("C:\\"), None));

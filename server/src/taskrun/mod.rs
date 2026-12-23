@@ -655,17 +655,15 @@ async fn own_copy(s: &AppState, r: &mut Run) -> Result<(), String> {
     Ok(())
 }
 
-/// UNDO-01: keeps the copy's files as they are now, to go back to later. Best effort: a run never stops or asks
-/// for a missing point.
+/// UNDO-01: keeps the copy's files as they are now, to go back to later. Best effort: a run never stops for a
+/// missing point. It does not ask either: the user's yes to this run's own copy (or a standing grant) covers it,
+/// and the card says so. With only read and write on the folder, as the first start gives, there would be no undo.
 async fn save_point(s: &AppState, r: &Run, label: &str) {
     let Some(name) = r.branch.as_deref().and_then(|b| b.strip_prefix("kompanion/")) else { return };
     if !pcagent::tools::runner_points(s.host.runner_version(&r.machine_id).as_deref()) {
         return;
     }
     let job = json!({ "tool": "task_tree", "action": "save", "folder": copy::users_folder(&r.folder), "name": name, "label": label });
-    if !pcagent::covered(s, &r.machine_id, &job).await {
-        return;
-    }
     let (state, result) = pcagent::by_user(s, &r.user_id, &r.machine_id, &job).await;
     if state != "done" {
         tracing::warn!("no saved point for task {}: {result}", r.task_id);
