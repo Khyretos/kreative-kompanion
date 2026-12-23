@@ -406,6 +406,13 @@ async fn finish_with(s: &AppState, r: &Run, state: &str, step: &str, replan: boo
     crate::notify::task_changed_at(s.db.clone(), r.user_id.clone(), r.task_id.clone(), r.title.clone(), "running".into(), state.into(), hash);
 }
 
+/// The first answer with steps in it. A small model sometimes gets stuck on one word or date; asked again it mostly
+/// answers well, so an answer without steps gets one more try.
+async fn first_plan<F: Future<Output = Result<String, String>>>(ask: impl Fn() -> F) -> Result<Vec<parse::PlanStep>, String> {
+    let steps = parse::plan(&ask().await?);
+    if steps.is_empty() { Ok(parse::plan(&ask().await?)) } else { Ok(steps) }
+}
+
 /// One answer from a model, without tools (plans and reviews), recorded with the run.
 async fn ask_model(s: &AppState, r: &Run, role: &RoleAssignment, reason: &str, system: &str, user: &str) -> Result<String, String> {
     let Some(p) = s.provider(&role.provider_id) else {
@@ -809,30 +816,22 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
         r.machine_name,
         crate::capabilities::summary(&s, &r.user_id).await
     );
-    let plan_text = match ask_model(
-        &s,
-        &r,
-        &r.orchestrator,
-        "Plan the task.",
-        &format!(
-            "You plan coding and admin tasks on the user's computer. Answer only with a JSON array of 1 to 6 steps, each \
-             {{\"step\": \"...\", \"done_when\": \"...\", \"area\": \"...\"}}. A step is one change the user would notice (\"add char_count \
-             to textutil.py\"), never only opening, reading or finding something, and never running the tests or the \
-             check: that runs by itself afterwards. done_when is one fact the worker can see, such as \"textutil.py \
-             defines char_count\". A small task is one or two steps. area is the kind of work, one of: {}.",
-            areas.join(", ")
-        ),
-        &plan_user,
-    )
-    .await
-    {
-        Ok(t) => t,
+    let plan_system = format!(
+        "You plan coding and admin tasks on the user's computer. Answer only with a JSON array of 1 to 6 steps, each \
+         {{\"step\": \"...\", \"done_when\": \"...\", \"area\": \"...\"}}. A step is one change the user would notice (\"add char_count \
+         to textutil.py\"), never only opening, reading or finding something, and never running the tests or the \
+         check: that runs by itself afterwards. done_when is one fact the worker can see, such as \"textutil.py \
+         defines char_count\". A small task is one or two steps. area is the kind of work, one of: {}.",
+        areas.join(", ")
+    );
+    let run: &Run = r;
+    let steps = match first_plan(|| ask_model(s, run, &run.orchestrator, "Plan the task.", &plan_system, &plan_user)).await {
+        Ok(steps) => steps,
         Err(e) => {
             note(&s, &r, &format!("Planning failed: {e}")).await;
             return Outcome::Failed("planning failed".into());
         }
     };
-    let steps = parse::plan(&plan_text);
     if steps.is_empty() {
         note(&s, &r, "I couldn't make a plan; the task description may need more detail.").await;
         return Outcome::Failed("no plan".into());
@@ -1120,6 +1119,27 @@ mod tests {
         assert!(s.starts_with("Do step 1.\n\nContext added while this task runs"));
         assert!(s.contains("- Use port 8095"));
         assert_eq!(with_notes("Do step 1.".into(), &[]), "Do step 1.");
+    }
+
+    #[tokio::test]
+    async fn an_answer_without_steps_is_asked_for_once_more() {
+        let asked = &std::cell::Cell::new(0);
+        let run = |answers: &'static [&'static str]| {
+            asked.set(0);
+            first_plan(move || {
+                let n = asked.get();
+                asked.set(n + 1);
+                async move { Ok(answers[n].to_string()) }
+            })
+        };
+        let stuck = "2023-01-15T18:00:00.000Z\n2023-01-15T18:00:00.000Z";
+        assert_eq!(run(&[stuck, r#"["Add rate"]"#]).await.unwrap()[0].what, "Add rate");
+        assert_eq!(asked.get(), 2);
+        assert!(run(&[stuck, stuck]).await.unwrap().is_empty());
+        assert_eq!(asked.get(), 2, "not a third time");
+        assert_eq!(run(&[r#"["Add rate"]"#]).await.unwrap().len(), 1);
+        assert_eq!(asked.get(), 1, "a good answer is asked for once");
+        assert_eq!(first_plan(|| async { Err("no answer".to_string()) }).await, Err("no answer".to_string()));
     }
 
     #[test]
