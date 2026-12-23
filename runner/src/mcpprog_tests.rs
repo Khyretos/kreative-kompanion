@@ -105,6 +105,18 @@ fn a_question_behind_one_that_hangs_gets_a_new_program() {
         assert!(t.elapsed() < Duration::from_secs(12));
         assert!(hangs.join().unwrap().is_err());
     });
+    // Taken back while a question waits behind another one: it does not start again for that question.
+    std::thread::scope(|s| {
+        s.spawn(|| ask(&f, "behind", "tools/call", json!({"name": "sleep", "arguments": {}}), Duration::from_secs(3)));
+        std::thread::sleep(Duration::from_millis(500));
+        let waits = s.spawn(|| count(&f, "behind"));
+        std::thread::sleep(Duration::from_millis(500));
+        programs::forget(&f, "behind").unwrap();
+        stop("behind");
+        assert!(waits.join().unwrap().unwrap_err().contains("not allowed"));
+    });
+    assert!(!lock(&OPEN).get_or_insert_default().contains_key("behind"));
+    programs::allow(&f, python("behind", &d)).unwrap();
     // More than a pipe holds, to a program that does not read: the time limit still counts.
     let t = Instant::now();
     std::thread::scope(|s| {
