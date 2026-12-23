@@ -19,7 +19,9 @@ jobs:
       image: oxsecurity/megalinter-cupcake:v9
     env:
       # Coder (OVMS on kireserver) through the model-relay; OVMS wants its API key.
-      MODEL_URL: http://192.168.178.103:11435/v3/chat/completions
+      # MODEL_RELAY_URL (Actions secret): the relay's OpenAI-compatible base URL, ending in /v3.
+      MODEL_RELAY_URL: ${{ secrets.MODEL_RELAY_URL }}
+      MODEL_URL: ${{ secrets.MODEL_RELAY_URL }}/chat/completions
       FIX_API_KEY: ${{ secrets.OVMS_API_KEY }}
       CI_RAW: ${{ github.server_url }}/khyretos/kompas-ci/raw/branch/main
       DEFAULT_WORKSPACE: ${{ github.workspace }}
@@ -31,6 +33,8 @@ jobs:
       API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
       BASE: ${{ github.ref_name }}
     steps:
+      - name: Check the settings
+        run: test -n "$MODEL_RELAY_URL" || { echo "Set the Actions secret MODEL_RELAY_URL (see the top of this job)"; exit 1; }
       - name: Check out (plain git, push access)
         run: |
           git init -q . && git config core.autocrlf false   # the image sets autocrlf=true: whole-file CRLF diffs

@@ -52,9 +52,9 @@ class Reachable(unittest.TestCase):
             "http://ovms:8000/v3",
             has=lambda name: name == "ovms-queue",
             dns=fake_dns(set()),
-            ip_of=lambda name: {"ovms-queue": "172.16.1.18"}.get(name),
+            ip_of=lambda name: {"ovms-queue": "172.20.0.5"}.get(name),
         )
-        self.assertEqual(url, "http://172.16.1.18:8000/v3")
+        self.assertEqual(url, "http://172.20.0.5:8000/v3")
 
     def test_without_a_queue_a_resolving_host_is_kept(self):
         url = pipeline.reachable(
@@ -82,7 +82,7 @@ class DockerInspect(unittest.TestCase):
         calls = []
 
         class Done:
-            stdout = "172.16.1.18 172.16.41.3\n"
+            stdout = "172.20.0.5 172.21.0.5\n"
             returncode = 0
 
         def fake_run(args, **kw):
@@ -99,7 +99,7 @@ class DockerInspect(unittest.TestCase):
             )
         finally:
             pipeline.subprocess.run = real
-        self.assertEqual(url, "http://172.16.1.18:8000/v3")
+        self.assertEqual(url, "http://172.20.0.5:8000/v3")
         self.assertEqual(len(calls), 1)
         args, kw = calls[0]
         self.assertIsInstance(args, list)
