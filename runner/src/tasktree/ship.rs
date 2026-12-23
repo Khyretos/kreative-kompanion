@@ -35,6 +35,13 @@ pub fn site_of(url: &str) -> Option<(String, String)> {
             ("https", no_login(host), path)
         }
     };
+    // The ssh name for networks that only let the web port through is not the site itself.
+    let host = match host.as_str() {
+        "ssh.github.com" => "github.com".to_string(),
+        "altssh.gitlab.com" => "gitlab.com".to_string(),
+        "altssh.bitbucket.org" => "bitbucket.org".to_string(),
+        _ => host,
+    };
     let path = path.trim_matches('/');
     let mut parts: Vec<&str> = path.strip_suffix(".git").unwrap_or(path).split('/').collect();
     if host.is_empty() || parts.len() < 2 || parts.iter().any(|p| p.is_empty()) {
@@ -76,8 +83,13 @@ pub fn target(folder: &Path) -> Result<Option<Target>, String> {
     Ok(Some(Target { remote: remote.to_string(), base, site: site_of(&url) }))
 }
 
-fn has_name(top: &Path) -> bool {
-    ["user.name", "user.email"].iter().all(|k| git(top, &["config", k]).is_ok_and(|v| !v.is_empty()))
+/// Only what git does not know about the user.
+fn stand_in(top: &Path) -> Vec<(String, String)> {
+    [("user.name", "NAME", "Kompanion"), ("user.email", "EMAIL", "kompanion@localhost")]
+        .iter()
+        .filter(|(k, _, _)| !git(top, &["config", k]).is_ok_and(|v| !v.is_empty()))
+        .flat_map(|(_, end, v)| ["AUTHOR", "COMMITTER"].map(|w| env(&format!("GIT_{w}_{end}"), v)))
+        .collect()
 }
 
 fn env(k: &str, v: &str) -> (String, String) {
@@ -115,13 +127,8 @@ pub fn commit(folder: &Path, name: &str, message: &str) -> Result<bool, String> 
     if git(&top, &["diff", "--cached", "--quiet"]).is_ok() {
         return Ok(false);
     }
-    let who = if has_name(&top) {
-        vec![]
-    } else {
-        ["AUTHOR", "COMMITTER"].iter().flat_map(|w| [env(&format!("GIT_{w}_NAME"), "Kompanion"), env(&format!("GIT_{w}_EMAIL"), "kompanion@localhost")]).collect()
-    };
     // Signing would open a window for the key's password, and nobody may be there to type it.
-    run(&top, &["-c", "commit.gpgSign=false", "commit", "--quiet", "--no-verify", "-m", message], who, 120)?;
+    run(&top, &["-c", "commit.gpgSign=false", "commit", "--quiet", "--no-verify", "-m", message], stand_in(&top), 120)?;
     Ok(true)
 }
 
@@ -132,7 +139,7 @@ pub fn push(folder: &Path, name: &str, remote: &str) -> Result<(), String> {
     if !git(folder, &["remote"])?.lines().any(|r| r == remote) {
         return Err("that remote is not known here".into());
     }
-    let own_ssh = std::env::var_os("GIT_SSH_COMMAND").is_some() || git(folder, &["config", "core.sshCommand"]).is_ok_and(|c| !c.is_empty());
+    let own_ssh = ["GIT_SSH_COMMAND", "GIT_SSH"].iter().any(|k| std::env::var_os(k).is_some()) || git(folder, &["config", "core.sshCommand"]).is_ok_and(|c| !c.is_empty());
     let envs = if own_ssh { vec![] } else { vec![env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")] };
     let spec = format!("refs/heads/kompanion/{name}:refs/heads/kompanion/{name}");
     run(folder, &["push", "--quiet", "--no-verify", "--no-follow-tags", remote, &spec], envs, 150)
