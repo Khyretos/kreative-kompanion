@@ -105,6 +105,9 @@ No account and no code: start it with `KOMPANION_SOLO=1 docker compose up -d` (o
 <http://localhost:8080>. It answers on this computer only. To use it from other devices later, take the setting out and start
 again: the setup code then makes your account, and everything you made stays yours.
 
+If Docker stops with `invalid IP address: 127.0.0.1:127.0.0.1`, `KOMPANION_PORT` holds an address. With `KOMPANION_SOLO` it is only
+the number, such as `KOMPANION_PORT=8080`: Kompanion adds the address of this computer itself.
+
 The first screen looks for models on this computer (Ollama, LM Studio, llama.cpp, vLLM, Jan) and lets you pick one.
 
 Ollama on Linux answers only programs outside Docker until you tell it otherwise. Run `sudo systemctl edit ollama`, add these
