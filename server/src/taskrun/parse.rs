@@ -28,25 +28,57 @@ fn look(text: &str) -> Result<Option<Value>, ()> {
     first_value(text)
 }
 
-/// Err: there is JSON, but it stops half way or has a mistake. A value inside it is not the answer.
+/// Err: there is JSON, but it stops half way or has a mistake. A value inside it is not the answer; one after it can be,
+/// because code in the prose (`env["HOME" + x]`) looks like JSON with a mistake.
 fn first_value(text: &str) -> Result<Option<Value>, ()> {
-    for (i, _) in text.match_indices(['{', '[']).take(50) {
+    let (mut at, mut broken) = (0, false);
+    for _ in 0..50 {
+        let Some(i) = text[at..].find(['{', '[']).map(|i| at + i) else { break };
         let rest = &text[i..];
-        match serde_json::Deserializer::from_str(rest).into_iter::<Value>().next() {
-            Some(Ok(v)) => return Ok(Some(v)),
+        let mut values = serde_json::Deserializer::from_str(rest).into_iter::<Value>();
+        match values.next() {
+            // After something broken, "[2]" in the prose is no answer: an answer has words in it.
+            Some(Ok(v)) if !broken || rest[..values.byte_offset()].contains('"') => return Ok(Some(v)),
+            Some(Ok(_)) => at = i + values.byte_offset(),
             Some(Err(e)) if e.is_eof() => return Err(()),
             Some(Err(e)) => {
                 // Words in brackets fail at the first word. JSON with a mistake has a string before it.
                 let line: usize = rest.split_inclusive('\n').take(e.line().saturating_sub(1)).map(str::len).sum();
                 let good = (line + e.column()).saturating_sub(1).clamp(1, rest.len());
                 if rest.as_bytes()[1..good].contains(&b'"') {
-                    return Err(());
+                    broken = true;
+                    at = i + closing(rest).ok_or(())?;
+                } else {
+                    at = i + 1;
                 }
             }
-            None => return Ok(None),
+            None => break,
         }
     }
-    Ok(None)
+    if broken { Err(()) } else { Ok(None) }
+}
+
+/// The brackets outside the strings of a piece of JSON: where each one ends, and how deep it is from there on.
+fn depths(json: &str) -> impl Iterator<Item = (usize, i32)> + '_ {
+    let (mut depth, mut in_string, mut escaped) = (0, false, false);
+    json.bytes().enumerate().filter_map(move |(i, b)| {
+        if in_string {
+            (in_string, escaped) = (escaped || b != b'"', !escaped && b == b'\\');
+            return None;
+        }
+        match b {
+            b'"' => in_string = true,
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => depth -= 1,
+            _ => {}
+        }
+        matches!(b, b'{' | b'[' | b'}' | b']').then_some((i + 1, depth))
+    })
+}
+
+/// Where the bracket that `json` starts with is closed.
+fn closing(json: &str) -> Option<usize> {
+    depths(json).find(|(_, depth)| *depth == 0).map(|(end, _)| end)
 }
 
 /// One plan item: a string, or an object with "step"/"title" and an optional
@@ -97,13 +129,43 @@ pub fn plan(text: &str) -> Vec<PlanStep> {
     if real.is_empty() { steps } else { real }
 }
 
+/// A JSON plan that was cut off or has a mistake: every whole "step" or "title" text in it, not its brackets.
+/// As in plan_item, an object with both is one step: its "step".
+fn steps_in_broken(text: &str) -> Vec<String> {
+    let mut keys: Vec<(usize, &str)> = ["\"step\"", "\"title\""].iter().flat_map(|k| text.match_indices(k)).collect();
+    keys.sort_unstable();
+    let mut found: Vec<(bool, String)> = Vec::new();
+    let mut end = 0; // of the last text that was read
+    for (i, key) in keys {
+        let Some(value) = text[i + key.len()..].trim_start().strip_prefix(':') else { continue };
+        if i < end {
+            continue; // words inside that text
+        }
+        let mut strings = serde_json::Deserializer::from_str(value).into_iter::<String>();
+        let what = match strings.next() {
+            Some(Ok(s)) => s.trim().to_string(),
+            Some(Err(e)) if !e.is_eof() => continue,
+            _ => String::new(), // cut off here: its title is not the step either
+        };
+        let is_step = key == "\"step\"";
+        let between: Vec<i32> = depths(&text[end..i]).map(|(_, depth)| depth).collect();
+        let same_object = between.iter().all(|d| *d >= 0) && between.last().is_none_or(|d| *d == 0);
+        match found.last_mut() {
+            Some(last) if same_object => {
+                if is_step && !last.0 {
+                    *last = (true, what);
+                }
+            }
+            _ => found.push((is_step, what)),
+        }
+        end = text.len() - value.len() + strings.byte_offset();
+    }
+    found.into_iter().map(|(_, what)| what).filter(|what| !what.is_empty()).collect()
+}
+
 fn fallback_plan(text: &str) -> Vec<String> {
-    // A JSON plan that was cut off or has a mistake: every whole "step" or "title" text in it, not its brackets.
     if look(text).is_err() {
-        let mut keys: Vec<usize> = ["\"step\"", "\"title\""].iter().flat_map(|k| text.match_indices(k).map(|(i, k)| i + k.len())).collect();
-        keys.sort_unstable();
-        let after = |i: usize| text[i..].trim_start().strip_prefix(':');
-        let cut: Vec<String> = keys.into_iter().filter_map(|i| serde_json::Deserializer::from_str(after(i)?).into_iter::<String>().next()?.ok()).collect();
+        let cut = steps_in_broken(text);
         if !cut.is_empty() {
             return cut;
         }
@@ -318,6 +380,24 @@ More text."#;
         assert_eq!(json_in("{\"ok\": false, \"findings\": [{\"text\": \"a\"}, {\"te"), None);
         assert_eq!(json_in("Changes [2] files:\n```json\n[{\"step\": \"a\"}, {\"st"), None);
         assert_eq!(json_in("{\"ok\": false, \"findings\": [{\"text\": \"a\"},]}"), None, "one finding is not the review");
+    }
+
+    #[test]
+    fn a_title_and_a_step_in_one_broken_object_are_one_step() {
+        let steps = |t: &str| plan(t).into_iter().map(|s| s.what).collect::<Vec<_>>();
+        assert_eq!(steps(r#"[{"title": "Prices", "step": "add the discount"},]"#), ["add the discount"]);
+        assert_eq!(steps(r#"[{"step": "add the discount", "files": ["a.py"], "title": "Prices"}, {"title": "write } the docs"},]"#), ["add the discount", "write } the docs"]);
+        assert_eq!(steps(r#"[{"step": "a"}, {"title": "Prices", "step": "add th"#), ["a"]);
+        assert_eq!(steps(r#"[{"step": "a"}, {"title": "Prices", "step":"#), ["a"]);
+    }
+
+    #[test]
+    fn code_in_the_prose_does_not_hide_the_answer() {
+        assert_eq!(json_in(r#"Check env["HOME" + dir] first: {"ok": true}"#), Some(serde_json::json!({"ok": true})));
+        assert_eq!(json_in(r#"Check env["HOME" + dir] first."#), None);
+        // Something inside broken JSON, or a number in brackets after it, is still no answer.
+        assert_eq!(json_in(r#"[{"step": "a"}, {"step": "b"},] as in [2]"#), None);
+        assert_eq!(json_in(r#"{"a \" ]": "}", "b": ["c"],} "#), None);
     }
 
     #[test]
