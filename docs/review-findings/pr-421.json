@@ -3,7 +3,7 @@
     "by": "kompanion",
     "checked": true,
     "path": "server/src/pcagent/mod.rs",
-    "reason": "Not possible: begin_step and end_step both hold the ONE_STEP lock while they change the counter, so two steps never count at the same moment. one_step_tests.rs runs two steps at once. This pull request does not change it.",
+    "reason": "Not possible: begin_step and end_step both hold the ONE_STEP lock while they change the counter. Tested with 40 steps that begin and end at the same moment, ten times each, while one goes on: it keeps its rights.",
     "title": "Logic Error",
     "verdict": "false_positive"
   },
@@ -11,7 +11,7 @@
     "by": "kompanion",
     "checked": true,
     "path": "runner/src/tasktree/points.rs",
-    "reason": "The error does stop it: tools.rs calls save_point only through and_then after no_programs, so nothing is saved when it fails. points_tests.rs covers the filters. This pull request does not change it.",
+    "reason": "The error does stop it: tools.rs calls save_point only through and_then after no_programs. Tested with a filter that leaves a mark: without the right to run commands nothing is saved and the mark is not there.",
     "title": "Security Concern",
     "verdict": "false_positive"
   },
@@ -19,7 +19,7 @@
     "by": "kompanion",
     "checked": true,
     "path": "server/src/pcagent/mod.rs",
-    "reason": "starts_with_target compares whole path parts; its tests in machine-stats/src/paths.rs cover trailing separators, Windows and Unix paths, and names that only begin alike. This pull request does not change it.",
+    "reason": "It compares whole path parts. Tested with paths just outside a task's copy on both systems: the user's folder, a copy whose name begins the same, .. parts, other capitals, another drive.",
     "title": "Possible Issue",
     "verdict": "false_positive"
   }

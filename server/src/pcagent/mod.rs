@@ -1544,6 +1544,22 @@ mod tests {
         assert!(!inside("/home/k/demo", "names.py"));
         assert!(inside("/", "/etc") && !inside("/", "C:\\x") && !inside("C:\\", "/x"));
         assert!(inside("C:\\Users\\k\\app", "c:/users/k/app/src/a.py"));
+        // A task's own copy lies inside the user's folder: nothing of that folder itself is inside the copy.
+        let copy = "/w/app/.kompanion/worktrees/t-1";
+        for p in ["", "/", "//src/a.py", "/./a.py", "/..a.py"] {
+            assert!(inside(copy, &format!("{copy}{p}")), "{p}");
+        }
+        for p in ["/w/app", "/w/app/a.py", "/w/app/.kompanion/worktrees", "/w/app/.kompanion/worktrees/t-10/a.py", "/W/app/.kompanion/worktrees/t-1/a.py", "~/a.py", ""] {
+            assert!(!inside(copy, p), "{p}");
+        }
+        for p in ["/../../../a.py", "\\..\\..\\a.py", "/src/../../t-2/a.py", "/.."] {
+            assert!(!inside(copy, &format!("{copy}{p}")), "{p}");
+        }
+        let copy = "C:\\w\\app\\.kompanion\\worktrees\\t-1";
+        assert!(inside(copy, "\\\\?\\C:\\w\\app\\.kompanion\\worktrees\\t-1\\a.py"));
+        for p in ["C:\\w\\app\\a.py", "c:/w/app/.kompanion/worktrees/t-10/a.py", "C:/w/app/.kompanion/worktrees/t-1/../t-2/a.py", "\\\\?\\C:\\w\\app\\a.py", "D:\\w\\app\\.kompanion\\worktrees\\t-1\\a.py", "\\w\\app\\.kompanion\\worktrees\\t-1"] {
+            assert!(!inside(copy, p), "{p}");
+        }
         assert!(!inside("C:\\Users\\k\\app", "C:\\Users\\k\\app2\\a.py"));
         assert!(!inside("C:\\Users\\k\\app", "C:\\Users\\k\\app\\..\\b"));
         assert_eq!(job_paths(&json!({ "tool": "shell", "cwd": "/a", "command": "ls" })), ["/a"]);
