@@ -285,6 +285,7 @@ export interface TaskChanges {
   copy?: boolean; // false: the copy was removed, the patch is that of the branch
   open?: number; // files with work that is not committed
   commits?: number;
+  points?: import("../views/changes").SavedPoint[]; // newest first; none from a runner before 0.6.8
   comments: import("../views/changes").ReviewComment[];
 }
 

@@ -14,7 +14,7 @@ const file = (path: string, more: object = {}) => ({
 });
 const view = (more: object = {}) => ({
   taskId: "t1", title: "Fix the login", project: "engine", running: false, toReview: true, load: "ready", files: [file("src/a.ts")], cut: 0, copy: true, open: 1,
-  branch: "kompanion/fix-1", folder: "/w/app", comments: [], draft: undefined, toggled: new Set<string>(), busy: false, ...more,
+  branch: "kompanion/fix-1", folder: "/w/app", points: [], comments: [], draft: undefined, toggled: new Set<string>(), busy: false, ...more,
 });
 const comment = (more: object = {}) => ({ id: "k1", file: "src/a.ts", side: "new", line: 5, quote: "a > b", body: "Why <this>?", state: "open", createdAt: "2026-12-22T10:00:00Z", ...more });
 
@@ -129,6 +129,21 @@ test("loading, no rights, an error, nothing changed, too much changed", () => {
   assert.match(flat(renderChanges(view({ files: [] }))), /This task changed no files\./);
   assert.match(flat(renderChanges(view({ cut: 3 }))), /3 more files are not shown, because there is too much to send\. They are in the copy\./);
   assert.match(flat(renderChanges(view({ cut: 1 }))), /1 more file is not shown/);
+});
+
+test("saved points: folded away, newest first, each with a way back; none while it works or without a copy", () => {
+  const points = [{ id: "2", label: "Step 1: <b>", at: 1_766_400_000 }, { id: "1", label: "Before the run", at: 1_766_399_000 }];
+  assert.ok(!flat(renderChanges(view())).includes("chg-points"));
+  const h = flat(renderChanges(view({ points })));
+  assert.match(h, /<details class="chg-points">/);
+  assert.match(h, /<h2 class="section-head">Saved points<\/h2><span class="count">2<\/span>/);
+  assert.ok(!h.includes("chg-back"), "a closed list draws no buttons");
+  const o = flat(renderChanges(view({ points, toggled: new Set([""]) })));
+  assert.match(o, /<details class="chg-points" open>/);
+  assert.ok(o.indexOf("Step 1: &lt;b&gt;") < o.indexOf("Before the run"));
+  assert.match(o, /<button class="btn small" type="button" data-action="chg-back" data-id="2" aria-label="Go back to Step 1: &lt;b&gt;"[^>]*>Go back<\/button>/);
+  assert.ok(!flat(renderChanges(view({ points, running: true }))).includes("chg-points"));
+  assert.ok(!flat(renderChanges(view({ points, copy: false }))).includes("chg-points"));
 });
 
 test("a comment of a stopped task says so and can be sent again", () => {

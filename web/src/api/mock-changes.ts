@@ -40,4 +40,9 @@ index 0000000..9f2c7aa
 @@ -0,0 +1,${file.length} @@
 ${file.map((l) => `+${l}`).join("\n")}
 `;
+/** The patch at a saved point of the demo: before the run nothing changed, after step 1 only the first file. */
+export function demoPatchAt(label: string): string {
+  if (label === "Before the run") return "";
+  return label.startsWith("Step 1") ? DEMO_PATCH.slice(0, DEMO_PATCH.indexOf("diff --git", 1)) : DEMO_PATCH;
+}
 export const DEMO_BRANCH = "kompanion/write-unit-tests-for-moduleloader-7c21";

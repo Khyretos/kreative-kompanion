@@ -179,6 +179,17 @@ from, work that is not committed included, or the branch when the copy is gone. 
 - Removing a copy with work that is not committed is refused, unless the app sends `force`, and it does that only after
   naming the number of files in a question. The branch always stays.
 
+### Saved points (UNDO-01, 2026-12-22)
+
+The runner (0.6.8 or newer) keeps the files of a task's copy as commits under `refs/kompanion/<name>/<number>`
+(`runner/src/tasktree/points.rs`). No branch shows them and a normal push does not send them.
+
+- The server saves one before the run, after each step and after each fix round. It never asks for rights and never stops a
+  run for it. Files that did not change make no new point.
+- Going back changes only the files that differ. Files that git ignores stay, and the branch does not move, so commits the
+  worker made stay in its history. The files as they are now become a point first.
+- A task that was called good waits for a look again after that. Removing the copy removes its points.
+
 ### Layout of the app
 
 Left sidebar: chats and projects. Middle: the conversation with the project's

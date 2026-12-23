@@ -24,6 +24,12 @@ export interface CommentPlace {
   quote: string;
 }
 
+/** UNDO-01: the copy as it was at some moment; `at` in seconds. */
+export interface SavedPoint { id: string; label: string; at: number }
+
+/** In `toggled` for the list of saved points: no file has an empty name. */
+export const POINTS_FOLD = "";
+
 export interface ChangesView {
   taskId: string;
   title: string;
@@ -38,6 +44,7 @@ export interface ChangesView {
   open: number;
   branch: string;
   folder: string;
+  points: SavedPoint[];
   comments: ReviewComment[];
   draft?: CommentPlace;
   toggled: ReadonlySet<string>;
@@ -103,11 +110,20 @@ function buttons(v: ChangesView): SafeHtml {
     ${!v.running && v.copy ? html`<button class="btn danger" type="button" data-action="chg-remove" ${off(v.busy)}>${icon("trash")} Remove the copy</button>` : ""}</div>`;
 }
 
+function savedPoints(v: ChangesView): SafeHtml | "" {
+  if (v.running || !v.copy || !v.points.length) return "";
+  const open = v.toggled.has(POINTS_FOLD);
+  const at = (p: SavedPoint): string => new Date(p.at * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return html`<details class="chg-points"${open ? html` open` : ""}><summary><h2 class="section-head">Saved points</h2><span class="count">${v.points.length}</span></summary>
+    ${open ? html`<ul>${v.points.map((p) => html`<li><span class="chg-label">${p.label}</span><span class="item-detail">${at(p)}</span><button class="btn small" type="button" data-action="chg-back" data-id="${p.id}" aria-label="Go back to ${p.label}" ${off(v.busy)}>Go back</button></li>`)}</ul>` : ""}</details>`;
+}
+
 function ready(v: ChangesView): SafeHtml {
   const sum = (key: "added" | "removed"): number => v.files.reduce((n, f) => n + f[key], 0);
   const lost = v.comments.filter((c) => !v.files.some((f) => f.path === c.file && f.hunks.some((h) => h.lines.some((l) => sideOf(l) === c.side && numberOf(l) === c.line))));
   return html`<p class="chg-sum">${plural(v.files.length, "file")} ${counts(sum("added"), sum("removed"))} on the branch <code>${v.branch}</code>${v.files.length ? ". Press a line number to comment on that line." : ""}</p>
     ${v.running ? html`<p class="muted" role="status">The task is still working, so this can change.</p>` : ""}
+    ${savedPoints(v)}
     ${v.files.length ? "" : html`<p class="muted">This task changed no files.</p>`}
     ${v.files.length > 1 ? html`<nav class="chg-list" aria-label="Changed files">${v.files.map((f) => fileLink(f, v))}</nav>` : ""}
     ${v.files.map((f) => fileBox(f, v))}

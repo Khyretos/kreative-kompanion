@@ -55,11 +55,10 @@ pub struct Allow {
 }
 
 /// Runs a step the user asked for by pressing a button. None: the rights are missing and the user has to allow it.
-async fn ask_pc(s: &AppState, u: &User, c: &Copy, action: &str, force: bool, allow: bool) -> ApiResult<Option<String>> {
+async fn ask_pc(s: &AppState, u: &User, c: &Copy, job: Value, allow: bool) -> ApiResult<Option<String>> {
     if !pcagent::tools::runner_diffs(s.host.runner_version(&c.machine_id).as_deref()) {
         return Err(ApiError::BadRequest("The runner on that computer is off or too old for this. Start it, or update it in Devices.".into()));
     }
-    let job = job(c, action, force);
     if !allow && !pcagent::covered(s, &c.machine_id, &job).await {
         return Ok(None);
     }
@@ -75,11 +74,11 @@ pub async fn get(State(s): State<AppState>, Extension(u): Extension<User>, Path(
     let c = copy_of(&s.db, &id, &u.id).await?;
     let comments = comments_of(&s.db, &id, &u.id).await?;
     let mut out = json!({ "branch": c.branch, "folder": c.folder, "running": c.running, "comments": comments });
-    match ask_pc(&s, &u, &c, "diff", false, q.allow).await? {
+    match ask_pc(&s, &u, &c, job(&c, "diff", false), q.allow).await? {
         None => out["needsAllow"] = json!(true),
         Some(text) => {
             let v: Value = serde_json::from_str(&text).map_err(|_| ApiError::BadRequest("The computer's answer was not clear. Try again.".into()))?;
-            for k in ["patch", "cut", "copy", "open", "commits"] {
+            for k in ["patch", "cut", "copy", "open", "commits", "points"] {
                 out[k] = v[k].clone();
             }
         }
@@ -258,10 +257,35 @@ pub async fn remove_copy(State(s): State<AppState>, Extension(u): Extension<User
     if c.running {
         return Err(ApiError::BadRequest("The task is still working in its copy. Stop it first.".into()));
     }
-    Ok(Json(match ask_pc(&s, &u, &c, "remove", b.force, b.allow).await? {
+    Ok(Json(match ask_pc(&s, &u, &c, job(&c, "remove", b.force), b.allow).await? {
         None => json!({ "needsAllow": true }),
         Some(text) => json!({ "text": text }),
     }))
+}
+
+#[derive(Deserialize)]
+pub struct Restore {
+    point: String,
+    #[serde(default)]
+    allow: bool,
+}
+
+/// UNDO-01: the copy's files go back to a saved point. The runner saves what is there now first, and the branch does not move.
+pub async fn restore(State(s): State<AppState>, Extension(u): Extension<User>, Path(id): Path<String>, Json(b): Json<Restore>) -> ApiResult<Json<Value>> {
+    let c = copy_of(&s.db, &id, &u.id).await?;
+    if c.running {
+        return Err(ApiError::BadRequest("The task is still working in its copy. Stop it first.".into()));
+    }
+    if !pcagent::tools::runner_points(s.host.runner_version(&c.machine_id).as_deref()) {
+        return Err(ApiError::BadRequest("The runner on that computer is off or too old for this. Start it, or update it in Devices.".into()));
+    }
+    let mut step = job(&c, "restore", false);
+    step["point"] = json!(b.point);
+    let Some(text) = ask_pc(&s, &u, &c, step, b.allow).await? else { return Ok(Json(json!({ "needsAllow": true }))) };
+    // Other files than the ones the user called good, so the task waits for a look again.
+    sqlx::query("UPDATE tasks SET reviewed_at = NULL WHERE id = ? AND user_id = ?").bind(&id).bind(&u.id).execute(&s.db).await?;
+    changed(&s, &u.id);
+    Ok(Json(json!({ "text": text })))
 }
 
 #[cfg(test)]
