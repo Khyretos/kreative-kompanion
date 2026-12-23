@@ -152,6 +152,10 @@
   font-size: .8rem;
 }
 
+#settings h3 {
+  scroll-margin-top: 1rem; /* a jump to it leaves room above */
+}
+
 .search-hit {
   outline: 2px solid var(--accent);
   outline-offset: 4px;

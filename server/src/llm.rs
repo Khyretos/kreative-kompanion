@@ -593,7 +593,7 @@ fn retry_after(resp: &reqwest::Response) -> Option<u64> {
 /// What an error status means, in plain words.
 pub(crate) fn status_meaning(status: reqwest::StatusCode) -> &'static str {
     match status.as_u16() {
-        401 | 403 => "the API key was refused",
+        401 | 403 => KEY_REFUSED,
         404 => "the model or the address was not found",
         408 | 504 => "it took too long",
         413 => "the request was too big",
@@ -613,12 +613,55 @@ fn local_status_meaning(status: reqwest::StatusCode) -> &'static str {
     }
 }
 
+const NO_CREDIT: &str = "the credit ran out";
+const KEY_REFUSED: &str = "the API key was refused";
+
+/// Providers say it with 400 (Anthropic), 402 (OpenRouter) or 429 (OpenAI): the account has nothing left, so asking again won't help.
+fn out_of_credit(status: reqwest::StatusCode, body: &str) -> bool {
+    let body = body.to_lowercase();
+    let says = |words: &[&str]| words.iter().any(|w| body.contains(w));
+    match status.as_u16() {
+        402 => true,
+        400 | 403 | 429 => says(&["credit balance", "insufficient_quota", "insufficient credit", "exceeded your current quota", "specified api usage limits"]),
+        _ => false,
+    }
+}
+
+/// Why a model will keep refusing until the user does something, in words that follow "it can't answer:"; None for any other failure.
+pub(crate) fn refused(error: &str) -> Option<&'static str> {
+    if error.contains(&format!("({NO_CREDIT})")) {
+        Some("its credit ran out")
+    } else if error.contains(&format!("({KEY_REFUSED})")) {
+        Some("its API key was refused")
+    } else {
+        None
+    }
+}
+
+/// The link the app opens as Settings, Roles.
+pub(crate) const CHOOSE_MODEL: &str = "[Choose another model](#settings=roles)";
+
+/// An error for the person who reads it: when the model refuses, first what is wrong and what to do, then the provider's own words.
+/// `then`: what to do after that ("ask again").
+pub(crate) fn for_people(name: &str, error: &str, then: &str) -> String {
+    match refused(error) {
+        Some(why) => format!("**{name} can't answer: {why}.** {CHOOSE_MODEL} for this role, then {then}.\n\n{error}"),
+        None => error.to_string(),
+    }
+}
+
 /// A failed answer as one readable line: who, the status and what it means, the provider's own reason.
 pub(crate) fn failure(p: &ProviderConfig, status: reqwest::StatusCode, body: &str, tries: usize) -> String {
     let after = if tries > 1 { format!(" (after {tries} tries)") } else { String::new() };
     let reason = readable_error(body);
     let reason = if reason.is_empty() { String::new() } else { format!(": {reason}") };
-    let meaning = if p.local { local_status_meaning(status) } else { status_meaning(status) };
+    let meaning = if p.local {
+        local_status_meaning(status)
+    } else if out_of_credit(status, body) {
+        NO_CREDIT
+    } else {
+        status_meaning(status)
+    };
     format!("{} answered {} ({meaning}){after}{reason}", p.name, status.as_u16())
 }
 
@@ -768,6 +811,24 @@ mod retry_tests {
         let e = ask(&p).await.unwrap_err().to_string();
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert!(e.starts_with("Fake answered 401 (the API key was refused): "), "{e}");
+    }
+
+    #[test]
+    fn a_model_that_refuses_says_what_is_wrong_and_what_to_do() {
+        let p: ProviderConfig = toml::from_str("id = \"c\"\nname = \"Claude\"\nkind = \"anthropic\"\nbase_url = \"https://api.example.com\"\n").unwrap();
+        let said = |code: u16, body: &str| failure(&p, reqwest::StatusCode::from_u16(code).unwrap(), body, 1);
+        let empty = r#"{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}"#;
+        let e = said(400, empty);
+        assert_eq!(e, "Claude answered 400 (the credit ran out): Your credit balance is too low to access the Anthropic API.");
+        assert_eq!(for_people("Claude", &e, "ask again"), format!("**Claude can't answer: its credit ran out.** [Choose another model](#settings=roles) for this role, then ask again.\n\n{e}"));
+        assert_eq!(refused(&said(402, "")), Some("its credit ran out"));
+        assert_eq!(refused(&said(429, r#"{"error":{"message":"You exceeded your current quota","code":"insufficient_quota"}}"#)), Some("its credit ran out"));
+        assert_eq!(refused(&said(401, r#"{"error":{"message":"invalid x-api-key"}}"#)), Some("its API key was refused"));
+        // Busy, or a mistake in the question: another model is not the answer.
+        for e in [said(429, "slow down"), said(400, "max_tokens is too big"), said(529, "overloaded")] {
+            assert_eq!(refused(&e), None, "{e}");
+            assert_eq!(for_people("Claude", &e, "ask again"), e);
+        }
     }
 
     #[tokio::test]
