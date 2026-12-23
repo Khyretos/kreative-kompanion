@@ -220,3 +220,32 @@ fn folders_can_be_picked_before_anything_is_allowed() {
     assert!(!run(&none, &read, NOW).ok);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// UNDO-01: with only write, the task tree does one thing: save a point.
+#[test]
+fn write_alone_saves_a_point_and_nothing_more() {
+    let (b, g) = setup(98, r#""write","shell""#);
+    let git = |args: &[&str]| assert!(std::process::Command::new("git").current_dir(b.join("inside")).args(["-c", "user.name=T", "-c", "user.email=t@example.com"]).args(args).status().unwrap().success());
+    git(&["init", "-q", "-b", "main"]);
+    git(&["add", "a.txt"]);
+    git(&["commit", "-q", "-m", "first"]);
+    let call = |g: &Grants, action: &str| run(g, &Tool::TaskTree { action: action.into(), folder: p(&b, "inside"), name: "t1".into(), force: false, after: vec![], base: String::new(), label: "Step 1".into(), point: "1".into(), body: String::new(), pr: false }, NOW);
+    assert!(call(&g, "ensure").ok);
+    let mut w = g.clone();
+    let mut only = w.list[0].clone();
+    w.list.clear();
+    only.rights = vec![Right::Write];
+    w.list.push(only);
+    for action in ["ensure", "diff", "changes", "remove", "restore", "ship", "other"] {
+        let r = call(&w, action);
+        assert!(!r.ok && r.output.starts_with("not granted"), "{action}: {}", r.output);
+    }
+    let r = call(&w, "save");
+    assert!(r.ok && r.output == "1", "{}", r.output);
+    git(&["config", "filter.x.clean", "cat"]);
+    std::fs::write(b.join("inside/.kompanion/worktrees/t1/n.txt"), "n").unwrap();
+    assert!(!call(&w, "save").ok && call(&g, "save").ok, "with a filter only the right to run commands will do");
+    w.list.clear();
+    assert!(!call(&w, "save").ok);
+    let _ = std::fs::remove_dir_all(&b);
+}

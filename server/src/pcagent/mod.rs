@@ -816,13 +816,20 @@ type OneStep = HashMap<(String, String), (usize, Option<Value>)>;
 static ONE_STEP: LazyLock<tokio::sync::Mutex<OneStep>> = LazyLock::new(Default::default);
 
 /// Marks the rights on `target` as one-step before they are given.
-async fn begin_step(s: &AppState, machine_id: &str, target: &str) {
+async fn begin_step(s: &AppState, user_id: &str, machine_id: &str, target: &str) {
     let mut all = ONE_STEP.lock().await;
     let key = (machine_id.to_string(), target.to_string());
     match all.get_mut(&key) {
         Some((users, _)) => *users += 1,
         None => {
             let before = current_grant(s, machine_id, target).await;
+            let _ = sqlx::query("INSERT OR REPLACE INTO one_step_rights (machine_id, target, user_id, earlier) VALUES (?, ?, ?, ?)")
+                .bind(machine_id)
+                .bind(target)
+                .bind(user_id)
+                .bind(before.as_ref().map(Value::to_string))
+                .execute(&s.db)
+                .await;
             all.insert(key, (1, before));
         }
     }
@@ -834,6 +841,7 @@ async fn end_step(s: &AppState, user_id: &str, machine_id: &str, target: &str, a
     let key = (machine_id.to_string(), target.to_string());
     if always {
         all.remove(&key);
+        forget_step(s, machine_id, target).await;
         return;
     }
     let Some((users, before)) = all.get_mut(&key) else { return };
@@ -841,7 +849,23 @@ async fn end_step(s: &AppState, user_id: &str, machine_id: &str, target: &str, a
     if *users == 0 {
         let before = before.take();
         take_back(s, user_id, machine_id, target, before).await;
+        forget_step(s, machine_id, target).await;
         all.remove(&key);
+    }
+}
+
+async fn forget_step(s: &AppState, machine_id: &str, target: &str) {
+    let _ = sqlx::query("DELETE FROM one_step_rights WHERE machine_id = ? AND target = ?").bind(machine_id).bind(target).execute(&s.db).await;
+}
+
+/// The server stopped during a step: its rights are taken back now. On a folder with a longer grant they would otherwise
+/// last as long as that one.
+pub async fn end_steps_after_restart(s: &AppState) {
+    let rows: Vec<(String, String, String, Option<String>)> =
+        sqlx::query_as("SELECT machine_id, target, user_id, earlier FROM one_step_rights").fetch_all(&s.db).await.unwrap_or_default();
+    for (machine_id, target, user_id, earlier) in rows {
+        take_back(s, &user_id, &machine_id, &target, earlier.and_then(|e| serde_json::from_str(&e).ok())).await;
+        forget_step(s, &machine_id, &target).await;
     }
 }
 
@@ -985,7 +1009,7 @@ async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job:
     if let Some((target, rights)) = &needed {
         set_action(s, &id, "granting", "").await;
         changed(s, user_id);
-        begin_step(s, machine_id, target).await;
+        begin_step(s, user_id, machine_id, target).await;
         let expires = if always { util::in_hours(24) } else { in_minutes(10) };
         let given = give(s, user_id, machine_id, target, rights, expires).await;
         if always || !given {
@@ -1094,7 +1118,7 @@ async fn one_step(s: &AppState, user_id: &str, machine_id: &str, job: &Value) ->
     if !covered(s, machine_id, job).await
         && let Some((target, rights)) = tools::grant_for(job)
     {
-        begin_step(s, machine_id, &target).await;
+        begin_step(s, user_id, machine_id, &target).await;
         if !give(s, user_id, machine_id, &target, &rights, in_minutes(10)).await {
             end_step(s, user_id, machine_id, &target, false).await;
             return ("failed".into(), "The computer did not confirm the rights, so nothing was done. Is it on?".into());
@@ -1406,6 +1430,9 @@ fn needs_text(job: &Value) -> Option<String> {
 
 #[cfg(test)]
 mod stop_tests;
+
+#[cfg(test)]
+mod one_step_tests;
 
 #[cfg(test)]
 mod tests {

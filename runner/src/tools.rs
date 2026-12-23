@@ -281,11 +281,12 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
             let (shell, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
             crate::proc::run_cmd(shell, &[flag.to_string(), command.clone()], Some(&canonical_cwd), &[], 60)
         },
-        Tool::TaskTree { action, folder, name, force, after, base, label, point, body, pr } => task_tree(grants, folder, now, |dir| match action.as_str() {
+        Tool::TaskTree { action, folder, name, force, after, base, label, point, body, pr } => task_tree(grants, folder, now, action == "save", |dir, programs| match action.as_str() {
             "ensure" => tree_ensure(dir, name, after),
             "diff" => tree_diff(dir, name, base),
             "changes" => crate::tasktree::changes(dir, name).map(|c| c.map_or_else(|| "none".into(), |c| serde_json::json!({ "open": c.open, "commits": c.commits }).to_string())),
             "remove" => crate::tasktree::remove(dir, name, *force),
+            "save" if !programs => points::no_programs(dir, name).and_then(|()| points::save_point(dir, name, label)).map(|p| p.map_or_else(|| "none".into(), |p| p.id)),
             "save" => points::save_point(dir, name, label).map(|p| p.map_or_else(|| "none".into(), |p| p.id)),
             "restore" => points::restore(dir, name, point),
             "ship" => tree_ship(dir, name, label, body, *pr),
@@ -302,15 +303,17 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
 
 /// TREE-01: needs the write and the shell right on the folder: it makes files, and git may start
 /// programs from its settings (filters). Answers one line of JSON, or `none` without git.
-fn task_tree(grants: &Grants, folder: &str, now: &str, act: impl FnOnce(&Path) -> Result<String, String>) -> Outcome {
+/// `plain`: an action that also works with write alone; `act` then hears that no program may start.
+fn task_tree(grants: &Grants, folder: &str, now: &str, plain: bool, act: impl FnOnce(&Path, bool) -> Result<String, String>) -> Outcome {
     let Ok(dir) = canonicalize(folder) else { return Outcome { ok: false, output: format!("no such file or folder: {folder}") } };
+    let programs = grants.allows(&dir, &Right::Shell, now);
     for right in [Right::Write, Right::Shell] {
-        if !grants.allows(&dir, &right, now) {
+        if !grants.allows(&dir, &right, now) && !(plain && right == Right::Shell) {
             return Outcome { ok: false, output: format!("not granted: {right:?} on {}", dir.display()) };
         }
     }
     // Git works here, and the server gets paths of it back.
-    match act(&crate::platform::plain_path(&dir)) {
+    match act(&crate::platform::plain_path(&dir), programs) {
         Ok(output) => Outcome { ok: true, output },
         Err(output) => Outcome { ok: false, output },
     }
