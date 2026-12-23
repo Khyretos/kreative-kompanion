@@ -93,6 +93,30 @@ fn first_questions_at_the_same_time_share_one_program() {
 }
 
 #[test]
+fn a_question_behind_one_that_hangs_gets_a_new_program() {
+    let (f, d) = list("behind");
+    programs::allow(&f, python("behind", &d)).unwrap();
+    count(&f, "behind").unwrap();
+    std::thread::scope(|s| {
+        let hangs = s.spawn(|| ask(&f, "behind", "tools/call", json!({"name": "sleep", "arguments": {}}), Duration::from_secs(3)));
+        std::thread::sleep(Duration::from_millis(500));
+        let t = Instant::now();
+        assert!(count(&f, "behind").unwrap().starts_with("1 "));
+        assert!(t.elapsed() < Duration::from_secs(12));
+        assert!(hangs.join().unwrap().is_err());
+    });
+    // More than a pipe holds, to a program that does not read: the time limit still counts.
+    let t = Instant::now();
+    std::thread::scope(|s| {
+        s.spawn(|| ask(&f, "behind", "tools/call", json!({"name": "sleep", "arguments": {}}), Duration::from_secs(1)));
+    });
+    let long = json!({"name": "sleep", "arguments": {"text": "x".repeat(400_000)}});
+    assert!(ask(&f, "behind", "tools/call", long, Duration::from_secs(2)).is_err());
+    assert!(t.elapsed() < Duration::from_secs(15));
+    stop("behind");
+}
+
+#[test]
 fn a_program_that_is_not_allowed_never_starts() {
     let (f, _) = list("no");
     assert!(count(&f, "no").unwrap_err().contains("not allowed"));
