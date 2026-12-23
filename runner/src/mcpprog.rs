@@ -167,8 +167,9 @@ impl Open {
 /// Asks an allowed program one thing; it is started when it is not open. The list is read on every call, so a program
 /// that was taken back, or got another command, never runs again as it was.
 pub fn ask(file: &Path, id: &str, method: &str, params: Value, wait: Duration) -> Result<Value, String> {
-    let program = programs::find(file, id).inspect_err(|_| stop(id))?;
     loop {
+        // Again after a wait: the user may have taken it back, or allowed another command.
+        let program = programs::find(file, id).inspect_err(|_| stop(id))?;
         let open = the_open_one(id, &program)?;
         let mut o = lock(&open);
         // It broke while this question waited for its turn: a new one answers.

@@ -1,4 +1,13 @@
 {
+  "1b920b0807": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "e1a05e7",
+    "path": "server/src/changes.rs",
+    "reason": "Right. \"ship\" is left out when the runner does not say anything about it, so the page shows no Commit button.",
+    "title": "Old Runner",
+    "verdict": "bug"
+  },
   "355ba81749": {
     "by": "kompanion",
     "checked": true,
@@ -33,6 +42,15 @@
     "path": "web/src/changespage.ts",
     "reason": "Right. The answer is only shown when the page still belongs to the task that was sent.",
     "title": "Stale Result",
+    "verdict": "bug"
+  },
+  "6bfa45c4fc": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "a4121cf",
+    "path": "runner/src/mcpprog.rs",
+    "reason": "Right. The list is read again after a wait, so a program that was taken back does not start. With a test.",
+    "title": "Revoked Program",
     "verdict": "bug"
   },
   "8ff7d999b3": {
