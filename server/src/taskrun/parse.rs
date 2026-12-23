@@ -1,3 +1,4 @@
+use super::notes::Note;
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -208,7 +209,7 @@ fn fallback_plan(text: &str) -> Vec<String> {
 #[derive(Debug, Clone)]
 pub struct Review {
     pub ok: bool,
-    pub findings: Vec<String>,
+    pub findings: Vec<Note>,
 }
 
 /// Reviews text for approval status.
@@ -221,17 +222,7 @@ pub fn review(text: &str) -> Review {
             
             // Handle findings: if missing, treat as empty list
             let findings_val = obj.get("findings");
-            let findings: Vec<String> = match findings_val {
-                Some(v) => v
-                    .as_array()
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|item| item.as_str().map(String::from))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                None => Vec::new(),
-            };
+            let findings: Vec<Note> = findings_val.and_then(Value::as_array).map(|a| a.iter().filter_map(super::notes::read).collect()).unwrap_or_default();
             
             return Review { ok, findings };
         }
@@ -247,7 +238,7 @@ pub fn review(text: &str) -> Review {
 
     // ok false with the whole trimmed text (first 2000 chars) as one finding
     let finding = text.trim().chars().take(2000).collect::<String>();
-    Review { ok: false, findings: vec![finding] }
+    Review { ok: false, findings: vec![Note::said(finding)] }
 }
 
 #[cfg(test)]
@@ -344,7 +335,7 @@ More text."#;
         let text = r#"{"ok":false,"findings":["f"]}"#;
         let rev = review(text);
         assert!(!rev.ok);
-        assert_eq!(rev.findings, vec!["f"]);
+        assert_eq!(rev.findings, vec![Note::said("f".into())]);
     }
 
     #[test]

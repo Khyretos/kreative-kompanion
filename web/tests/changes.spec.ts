@@ -78,6 +78,10 @@ test("a phone shows it without sideways scrolling", async ({ page }) => {
   await open(page);
   expect(await page.locator("#changes").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   await expect(page.locator("#changes .chg-sum")).toBeVisible();
+  await open(page, "&review=notes"); // a remark on a file with a long path
+  await expect(page.locator("#changes .chg-review")).toContainText("without_any_content");
+  expect(await page.locator("#changes").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await page.locator("#changes .chg-review").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test("going back to a saved point changes the files, and the way forward again is saved", async ({ page }) => {
@@ -112,4 +116,16 @@ test("without a login for the site the branch is sent and the rest is one link",
   await page.keyboard.press("Enter");
   await expect(page.locator("#changes")).toContainText("the pull request is not made: git has no login");
   await expect(page.getByRole("link", { name: "Make it on the site" })).toBeVisible();
+});
+
+test("a reviewer's note stands on its line, and one press sends it on as a comment", async ({ page }) => {
+  await open(page, "&review=notes");
+  await expect(page.locator("#changes .chg-review")).toContainText("No test covers a module file that is empty.");
+  await expect(page.locator("#changes .chg-file .by-reviewer")).toHaveCount(2);
+  await expect(page.locator("#changes .chg-file .by-reviewer").first()).toContainText("links a new library");
+  await page.getByRole("button", { name: "Make it my comment" }).first().click();
+  await expect(page.locator("#changes .chg-note.s-open")).toContainText("links a new library");
+  await expect(page.getByRole("button", { name: "Make it my comment" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Send 1 comment" }).click();
+  await expect(page.locator("#changes .chg-note.s-sent")).toContainText("The worker has it");
 });

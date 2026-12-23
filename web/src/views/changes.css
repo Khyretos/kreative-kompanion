@@ -67,7 +67,13 @@
 .chg-shipform input, .chg-shipform textarea { width: 100%; }
 .chg-shipform textarea { resize: vertical; }
 .chg-said { overflow-wrap: anywhere; }
-.chg-note { display: grid; gap: 0.35rem; }
+.chg-note { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; }
+.chg-note code { overflow-wrap: anywhere; }
+.chg-note.by-reviewer { background: var(--surface); border-style: dashed; }
+.chg-by { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8125rem; font-weight: 700; }
+.chg-by svg { width: 1rem; height: 1rem; color: var(--link); }
+.chg-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.chg-review .chg-note { margin-left: 0; margin-right: 0; }
 .chg-note.s-open { border-color: var(--accent); }
 .chg-body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg-strong); font-size: 0.9rem; }
 .chg-note footer { display: flex; gap: 0.75rem; }

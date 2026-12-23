@@ -1,6 +1,6 @@
 // A fake server so the UI can be built and tried before the real one exists.
 // Everything here is example data.
-import { DEMO_BRANCH, demoPatchAt } from "./mock-changes";
+import { DEMO_BRANCH, demoPatchAt, demoReview } from "./mock-changes";
 import { AUDIO_TYPES } from "./http";
 import type { AccessEvent, GrantView } from "../views/access";
 import type { KompanionApi, Lesson, ServerEvent } from "./client";
@@ -1361,7 +1361,7 @@ export class MockApi implements KompanionApi {
   async taskChanges(taskId: string, allow: boolean): Promise<import("./types").TaskChanges> {
     const t = this.withCopy(taskId);
     await new Promise((r) => setTimeout(r, 150));
-    const place = { branch: DEMO_BRANCH, folder: "/home/kees/projects/kk-engine", running: t.state === "running", comments: structuredClone(this.comments) };
+    const place = { branch: DEMO_BRANCH, folder: "/home/kees/projects/kk-engine", running: t.state === "running", comments: structuredClone(this.comments), review: demoReview(t.state === "running") };
     if (!allow && new URLSearchParams(location.search).get("changes") === "allow") return { ...place, needsAllow: true };
     return { ...place, patch: demoPatchAt(this.filesAt), cut: 0, copy: !this.copyGone, open: this.copyGone ? 0 : this.open, commits: 0, prUrl: this.prUrl, ship: { remote: "origin", base: "main", site: "https://git.example.com", repo: "kees/kk-engine" }, points: this.copyGone ? [] : structuredClone(this.points) };
   }

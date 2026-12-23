@@ -190,3 +190,20 @@ test("a comment of a stopped task says so and can be sent again", () => {
   assert.match(stopped, /The worker stopped before this was done/);
   assert.match(stopped, /data-action="chg-send"[^>]*>.*Send 1 comment/);
 });
+
+test("the reviewer's notes: on their line, the rest on top, and one press makes it the user's comment", () => {
+  const review = { round: 3, ok: false, notes: [{ file: "src/a.ts", quote: "a > b", text: "Turn it <around>" }, { file: "gone.ts", text: "Add a test" }] };
+  const h = flat(renderChanges(view({ review })));
+  assert.match(h, /<h2 class="section-head">Review, round 3<\/h2><p class="muted">The worker did not get these done\. 1 note stands on its line below\.<\/p>/);
+  assert.equal(h.match(/by-reviewer/g)?.length, 2);
+  const top = h.indexOf("Add a test"), at = h.indexOf('class="chg-line add"'), note = h.indexOf("Turn it &lt;around&gt;");
+  assert.ok(top > 0 && top < at && at < note);
+  assert.equal(h.match(/data-action="chg-take"/g)?.length, 1);
+  assert.match(h, /data-action="chg-take" data-note="0"/);
+  assert.ok(!flat(renderChanges(view({ review, comments: [comment({ body: "Turn it <around>" })] }))).includes("chg-take"), "already a comment");
+  const busy = flat(renderChanges(view({ review, running: true })));
+  assert.match(busy, /The worker is on it\./);
+  assert.ok(!busy.includes("chg-take"));
+  assert.match(flat(renderChanges(view({ review: { ...review, ok: true } }))), /The reviewer said yes, with a remark\./);
+  assert.ok(!flat(renderChanges(view({ review: null }))).includes("chg-review"));
+});

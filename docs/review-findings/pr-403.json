@@ -1,0 +1,71 @@
+{
+  "0d7ddd8f12": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "e1a05e7",
+    "path": "server/src/changes.rs",
+    "reason": "Right. \"ship\" is left out when the runner does not say anything about it, so the page shows no Commit button.",
+    "title": "Old Runners",
+    "verdict": "bug"
+  },
+  "177dd23db38e": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "e3d3b0d",
+    "path": "web/src/core/notes.ts",
+    "reason": "Right. The whole name wins, else the quoted line decides, and when that fits more than one file the note stays on top. With a test.",
+    "title": "Wrong File",
+    "verdict": "bug"
+  },
+  "1e3e795e4230": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "web/src/core/notes.ts",
+    "reason": "Meant this way, and asked for by the earlier finding \"Wrong Line\": when a line stands in the file more than once, a guess would send the worker to the wrong one. The note stays on top with its file, so nothing is lost. The test \"a line that stands in the file more than once is not guessed\" covers it.",
+    "title": "Ambiguous Line Matching",
+    "verdict": "false_positive"
+  },
+  "38a829514b": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "docker-compose.yml",
+    "reason": "Meant this way: Compose cannot read the value, and with 0 the port stays on this computer only, which is the safe side. The README says to take the setting out; the comment in docker-compose.yml says it now as well.",
+    "title": "Port Binding",
+    "verdict": "false_positive"
+  },
+  "4aeae0f281": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "6285130",
+    "path": "server/src/relay.rs",
+    "reason": "Right. A piece counts as received only once there is room for it, with a test for a runner that gives up while it waits.",
+    "title": "Lost Piece",
+    "verdict": "bug"
+  },
+  "732dda1c73ef": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "web/src/core/notes.ts",
+    "reason": "Meant this way: a quote with a plus or minus is tried once more without it. When that finds nothing either, there is no hit, and the note stays on top without a line. A test for exactly this case is added.",
+    "title": "Incorrect Fallback Logic",
+    "verdict": "false_positive"
+  },
+  "ea9239af9a": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "6b8fc9d",
+    "path": "web/src/core/notes.ts",
+    "reason": "Right. More than one equal line in a file leaves the note on top, as with more than one file. With a test.",
+    "title": "Wrong Line",
+    "verdict": "bug"
+  },
+  "f7827217c9": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "e3d3b0d",
+    "path": "web/src/core/notes.ts",
+    "reason": "Right. The whole name wins, else the quoted line decides, and when that fits more than one file the note stays on top. With a test.",
+    "title": "Wrong File",
+    "verdict": "bug"
+  }
+}
