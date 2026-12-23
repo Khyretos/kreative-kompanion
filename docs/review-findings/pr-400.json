@@ -53,6 +53,15 @@
     "title": "Old runner",
     "verdict": "bug"
   },
+  "f4e8185bb7": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "82f13b2",
+    "path": "server/src/relay.rs",
+    "reason": "Right. The runner now says which start it is, and the server ends the answers of an earlier start at once. With a test.",
+    "title": "Lost Question",
+    "verdict": "bug"
+  },
   "fb576535b6": {
     "by": "kompanion",
     "checked": true,

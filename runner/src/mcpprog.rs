@@ -176,6 +176,12 @@ pub fn ask(file: &Path, id: &str, method: &str, params: Value, wait: Duration) -
         if !lock(&OPEN).get_or_insert_default().get(id).is_some_and(|x| Arc::ptr_eq(x, &open)) {
             continue;
         }
+        // The first start can take minutes: what was taken back or changed meanwhile gets no question any more.
+        if programs::find(file, id).ok().as_ref() != Some(&program) {
+            drop(o);
+            stop(id);
+            continue;
+        }
         o.used = Instant::now();
         let answer = o.ask(method, params, wait);
         o.used = Instant::now();
