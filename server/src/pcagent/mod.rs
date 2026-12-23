@@ -624,7 +624,7 @@ impl Agent {
                 "A step on a computer.", &request, &msg, &usage, started.elapsed().as_millis(), err.as_deref(), self.effort).await;
             if let Some(e) = err {
                 let then = if self.task_id.is_some() { crate::taskrun::START_AGAIN } else { "ask again" };
-                return Err(if llm::refused(&e).is_some() { llm::for_people(&p.name, e.trim_start_matches("The model failed: "), then) } else { e });
+                return Err(if llm::refused(&e).is_some() { llm::for_people(&p.name, &self.role.role, e.trim_start_matches("The model failed: "), then) } else { e });
             }
             let calls = msg["tool_calls"].as_array().cloned().unwrap_or_default();
             if calls.is_empty() && usage["finish_reason"] == "length" {

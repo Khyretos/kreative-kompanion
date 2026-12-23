@@ -642,10 +642,10 @@ pub(crate) fn refused(error: &str) -> Option<&'static str> {
 pub(crate) const CHOOSE_MODEL: &str = "[Choose another model](#settings=roles)";
 
 /// An error for the person who reads it: when the model refuses, first what is wrong and what to do, then the provider's own words.
-/// `then`: what to do after that ("ask again").
-pub(crate) fn for_people(name: &str, error: &str, then: &str) -> String {
+/// `role`: the one that has this model ("worker"); `then`: what to do after that ("ask again").
+pub(crate) fn for_people(name: &str, role: &str, error: &str, then: &str) -> String {
     match refused(error) {
-        Some(why) => format!("**{name} can't answer: {why}.** {CHOOSE_MODEL} for this role, then {then}.\n\n{error}"),
+        Some(why) => format!("**{name} can't answer: {why}.** {} for the {role} role, then {then}.\n\n{error}", CHOOSE_MODEL),
         None => error.to_string(),
     }
 }
@@ -820,14 +820,14 @@ mod retry_tests {
         let empty = r#"{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}"#;
         let e = said(400, empty);
         assert_eq!(e, "Claude answered 400 (the credit ran out): Your credit balance is too low to access the Anthropic API.");
-        assert_eq!(for_people("Claude", &e, "ask again"), format!("**Claude can't answer: its credit ran out.** [Choose another model](#settings=roles) for this role, then ask again.\n\n{e}"));
+        assert_eq!(for_people("Claude", "worker", &e, "ask again"), format!("**Claude can't answer: its credit ran out.** [Choose another model](#settings=roles) for the worker role, then ask again.\n\n{e}"));
         assert_eq!(refused(&said(402, "")), Some("its credit ran out"));
         assert_eq!(refused(&said(429, r#"{"error":{"message":"You exceeded your current quota","code":"insufficient_quota"}}"#)), Some("its credit ran out"));
         assert_eq!(refused(&said(401, r#"{"error":{"message":"invalid x-api-key"}}"#)), Some("its API key was refused"));
         // Busy, or a mistake in the question: another model is not the answer.
         for e in [said(429, "slow down"), said(400, "max_tokens is too big"), said(529, "overloaded")] {
             assert_eq!(refused(&e), None, "{e}");
-            assert_eq!(for_people("Claude", &e, "ask again"), e);
+            assert_eq!(for_people("Claude", "worker", &e, "ask again"), e);
         }
     }
 

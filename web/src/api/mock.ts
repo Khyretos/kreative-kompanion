@@ -400,7 +400,7 @@ const replies = [
 ];
 
 /** Prompt "no credit demo": what the server writes when the model of a role refuses (llm.rs, for_people). */
-const REFUSED_REPLY = "**Claude can't answer: its credit ran out.** [Choose another model](#settings=roles) for this role, then ask again.\n\nClaude answered 400 (the credit ran out): Your credit balance is too low to access the Anthropic API.";
+const REFUSED_REPLY = "**Claude can't answer: its credit ran out.** [Choose another model](#settings=roles) for the orchestrator role, then ask again.\n\nClaude answered 400 (the credit ran out): Your credit balance is too low to access the Anthropic API.";
 // ARTIFACTS: a reply with an HTML page and a long code block, for the side pane (prompt: "artifact demo").
 const ARTIFACT_HTML = `<!doctype html>
 <html lang="en">

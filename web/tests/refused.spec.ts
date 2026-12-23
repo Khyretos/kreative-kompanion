@@ -16,6 +16,8 @@ for (const [name, size] of Object.entries({ desktop: { width: 1440, height: 900 
       await link.click();
       await expect(page.locator("#settings").getByRole("heading", { name: "Roles", exact: true })).toBeInViewport();
       await expect(page.locator("#role-orchestrator")).toBeVisible();
+      // Nothing in Settings is wider than the screen, so the jump does not move the page sideways.
+      expect(await page.locator("#settings").evaluate((s) => s.scrollWidth - s.clientWidth)).toBeLessThanOrEqual(0);
       if (i === 0) await page.goBack();
     }
   });

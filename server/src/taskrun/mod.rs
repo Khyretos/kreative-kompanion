@@ -424,7 +424,7 @@ async fn ask_model(s: &AppState, r: &Run, role: &RoleAssignment, reason: &str, s
     api::log_call(s, &r.user_id, &r.chat_id, Some(&r.run_id), &role.role, role, reason, &json!({ "messages": messages }), &msg, &usage,
         started.elapsed().as_millis(), err.as_deref(), r.effort_for(role)).await;
     if let Some(e) = err {
-        return Err(llm::for_people(&p.name, &e, START_AGAIN));
+        return Err(llm::for_people(&p.name, &role.role, &e, START_AGAIN));
     }
     Ok(msg["content"].as_str().unwrap_or("").to_string())
 }

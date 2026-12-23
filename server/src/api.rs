@@ -721,7 +721,7 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
     }
     if error.is_none() && used != role.model_id {
         let note = match first_error.as_deref().and_then(llm::refused) {
-            Some(why) => format!("\n\n_(`{}` can't answer: {why}. So `{used}` answered. {} for this role.)_", role.model_id, llm::CHOOSE_MODEL),
+            Some(why) => format!("\n\n_(`{}` can't answer: {why}. So `{used}` answered. {} for the {} role.)_", role.model_id, llm::CHOOSE_MODEL, role.role),
             None => format!("\n\n_(`{}` did not answer, so `{used}` did.)_", role.model_id),
         };
         text.push_str(&note);
@@ -765,7 +765,7 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
         let e: String = e.chars().take(300).collect();
         let name = s.provider(provider).map_or_else(|| provider.clone(), |p| p.name);
         let note = if llm::refused(&e).is_some() {
-            format!("\n\n{}", llm::for_people(&name, &e, "ask again"))
+            format!("\n\n{}", llm::for_people(&name, &role.role, &e, "ask again"))
         } else {
             format!("\n\nI couldn't get an answer from `{model}`: {e}")
         };
