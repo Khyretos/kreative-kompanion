@@ -7,7 +7,7 @@ const out = await build({
   entryPoints: [new URL("../src/core/worklist.ts", import.meta.url).pathname],
   bundle: true, format: "esm", platform: "node", write: false, logLevel: "silent",
 });
-const { workList } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`);
+const { taskOfChat, workList } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`);
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
 const projects = [{ id: "p1", name: "engine" }, { id: "p2", name: "old", archivedAt: "2026-01-01T00:00:00Z" }];
@@ -98,4 +98,13 @@ test("changed lines are counted only when they are known", () => {
 test("the input is not changed", () => {
   const tasks = Object.freeze([Object.freeze(task("a", "done")), Object.freeze(task("b", "failed"))]) as object[];
   assert.deepEqual(ids(list(tasks).done), ["b", "a"]);
+});
+
+test("tasks that share a chat: it shows the running one, else the newest", () => {
+  const old = task("a", "needs_input", { chatId: "c", lastActivity: "2026-12-22T09:00:00Z" });
+  const now = task("b", "done", { chatId: "c", lastActivity: "2026-12-22T10:00:00Z" });
+  assert.equal(taskOfChat([old, now], "c")?.id, "b");
+  assert.equal(taskOfChat([{ ...old, activeRun: true }, now], "c")?.id, "a");
+  assert.equal(taskOfChat([old, now], "other"), undefined);
+  assert.equal(taskOfChat([task("x", "queued", { chatId: null })], null), undefined);
 });

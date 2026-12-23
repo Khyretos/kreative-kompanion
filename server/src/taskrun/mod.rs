@@ -131,6 +131,21 @@ async fn held_or_stopped(s: &AppState, r: &Run) -> bool {
     false
 }
 
+/// The task's own chat, also when its title changed. Without one: a chat with its title that no other task has, so two
+/// tasks with the same title never talk in one chat.
+async fn own_chat(db: &sqlx::SqlitePool, user_id: &str, project_id: &str, task_id: &str, title: &str) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT c.id FROM chats c JOIN tasks t ON t.id = ? WHERE c.user_id = ? AND (c.id = t.chat_id OR (t.chat_id IS NULL AND c.project_id = ? AND c.title = ?
+         AND NOT EXISTS (SELECT 1 FROM tasks o WHERE o.chat_id = c.id))) LIMIT 1",
+    )
+    .bind(task_id)
+    .bind(user_id)
+    .bind(project_id)
+    .bind(title)
+    .fetch_optional(db)
+    .await
+}
+
 /// Shows a step text on the task without changing its progress.
 async fn progress_step(s: &AppState, r: &Run, step: &str) {
     let _ = sqlx::query("UPDATE tasks SET step = ?, updated_at = ? WHERE id = ?")
@@ -251,16 +266,9 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
     let worker = role(&s, &u.id, "worker").await?.unwrap_or_else(|| orchestrator.clone());
     let reviewer = role(&s, &u.id, "reviewer").await?.unwrap_or_else(|| orchestrator.clone());
 
-    // The task's own chat, in its project.
     let chat_title = format!("Task: {title}");
-    let chat: Option<(String,)> = sqlx::query_as("SELECT id FROM chats WHERE user_id = ? AND project_id = ? AND title = ? LIMIT 1")
-        .bind(&u.id)
-        .bind(&project_id)
-        .bind(&chat_title)
-        .fetch_optional(&s.db)
-        .await?;
-    let chat_id = match chat {
-        Some((c,)) => c,
+    let chat_id = match own_chat(&s.db, &u.id, &project_id, &id, &chat_title).await? {
+        Some(c) => c,
         None => {
             let c = util::new_id();
             sqlx::query("INSERT INTO chats (id, project_id, title, updated_at, user_id) VALUES (?, ?, ?, ?, ?)")
@@ -1044,6 +1052,26 @@ mod tests {
 
     fn role() -> RoleAssignment {
         RoleAssignment { role: "worker".into(), provider_id: "p".into(), model_id: "m".into(), effort: "auto".into() }
+    }
+
+    #[tokio::test]
+    async fn two_tasks_with_one_title_never_share_a_chat() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        for q in [
+            "CREATE TABLE chats (id TEXT, user_id TEXT, project_id TEXT, title TEXT)",
+            "CREATE TABLE tasks (id TEXT, chat_id TEXT)",
+            "INSERT INTO chats VALUES ('c1','u','p','Task: A'), ('c2','u','p','Task: B'), ('c3','other','p','Task: C')",
+            "INSERT INTO tasks VALUES ('first','c1'), ('twin',NULL), ('free',NULL), ('gone','deleted')",
+        ] {
+            sqlx::query(q).execute(&db).await.unwrap();
+        }
+        let chat = async |task: &str, title: &str| own_chat(&db, "u", "p", task, title).await.unwrap();
+        assert_eq!(chat("first", "Task: A").await.as_deref(), Some("c1"));
+        assert_eq!(chat("first", "Task: another name").await.as_deref(), Some("c1"), "a new title keeps the chat");
+        assert_eq!(chat("twin", "Task: A").await, None, "that chat is the first task's");
+        assert_eq!(chat("free", "Task: B").await.as_deref(), Some("c2"));
+        assert_eq!(chat("free", "Task: C").await, None, "not another user's");
+        assert_eq!(chat("gone", "Task: A").await, None);
     }
 
     #[test]
