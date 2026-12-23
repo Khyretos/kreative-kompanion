@@ -40,6 +40,7 @@ fn an_address_becomes_a_site_and_a_repo_without_its_password() {
     is("https://example.com/git/ada/app.git", "https://example.com/git", "ada/app");
     is("git@github.com:ada/app.git", "https://github.com", "ada/app");
     is("ssh://git@git.example.com:2222/ada/app.git", "https://git.example.com", "ada/app");
+    is("ssh://git@ssh.github.com:443/ada/app.git", "https://github.com", "ada/app");
     for no in ["/home/ada/app.git", "../app.git", "file:///home/ada/app.git", "C:\\work\\app", "C:/work/app", "https://github.com/app", "", "https://github.com/a b/app"] {
         assert_eq!(site_of(no), None, "{no}");
     }
@@ -77,6 +78,10 @@ fn a_commit_takes_all_open_work_and_has_the_users_name() {
     assert_eq!(sh(&copy, &["rev-list", "--count", "HEAD"]), "2");
     fs::write(copy.join("a.txt"), "three\n").unwrap();
     assert!(commit(&app, "t1", "  ").is_err(), "a commit needs a title");
+    // Only what is missing is filled in. An empty value here also hides a name of the computer the test runs on.
+    sh(&app, &["config", "user.email", ""]);
+    assert!(commit(&app, "t1", "No address").unwrap());
+    assert_eq!(sh(&copy, &["log", "-1", "--format=%an <%ae>|%cn <%ce>"]), "Ada <kompanion@localhost>|Ada <kompanion@localhost>");
     assert!(commit(&app, "t2", "x").is_err(), "no copy");
 }
 
