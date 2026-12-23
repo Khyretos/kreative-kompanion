@@ -98,6 +98,7 @@ import { counts as taskCounts, openTrace, renderTasksOverview } from "./views/ta
 import { pageHead } from "./views/pagehead";
 import { modal } from "./core/modal";
 import { doneChip as overseerDoneChip, markDone as markOverseerDone } from "./core/overseer";
+import { taskOfChat } from "./core/worklist";
 import { openSkillSheet } from "./views/skillsheet";
 
 
@@ -461,7 +462,7 @@ function render(s: AppState, prev: AppState): void {
   }
   // LOOK-01: the route of the task this chat belongs to.
   if (changed(s, prev, ["tasks", "activeChatId", "taskCosts"])) {
-    const own = s.activeChatId ? s.tasks.find((x) => x.chatId === s.activeChatId) : undefined;
+    const own = taskOfChat(s.tasks, s.activeChatId);
     const line = own ? renderRoute(own, s.taskCosts?.taskId === own.id ? s.taskCosts.cost : null) : h``;
     if (line.value !== lastRoute) { lastRoute = line.value; mount($("#route-slot"), line); }
   }

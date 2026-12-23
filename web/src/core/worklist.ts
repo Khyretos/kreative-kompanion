@@ -39,6 +39,12 @@ function changedLines(t: Task): WorkRow["lines"] {
 }
 
 /** REVIEW-01: finished, with changes in its own copy that the user did not call good yet. */
+/** The task a chat belongs to. Older tasks with the same title can share one chat: then the running one, else the newest. */
+export const taskOfChat = (tasks: readonly Task[], chatId: string | null | undefined): Task | undefined => {
+  const when = (t: Task): string => (t.activeRun ? "1" : "0") + (t.lastActivity ?? t.updatedAt ?? "");
+  return chatId ? tasks.filter((t) => t.chatId === chatId).sort((a, b) => when(b).localeCompare(when(a)))[0] : undefined;
+};
+
 export const toReview = (t: Task): boolean => t.state === "in_review" || (t.state === "done" && !!t.branch && !t.reviewedAt);
 
 export function workList(tasks: readonly Task[], projects: readonly Project[], agents: readonly AgentInfo[], showArchived: boolean, now = Date.now()): WorkList {
