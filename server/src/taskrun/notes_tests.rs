@@ -52,3 +52,19 @@ fn what_is_kept_has_no_empty_fields_and_is_cut() {
     assert_eq!(Note::said("x".repeat(9000)).kept()["text"].as_str().unwrap().len(), 2000);
     assert_eq!(Note::said("x".repeat(9000)).line().len(), 9000, "the worker gets all of a failed check");
 }
+
+#[test]
+fn a_path_starts_at_the_projects_folder() {
+    let of = |folder: &str, file: &str, text: &str| {
+        let mut n = Note { text: text.into(), file: file.into(), quote: "x".into() };
+        n.inside(folder);
+        (n.file, n.text)
+    };
+    let is = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(of("/w/shop/.kompanion/worktrees/t1", "/w/shop/.kompanion/worktrees/t1/src/a.py", "See /w/shop/.kompanion/worktrees/t1/b.py."), is("src/a.py", "See b.py."));
+    assert_eq!(of("C:\\work\\shop\\", "C:\\work\\shop\\a.py", "Name it."), is("a.py", "Name it."));
+    assert_eq!(of("/w/shop", "/tmp/.../src/a.py", "Name it."), is("src/a.py", "Name it."), "shortened by the model");
+    assert_eq!(of("/w/shop", "src/a.py", "Name it."), is("src/a.py", "Name it."));
+    assert_eq!(of("/w/shop", "/w/shop-old/a.py", "Name it."), is("/w/shop-old/a.py", "Name it."), "another folder");
+    assert_eq!(of("", "/a.py", "a/b"), is("/a.py", "a/b"));
+}
