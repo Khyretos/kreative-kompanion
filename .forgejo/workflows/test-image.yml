@@ -1,0 +1,36 @@
+# Throwaway: builds the image of this branch for one try on a local test server, and keeps it for one day. Never on main.
+name: test-image
+on:
+  push:
+    branches:
+      - claude/test-image
+concurrency:
+  group: test-image
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: linux-docker
+    container:
+      image: docker:cli
+    steps:
+      - name: Tools for checkout and artifacts
+        run: apk add --no-cache -q git nodejs
+      - uses: https://code.forgejo.org/actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          set -eu
+          tag="kk-try-${{ github.run_number }}:test"
+          trap 'docker image rm "$tag" >/dev/null 2>&1 || true' EXIT
+          nice -n 15 docker build -q -t "$tag" .
+          docker save "$tag" | gzip > kompanion-try.tar.gz
+          ls -l kompanion-try.tar.gz
+      - uses: https://code.forgejo.org/forgejo/upload-artifact@v5
+        with:
+          name: kompanion-try
+          path: kompanion-try.tar.gz
+          retention-days: 1
+          if-no-files-found: error
