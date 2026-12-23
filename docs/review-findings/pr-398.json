@@ -67,10 +67,26 @@
     "title": "SSH Hostname",
     "verdict": "bug"
   },
+  "99762902f9ad": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "web/src/views/changesview.tsx",
+    "reason": "The html`` template escapes every value (esc in core/html.ts), so tags in the message are shown as text. The file that the finding names does not exist.",
+    "title": "XSS Vulnerability in Error Message",
+    "verdict": "false_positive"
+  },
   "9ef6aa10d2": {
     "by": "kompanion",
     "checked": true,
     "path": "web/src/views/changes.ts",
+    "reason": "The html`` template escapes every value, and the link is only made for http and https. changesview.test.mts tries a javascript: address. The file that the finding names does not exist.",
+    "title": "XSS Vulnerability in PR Link",
+    "verdict": "false_positive"
+  },
+  "ba3e192826de": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "web/src/views/changesview.tsx",
     "reason": "The html`` template escapes every value, and the link is only made for http and https. changesview.test.mts tries a javascript: address. The file that the finding names does not exist.",
     "title": "XSS Vulnerability in PR Link",
     "verdict": "false_positive"
