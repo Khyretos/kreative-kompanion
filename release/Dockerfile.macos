@@ -3,7 +3,7 @@
 # .app is put together here from release/macos/Info.plist. Ad-hoc signed with rcodesign to
 # enable notifications; not notarized (first start needs right-click > Open).
 # Literal tag: Renovate cannot update one that is put together from an ARG and a suffix.
-FROM crazymax/osxcross:26.1-r0-ubuntu AS osxcross
+FROM crazymax/osxcross:26.5-r1-ubuntu AS osxcross
 
 # rcodesign (apple-codesign, MPL-2.0) for the ad-hoc signature.
 FROM rust:1.100-bookworm AS rcodesign
