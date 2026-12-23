@@ -255,19 +255,16 @@ pub async fn part(State(s): State<AppState>, Path((machine_id, id)): Path<(Strin
 }
 
 async fn deliver(machine_id: &str, id: &str, seq: u64, p: Part) -> StatusCode {
-    let parts = {
-        let mut d = desk();
-        let Some(o) = d.open.get_mut(id).filter(|o| o.machine_id == machine_id) else { return StatusCode::GONE };
-        if seq < o.next {
-            return StatusCode::NO_CONTENT; // it came through the first time
-        }
+    let Some(parts) = desk().open.get(id).filter(|o| o.machine_id == machine_id).map(|o| o.parts.clone()) else { return StatusCode::GONE };
+    // Room first: when the runner gives up while this waits, the piece does not count as received and it sends it again.
+    let Ok(room) = parts.reserve().await else { return StatusCode::GONE };
+    let mut d = desk();
+    let Some(o) = d.open.get_mut(id) else { return StatusCode::GONE };
+    if seq >= o.next {
         o.next = seq + 1;
-        o.parts.clone()
-    };
-    match parts.send(p).await {
-        Ok(()) => StatusCode::NO_CONTENT,
-        Err(_) => StatusCode::GONE,
+        room.send(p);
     }
+    StatusCode::NO_CONTENT // also when it came through the first time
 }
 
 #[cfg(test)]
