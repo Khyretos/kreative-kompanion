@@ -1,4 +1,5 @@
 // Capabilities: what Kompanion can use right now.
+import type { McpServer } from "../api/types";
 import { html, type SafeHtml } from "../core/html";
 import { renderTimeline, type TlGpu } from "./gputimeline";
 import { relTime } from "../core/time";
@@ -171,17 +172,28 @@ function toolCard(t: CapTool): SafeHtml {
   `;
 }
 
-/** CHAT-01: an MCP tool server from [[mcp]] in kompanion.toml: ok with its tools, down, or off. */
-export interface CapMcp { name: string; status: "ok" | "down" | "off"; description?: string | null; error?: string; tools: { name: string; description?: string | null }[] }
+/** CHAT-01, MCP-ADD: an MCP tool server, from [[mcp]] in kompanion.toml or (with an id) added in the app. `starting`: its program was just started. */
+export interface CapMcp { id?: string; name: string; status: "ok" | "down" | "off" | "starting"; description?: string | null; error?: string; tools: { name: string; description?: string | null }[] }
 
-function mcpCard(m: CapMcp): SafeHtml {
+function mcpButtons(m: McpServer): SafeHtml {
+  return html`<div class="cap-tools">
+    ${m.enabled ? html`<button class="btn small" type="button" id="mcp-check-${m.id}" data-action="mcp-check" data-id="${m.id}">Check now</button>` : ""}
+    <button class="btn small" type="button" id="mcp-switch-${m.id}" data-action="mcp-switch" data-id="${m.id}">${m.enabled ? "Turn off" : "Turn on"}</button>
+    <button class="btn small" type="button" id="mcp-edit-${m.id}" data-action="mcp-edit" data-id="${m.id}">Change</button>
+    <button class="btn small danger" type="button" data-action="mcp-remove" data-id="${m.id}" aria-label="Remove ${m.name}">Remove</button>
+  </div>`;
+}
+
+function mcpCard(m: CapMcp, own?: McpServer): SafeHtml {
   const state = m.status === "ok" ? "done" : m.status === "down" ? "failed" : "queued";
   return html`
     <li class="task cap s-${state}">
       <div class="task-main">
         ${capHead("link", m.name, m.status, m.description ?? undefined)}
-        ${capStep(m.status === "down" ? (m.error ?? "not reachable") : m.tools.length ? `${m.tools.length} tools: ${m.tools.map((t) => t.name).join(", ")}` : "No tools")}
+        ${capStep(m.status === "down" ? (m.error ?? "not reachable") : m.status === "off" ? "Turned off" : m.status === "starting" ? "Starting it and asking for its tools…" : m.tools.length ? `${m.tools.length} tools: ${m.tools.map((t) => t.name).join(", ")}` : "No tools")}
+        ${own ? html`<span class="task-meta">${own.kind === "program" ? html`on ${own.machineName ?? "a computer"}: <code>${own.command}</code>` : own.url}</span>` : ""}
       </div>
+      ${own ? mcpButtons(own) : ""}
     </li>
   `;
 }
@@ -276,16 +288,17 @@ function gpuCard(g: CapGpu, role?: CapRole | null, modes?: CapGpuMode[]): SafeHt
     </li>`;
 }
 
-function group(key: string, title: string, items: SafeHtml[], empty: string): SafeHtml {
+function group(key: string, title: string, items: SafeHtml[], empty: string, after: SafeHtml | string = ""): SafeHtml {
   return html`
     <section class="caps-group" aria-labelledby="caps-${key}">
       <h2 id="caps-${key}">${title} <span class="muted">${items.length}</span></h2>
       ${items.length ? html`<ul class="caps-cards">${items}</ul>` : html`<p class="muted small">${empty}</p>`}
+      ${after}
     </section>
   `;
 }
 
-export function renderCapabilities(c: Capabilities | undefined, timeline?: TlGpu[], range: 1 | 24 = 1, gpus = true, knowledge: SafeHtml | string = ""): SafeHtml {
+export function renderCapabilities(c: Capabilities | undefined, timeline?: TlGpu[], range: 1 | 24 = 1, gpus = true, knowledge: SafeHtml | string = "", ownMcp: McpServer[] = []): SafeHtml {
   if (c === undefined) {
     return html`
       <div class="caps">
@@ -298,7 +311,7 @@ export function renderCapabilities(c: Capabilities | undefined, timeline?: TlGpu
   const models = c.models.map((x) => modelCard(x));
   const computers = c.computers.map((x) => computerCard(x));
   const tools = c.tools.map((x) => toolCard(x));
-  const mcp = c.mcp.map((x) => mcpCard(x));
+  const mcp = c.mcp.map((x) => mcpCard(x, ownMcp.find((o) => !!x.id && o.id === x.id)));
   const indexes = c.indexes.map((x) => indexCard(x));
   const skills = c.skills.map((x) => skillCard(x));
 
@@ -312,7 +325,7 @@ export function renderCapabilities(c: Capabilities | undefined, timeline?: TlGpu
       ${group("models", "Models", models, "No model providers are configured.")}
       ${group("computers", "Computers", computers, "No computer is paired yet.")}
       ${group("tools", "Tools", tools, "No tools found.")}
-      ${group("mcp", "MCP servers", mcp, "No MCP servers yet.")}
+      ${group("mcp", "MCP servers", mcp, "No MCP servers yet.", html`<button class="btn" type="button" id="mcp-add" data-action="mcp-add">${icon("plus")} Add an MCP server</button>`)}
       ${knowledge}
       ${group("indexes", "Search indexes", indexes, "No indexes yet.")}
       ${group("skills", "Skills", skills, "No skills found.")}

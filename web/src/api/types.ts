@@ -8,6 +8,8 @@ export interface ModelProvider {
   name: string; // "OVMS on kireserver"
   kind: "openai-compatible" | "anthropic";
   baseUrl: string;
+  /** PC-MODELS: the paired computer whose Ollama this is (baseUrl is then empty). */
+  machineId?: string | null;
   local: boolean;
   models: ModelInfo[];
   error?: string; // set when the server couldn't reach it
@@ -279,6 +281,7 @@ export interface TaskChanges {
   branch: string;
   folder: string;
   running: boolean;
+  review?: import("../views/changes").Review | null; // what the reviewer said in its newest round
   needsAllow?: boolean;
   patch?: string;
   cut?: number; // files left out because the patch is too big
@@ -326,6 +329,8 @@ export interface MachineStats {
   /** The paired computer's runner version (null before 0.4.5), and the newest the server ships. */
   runnerVersion?: string | null;
   runnerLatest?: string | null;
+  /** PC-MODELS: the version of the Ollama that runs there. */
+  ollama?: string | null;
   online: boolean;
   cpu: number; // 0..1
   ramUsedGb: number;
@@ -393,6 +398,8 @@ export interface ServerStatus {
   name: string;
   version: string;
   setupNeeded: boolean;
+  solo?: boolean; // SOLO-01: no accounts here; without a user the request came from another computer
+  firstStart?: boolean; // SOLO-01: this admin has not picked a model yet
   user: string | null;
   admin?: boolean;
   adult?: boolean; // STU-01c: may use the questionable and explicit Studio ratings
@@ -512,6 +519,7 @@ export interface CustomProvider {
   maxTokens: number | null;
   contextWindow: number | null;
   hasKey: boolean;
+  machineId?: string | null; // PC-MODELS
 }
 
 /** PROV-UI: the provider form's fields as typed (numbers as text); no id = a new provider. */
@@ -542,3 +550,38 @@ export interface ProviderInput {
 
 /** PROV-UI: a new project from the sidebar. */
 export type ProjectType = "chat" | "game" | "programming";
+
+/** MCP-ADD: an MCP server the user added in the app: an address, or a program on one of their computers. */
+export interface McpServer {
+  id: string;
+  name: string;
+  description: string | null;
+  kind: "http" | "program";
+  enabled: boolean;
+  url: string;
+  tokenEnv: string | null;
+  tokenFile: string | null;
+  machineId: string | null;
+  machineName: string | null;
+  command: string;
+  folder: string | null;
+  envFile: string | null;
+}
+/** What the form holds; `confirmed` is the exact command the user allowed. */
+export interface McpDraft {
+  id?: string;
+  name: string;
+  description: string;
+  kind: "http" | "program";
+  url: string;
+  tokenEnv: string;
+  tokenFile: string;
+  machineId: string;
+  command: string;
+  folder: string;
+  envFile: string;
+  enabled: boolean;
+  confirmed?: string;
+}
+/** The command as the computer will run it, for the user to read before it is allowed. */
+export interface McpConfirm { command: string; machine: string; folder: string | null; envFile: string | null }

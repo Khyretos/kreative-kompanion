@@ -213,7 +213,9 @@ pub async fn install_script(headers: HeaderMap) -> Response {
         .and_then(|v| v.to_str().ok())
         .unwrap_or("localhost");
     let host: String = raw.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':')).take(253).collect();
-    let script = include_str!("../assets/install.sh").replace("{{SERVER}}", &format!("https://{host}"));
+    // SOLO-01: a server on this computer itself has no https; the runner allows http only there.
+    let scheme = if crate::solo::local_host(&host) { "http" } else { "https" };
+    let script = include_str!("../assets/install.sh").replace("{{SERVER}}", &format!("{scheme}://{host}"));
     ([(header::CONTENT_TYPE, "text/x-shellscript; charset=utf-8")], script).into_response()
 }
 

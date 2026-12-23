@@ -32,6 +32,7 @@ impl Sampler {
             os: "Windows".into(),
             gpus: Vec::new(),
             gaming: None,
+            ollama: None,
         }
     }
 }

@@ -1245,7 +1245,7 @@ async fn current_grant(s: &AppState, machine_id: &str, target: &str) -> Option<V
     })
 }
 
-async fn log_access(s: &AppState, machine_id: &str, user_id: &str, kind: &str, target: &str, detail: &str) {
+pub async fn log_access(s: &AppState, machine_id: &str, user_id: &str, kind: &str, target: &str, detail: &str) {
     let _ = sqlx::query("INSERT INTO access_log (machine_id, user_id, at, kind, target, detail) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(machine_id)
         .bind(user_id)

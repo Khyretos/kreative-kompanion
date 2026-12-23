@@ -129,3 +129,11 @@ form.kn-new input:focus { outline: none; border-color: var(--accent); }
 .kn-reader-text { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
 .kn-reader-plain { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0; }
 @media (max-width: 700px) { .kn-reader-body { grid-template-columns: 1fr; grid-template-rows: 40% 1fr; } .kn-reader-side { border-right: 0; border-bottom: 1px solid var(--line); } }
+
+/* MCP-ADD: a server's own buttons, and the form in its dialog. */
+.cap-tools { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0 0.75rem 0.7rem; }
+.caps-group > .btn { margin-top: 0.6rem; }
+.mcp-dialog { width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; }
+.mcp-dialog .mcp-form { margin: 0; padding: 0; border: none; background: none; max-width: none; }
+.mcp-command { margin: 0; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--fg-strong); font-size: 0.9rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .cap-tools .btn, .caps-group > .btn { min-height: 44px; } }

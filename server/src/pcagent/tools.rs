@@ -351,6 +351,16 @@ pub fn runner_ships(version: Option<&str>) -> bool {
     runner_at_least(version, (0, 6, 9))
 }
 
+/// MCP-ADD: runners from 0.6.10 on can run the MCP servers the user allowed there.
+pub fn runner_programs(version: Option<&str>) -> bool {
+    runner_at_least(version, (0, 6, 10))
+}
+
+/// PC-MODELS: runners from 0.6.11 on can hand questions to the Ollama on their computer.
+pub fn runner_models(version: Option<&str>) -> bool {
+    runner_at_least(version, (0, 6, 11))
+}
+
 /// IMAGE-02: the job the computer runs. `send_image` is a `read_image` there: the picture is read
 /// on the computer, and the server puts it in the chat.
 pub fn runner_job(job: &Value) -> Value {

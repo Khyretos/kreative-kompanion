@@ -3,6 +3,7 @@
 import { html, type SafeHtml } from "../core/html";
 import { icon } from "./icons";
 import type { DiffFile, DiffLine } from "../core/diff";
+import { placeNotes, type PlacedNote, type ReviewNote } from "../core/notes";
 
 export const BIG_FILE = 400;
 
@@ -35,6 +36,9 @@ export interface ShipSaid { needsAllow?: boolean; committed: boolean; pushed: bo
 /** In `toggled` for the list of saved points: no file has an empty name. */
 export const POINTS_FOLD = "";
 
+/** The reviewer's newest round. */
+export interface Review { round: number; ok: boolean; notes: ReviewNote[] }
+
 export interface ChangesView {
   taskId: string;
   title: string;
@@ -55,6 +59,7 @@ export interface ChangesView {
   said?: ShipSaid;
   prUrl?: string | null;
   comments: ReviewComment[];
+  review?: Review | null;
   draft?: CommentPlace;
   toggled: ReadonlySet<string>;
   busy: boolean;
@@ -84,6 +89,29 @@ const unfinished = (v: ChangesView, c: ReviewComment): boolean => c.state === "s
 const commentBox = (v: ChangesView, c: ReviewComment): SafeHtml => html`<article class="chg-note s-${c.state}"><p class="chg-body">${c.body}</p>
   <footer class="item-detail"><span>${unfinished(v, c) ? "The worker stopped before this was done" : STATES[c.state]}</span>${c.state === "open" ? html`<button class="link" type="button" data-action="chg-delete" data-id="${c.id}">Delete</button>` : ""}</footer></article>`;
 
+/** What the reviewer said in its newest round, each note with the line it is about when that was found. */
+const placedOf = new WeakMap<ChangesView, PlacedNote[]>(); // asked for every line, worked out once
+function reviewNotes(v: ChangesView): PlacedNote[] {
+  const all = placedOf.get(v) ?? placeNotes(v.files, v.review?.notes ?? []);
+  placedOf.set(v, all);
+  return all;
+}
+/** A note with a line becomes the user's own comment with one press. (Its place in the list is its name.) */
+const reviewBox = (v: ChangesView, n: PlacedNote, i: number): SafeHtml => {
+  const taken = v.comments.some((c) => c.file === n.file && c.side === n.side && c.line === n.line && c.body === n.text);
+  return html`<article class="chg-note by-reviewer"><h3 class="chg-by">${icon("eye")} Reviewer</h3>${n.file && !n.line ? html`<p class="item-detail"><code>${n.file}</code></p>` : ""}<p class="chg-body">${n.text}</p>
+  ${n.line && !v.running && v.copy && !taken ? html`<footer class="item-detail"><button class="btn small" type="button" data-action="chg-take" data-note="${i}" ${off(v.busy)}>Make it my comment</button></footer>` : ""}</article>`;
+};
+
+function review(v: ChangesView): SafeHtml | "" {
+  const all = reviewNotes(v);
+  if (!v.review || !all.length) return "";
+  const loose = all.map((n, i) => ({ n, i })).filter(({ n }) => !n.line), placed = all.length - loose.length;
+  const how = v.running ? "The worker is on it." : v.review.ok ? "The reviewer said yes, with a remark." : "The worker did not get these done.";
+  const there = placed ? ` ${plural(placed, "note stands", "notes stand")} on ${placed === 1 ? "its line" : "their lines"} below.` : "";
+  return html`<section class="chg-review"><h2 class="section-head">Review, round ${v.review.round}</h2><p class="muted">${how}${there}</p>${loose.map(({ n, i }) => reviewBox(v, n, i))}</section>`;
+}
+
 const form = (d: CommentPlace): SafeHtml => html`<form class="chg-form" data-form="chg-comment">
   <label for="chg-text">Comment on ${where(d.side, d.line)}</label>
   <textarea id="chg-text" name="body" rows="3" required placeholder="What should change here?"></textarea>
@@ -91,9 +119,9 @@ const form = (d: CommentPlace): SafeHtml => html`<form class="chg-form" data-for
 
 function lineRow(f: DiffFile, l: DiffLine, first: boolean, v: ChangesView): SafeHtml {
   const n = numberOf(l), side = sideOf(l);
-  const here = (p: CommentPlace | ReviewComment): boolean => p.file === f.path && p.side === side && p.line === n;
+  const here = (p: { file?: string; side?: string; line?: number }): boolean => p.file === f.path && p.side === side && p.line === n;
   return html`<div class="chg-line ${l.kind}" data-side="${side}" data-line="${n}"><button class="chg-no" type="button" data-action="chg-comment" tabindex="${first ? "0" : "-1"}" aria-label="Comment on ${where(side, n)}">${n}</button><span class="chg-sign" aria-hidden="true">${l.kind === "add" ? "+" : l.kind === "del" ? "-" : ""}</span><code>${l.text}</code></div>
-    ${v.comments.filter(here).map((c) => commentBox(v, c))}${v.draft && here(v.draft) ? form(v.draft) : ""}`;
+    ${reviewNotes(v).map((r, i) => (here(r) ? reviewBox(v, r, i) : ""))}${v.comments.filter(here).map((c) => commentBox(v, c))}${v.draft && here(v.draft) ? form(v.draft) : ""}`;
 }
 
 function fileBox(f: DiffFile, v: ChangesView): SafeHtml {
@@ -107,7 +135,7 @@ function fileBox(f: DiffFile, v: ChangesView): SafeHtml {
 }
 
 function fileLink(f: DiffFile, v: ChangesView): SafeHtml {
-  const n = v.comments.filter((c) => c.file === f.path).length;
+  const n = v.comments.filter((c) => c.file === f.path).length + reviewNotes(v).filter((r) => r.file === f.path && r.line).length;
   return html`<button class="chg-item" type="button" data-action="chg-goto" data-file="${f.path}"><span class="chg-name">${f.path}</span>${chip(f)}${n ? html`<span class="count" title="${plural(n, "comment")}">${n}</span>` : ""}${counts(f.added, f.removed)}</button>`;
 }
 
@@ -161,6 +189,7 @@ function ready(v: ChangesView): SafeHtml {
     ${shipNote(v)}
     ${v.shipping && canShip(v) ? shipForm(v) : ""}
     ${savedPoints(v)}
+    ${review(v)}
     ${v.files.length ? "" : html`<p class="muted">This task changed no files.</p>`}
     ${v.files.length > 1 ? html`<nav class="chg-list" aria-label="Changed files">${v.files.map((f) => fileLink(f, v))}</nav>` : ""}
     ${v.files.map((f) => fileBox(f, v))}
