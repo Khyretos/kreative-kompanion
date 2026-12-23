@@ -114,3 +114,18 @@ async fn a_busy_computer_is_still_there() {
     assert!(there("pc-e"));
     assert_eq!(wait_for("pc-e", Duration::from_secs(1)).await.unwrap().id, "q");
 }
+
+/// The reader is slow and the runner gives up on a piece: it is not lost, and it counts once.
+#[tokio::test]
+async fn a_piece_that_found_no_room_is_not_taken_for_received() {
+    let (parts, mut answer) = mpsc::channel(1);
+    desk().open.insert("slow".into(), Open { machine_id: "pc-f".into(), parts, next: 0 });
+    assert_eq!(deliver("pc-f", "slow", 0, piece("a", false)).await, StatusCode::NO_CONTENT);
+    assert!(tokio::time::timeout(Duration::from_millis(50), deliver("pc-f", "slow", 1, piece("b", true))).await.is_err());
+    assert_eq!(answer.recv().await.unwrap().data, "a");
+    assert_eq!(deliver("pc-f", "slow", 1, piece("b", true)).await, StatusCode::NO_CONTENT);
+    assert_eq!(answer.recv().await.unwrap().data, "b");
+    assert_eq!(deliver("pc-f", "slow", 1, piece("b", true)).await, StatusCode::NO_CONTENT);
+    assert!(answer.try_recv().is_err(), "sent twice, counted once");
+    desk().open.remove("slow");
+}

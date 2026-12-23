@@ -54,3 +54,10 @@ test("what cannot be found keeps its file and its text, in the same order", () =
   assert.deepEqual(placeNotes(files, [{ text: "one" }, { text: "two", file: "b.py", quote: "end = 2" }]).map((n) => n.text), ["one", "two"]);
   assert.deepEqual(placeNotes([], [{ text: "one", quote: "end = 2" }]).map((n) => n.line), [undefined]);
 });
+
+test("a line that stands in the file more than once is not guessed", () => {
+  const twice = parsePatch("diff --git a/c.rs b/c.rs\n--- a/c.rs\n+++ b/c.rs\n@@ -1,3 +1,5 @@\n fn a() {\n+    Ok(())\n }\n+    Ok(())\n+    Err(1)\n }\n");
+  const at = (quote: string) => placeNotes(twice, [{ text: "t", file: "c.rs", quote }])[0];
+  assert.deepEqual([at("Ok(())").file, at("Ok(())").line], ["c.rs", undefined]);
+  assert.equal(at("Err(1)").line, 5);
+});
