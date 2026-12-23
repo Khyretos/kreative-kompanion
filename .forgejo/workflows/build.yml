@@ -124,7 +124,8 @@ jobs:
             -v kompanion-cargo-registry:/usr/local/cargo/registry \
             -v kompanion-target-runner:/cache/target \
             rust:1-alpine sh -eu <<'BUILD'
-          apk add --no-cache -q git musl-dev mold cargo-nextest
+          # python3: the tests of MCP servers start small ones written in it.
+          apk add --no-cache -q git musl-dev mold cargo-nextest python3
           # mold and nextest as in the server job (the runner is a binary: no doctests).
           export RUSTFLAGS="-C link-arg=-fuse-ld=mold"
           # Start the target dir over when it passes 8 GB, so the cache can't fill the disk.
