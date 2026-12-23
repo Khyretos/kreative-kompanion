@@ -325,6 +325,13 @@
     color: var(--on-attn);
 }
 
+/* No tests ran, or it is not known: not done, not wrong, and not still to come. */
+.route-stop.s-skip .route-dot {
+    border-style: dashed;
+    border-color: var(--muted);
+    background: transparent;
+}
+
 .route-stop.s-failed .route-dot {
     background: var(--bad);
     border-color: var(--bad);
@@ -403,6 +410,13 @@
     .route-stop.s-done .route-dot,
     .route-stop.s-now .route-dot {
         background: var(--accent);
+    }
+
+    .route-stop.s-skip .route-dot {
+        height: 0;
+        border-top: 2px dashed var(--muted);
+        border-radius: 0;
+        align-self: center;
     }
 
     .route-stop.s-now .route-dot {

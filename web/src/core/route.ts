@@ -1,8 +1,9 @@
-// LOOK-01: a task's route: Plan, Code, Checks, Review, You; only what the task itself says.
+// LOOK-01: a task's route: Plan, Code, Tests, Review, You; only what the task itself says.
+// TESTS-01: "Tests" is done only when tests (or the task's own check) really passed; "skip" is for none, or not known.
 import type { Task } from "../api/types";
 import { toReview } from "./worklist";
 
-export type StopState = "todo" | "now" | "done" | "failed" | "you";
+export type StopState = "todo" | "now" | "done" | "failed" | "skip" | "you";
 
 export interface Stop {
   id: "plan" | "code" | "checks" | "review" | "you";
@@ -14,7 +15,7 @@ export interface Stop {
 const STOPS = [
   { id: "plan", label: "Plan", past: "planned" },
   { id: "code", label: "Code", past: "coded" },
-  { id: "checks", label: "Checks", past: "checked" },
+  { id: "checks", label: "Tests", past: "" },
   { id: "review", label: "Review", past: "reviewed" },
   { id: "you", label: "You", past: "" },
 ] as const;
@@ -48,24 +49,34 @@ function stopDetail(t: Task, id: Stop["id"], state: StopState): string {
     return round ? `Round ${round[1]}` : "";
   }
   if (id !== "you" || state !== "you") return "";
-  return toReview(t) ? (t.branch ? "Look at the changes" : "Look and merge") : t.state === "needs_input" ? "Answer the question" : "Say when it may run";
+  return toReview(t) ? (t.branch ? "Look at the changes" : "Look and merge") : t.state === "needs_input" ? (t.tests === "failed" ? "Look at the failing test" : "Answer the question") : "Say when it may run";
+}
+
+const TESTS = { passed: "Tests passed", check: "Check passed", failed: "Tests failed", none: "No tests ran" };
+/** The stop once the tests are behind the task: what is known about them, and nothing more. */
+function testsState(t: Task, state: StopState): StopState {
+  if (t.tests === "failed" && state !== "now") return "failed";
+  if (state !== "done") return state;
+  return t.tests === "passed" || t.tests === "check" ? "done" : "skip";
 }
 
 export function routeOf(t: Task): Stop[] {
   const at = stage(t);
   return STOPS.map(({ id, label }, i) => {
-    const state = stopState(t, i, at);
-    return { id, label, state, detail: stopDetail(t, id, state) };
+    const state = id === "checks" ? testsState(t, stopState(t, i, at)) : stopState(t, i, at);
+    const known = id === "checks" && ["done", "failed", "skip"].includes(state) && t.tests ? TESTS[t.tests] : "";
+    return { id, label, state, detail: known || stopDetail(t, id, state) };
   });
 }
 
 /** The route in one or two sentences, for a screen reader and the phone. */
 export function routeText(stops: Stop[]): string {
   if (stops.every((s) => s.state === "todo")) return "Not started yet.";
-  const past = STOPS.filter((_, i) => i < YOU && stops[i].state === "done").map((s) => s.past).join(", ");
-  const here = stops.find((s) => s.state === "now" || s.state === "failed");
+  const past = STOPS.filter((s, i) => s.past && stops[i].state === "done").map((s) => s.past).join(", ");
+  const tests = stops.find((s) => s.id === "checks")!;
+  const here = stops.find((s) => s.state === "now" || (s.state === "failed" && !(s === tests && s.detail)));
   const last = stops[YOU].state === "you" ? "Your turn."
     : stops[YOU].state === "done" ? "Done."
     : here ? `${here.state === "now" ? "Now" : "Failed at"}: ${here.label}.` : "";
-  return [past && `${past[0].toUpperCase()}${past.slice(1)}.`, last].filter(Boolean).join(" ");
+  return [past && `${past[0].toUpperCase()}${past.slice(1)}.`, tests.detail && `${tests.detail}.`, last].filter(Boolean).join(" ");
 }

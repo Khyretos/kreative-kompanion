@@ -191,6 +191,10 @@ const messages: Message[] = [
   },
 ];
 
+const demoTests = (): Partial<Task> => {
+  const tests = (new URLSearchParams(location.search).get("tests") ?? "passed") as Task["tests"];
+  return tests === "failed" ? { tests, state: "needs_input", progress: 0.85, step: "the test `loads_twice` fails" } : { tests };
+};
 const tasks: Task[] = [
   {
     id: "t1", projectId: "p-kk", title: "Add a --vk-validation flag and setting",
@@ -224,6 +228,8 @@ const tasks: Task[] = [
     id: "t2", projectId: "p-kk", title: "Write unit tests for ModuleLoader",
     state: "in_review", progress: 0.9, step: "11 of 11 tests pass", role: "reviewer",
     model: "DeepSeek", runner: "soucouyant (Linux)", workspace: "Container · 2 cores · 4 GB", chatId: "c-modules", branch: DEMO_BRANCH,
+    // ?demo&tests=none, failed or check: what the route says about its tests.
+    ...demoTests(),
     events: [
       { kind: "diff", at: ago(13), file: "tests/CMakeLists.txt", added: 2, removed: 1 },
       { kind: "diff", at: ago(12), file: "tests/ModuleLoaderTests.cpp", added: 118, removed: 0 },

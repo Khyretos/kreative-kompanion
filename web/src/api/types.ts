@@ -272,6 +272,7 @@ export interface Task {
   chatId?: string | null; // LOOK-01: the task's own chat (made when Kompanion first ran it)
   branch?: string | null; // TREE-01: the branch of its own copy; none when it worked in the user's folder
   reviewedAt?: string | null; // REVIEW-01: when the user said its changes are fine
+  tests?: "passed" | "failed" | "none" | "check" | null; // TESTS-01: what really ran (check: its own check command); none given: not known
   events: TaskEvent[];
   question?: TaskQuestion;
 }
