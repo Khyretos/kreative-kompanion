@@ -132,6 +132,9 @@ async fn held_or_stopped(s: &AppState, r: &Run) -> bool {
     false
 }
 
+/// How far a task is once its review passed but it still needs the user (core/route.ts shows the review as done from here).
+const REVIEWED: f64 = 0.95;
+
 /// Shows a step text on the task without changing its progress.
 async fn progress_step(s: &AppState, r: &Run, step: &str) {
     let _ = sqlx::query("UPDATE tasks SET step = ?, updated_at = ? WHERE id = ?")
@@ -1060,6 +1063,7 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             note(&s, &r, &format!("Review: looks good.{}{missing}", tests_ran::words(Some(known)))).await;
             // Nothing tested the work, and the reviewer can't make up for the test that was refused.
             if refused && known == "none" {
+                progress(&s, &r, REVIEWED, "the task may not change tests").await; // its review passed: the route shows it
                 return end(&s, &r, "needs_input", "the task may not change tests").await;
             }
             return end(&s, &r, "done", &format!("done after {round} round(s)")).await;

@@ -26,6 +26,7 @@ function stage(t: Task): number {
   if (/^(planning|checking the folder)/i.test(t.step)) return 0;
   if (/^step \d+\/\d+/i.test(t.step)) return 1;
   if (t.state === "running" && /^review\b/i.test(t.step)) return 3;
+  if (t.state === "needs_input" && t.progress >= 0.95) return YOU; // the review is behind it: it passed
   return t.progress >= 0.85 ? 3 : t.progress >= 0.8 ? 2 : t.progress > 0 ? 1 : 0;
 }
 
@@ -49,7 +50,11 @@ function stopDetail(t: Task, id: Stop["id"], state: StopState): string {
     return round ? `Round ${round[1]}` : "";
   }
   if (id !== "you" || state !== "you") return "";
-  return toReview(t) ? (t.branch ? "Look at the changes" : "Look and merge") : t.state === "needs_input" ? (t.tests === "failed" ? "Look at the failing test" : "Answer the question") : "Say when it may run";
+  if (toReview(t)) return t.branch ? "Look at the changes" : "Look and merge";
+  if (t.state !== "needs_input") return "Say when it may run";
+  if (t.tests === "failed") return "Look at the failing test";
+  // Its work is there and it asked nothing: there is no question to answer.
+  return !t.question && t.progress >= 0.8 ? "Look at the changes" : "Answer the question";
 }
 
 const TESTS = { passed: "Tests passed", check: "Check passed", failed: "Tests failed", none: "No tests ran" };

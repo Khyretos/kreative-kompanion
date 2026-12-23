@@ -66,6 +66,16 @@ test("details say only what is known", () => {
     { kind: "review", at: "", model: "DeepSeek", verdict: "fail", note: "a" }, { kind: "review", at: "", model: "DeepSeek", verdict: "pass", note: "b" }] })).review, "DeepSeek: pass");
 });
 
+test("TESTS-01: a passed review shows as done when the task still needs you, and no question is made up", () => {
+  const t = (progress: number, more: object = {}) => task("needs_input", "the task may not change tests", progress, { tests: "none", branch: "kompanion/x", ...more });
+  assert.equal(states(t(0.95)), "done done skip done you");
+  assert.equal(routeText(routeOf(t(0.95))), "Planned, coded, reviewed. No tests ran. Your turn.");
+  assert.equal(states(t(0.85)), "done done skip todo you", "a review that did not pass is not done");
+  for (const p of [0.85, 0.95]) assert.equal(routeOf(t(p))[4].detail, "Look at the changes");
+  assert.equal(routeOf(t(0.95, { question: { text: "Which one?" } }))[4].detail, "Answer the question");
+  assert.equal(states(task("running", "", 0.95)), "done done skip now todo", "a running task is not past its review");
+});
+
 test("one sentence for a screen reader and the phone", () => {
   assert.equal(routeText(routeOf(task("in_review", "", 0.9, { tests: "passed" }))), "Planned, coded, reviewed. Tests passed. Your turn.");
   assert.equal(routeText(routeOf(task("running", "Step 1/2: x", 0.1))), "Planned. Now: Code.");
