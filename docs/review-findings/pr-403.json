@@ -34,6 +34,14 @@
     "title": "Lost Piece",
     "verdict": "bug"
   },
+  "732dda1c73ef": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "web/src/core/notes.ts",
+    "reason": "Meant this way: a quote with a plus or minus is tried once more without it. When that finds nothing either, there is no hit, and the note stays on top without a line. A test for exactly this case is added.",
+    "title": "Incorrect Fallback Logic",
+    "verdict": "false_positive"
+  },
   "ea9239af9a": {
     "by": "kompanion",
     "checked": true,
