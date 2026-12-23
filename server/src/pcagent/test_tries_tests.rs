@@ -79,3 +79,24 @@ async fn git_stash_is_refused_in_the_copy_and_the_step_goes_on() {
     assert_eq!(run(&s, None, COPY).await.as_deref(), Ok("All done."), "not a try to change a test");
     assert_eq!(refusals(&s).await, vec![crate::taskrun::gitguard::NO_STASH; 4]);
 }
+
+/// SHIELD-01: only the user's own choice at the start takes the shield away.
+#[tokio::test]
+async fn a_command_leaves_the_shield_only_in_a_run_the_user_started_without_it() {
+    let s = state(vec![]).await;
+    for q in [
+        "INSERT INTO tasks (id, project_id, title, state, position, updated_at, user_id) VALUES ('t1','p1','x','running',1,'2026','u1')",
+        "INSERT INTO runs (id, task_id, user_id, chat_id, machine_id, folder, started_at, status) VALUES ('on','t1','u1','c1','m1','/w/app','2026','running')",
+        "INSERT INTO runs (id, task_id, user_id, chat_id, machine_id, folder, started_at, status, shield) VALUES ('off','t1','u1','c1','m1','/w/app','2026','running',0)",
+    ] {
+        sqlx::query(q).execute(&s.db).await.unwrap();
+    }
+    let job = tools::to_job("shell", &json!({ "cwd": COPY, "command": "ls", "shield": false })).unwrap();
+    assert_eq!(job, json!({ "tool": "shell", "cwd": COPY, "command": "ls" }), "the model has no say in it");
+    for run in [Some("on"), Some("gone"), None] {
+        assert_eq!(with_shield(&s, run, job.clone()).await, job, "{run:?}");
+    }
+    assert_eq!(with_shield(&s, Some("off"), job.clone()).await["shield"], false);
+    let read = json!({ "tool": "read_file", "path": "/w/a" });
+    assert_eq!(with_shield(&s, Some("off"), read.clone()).await, read);
+}

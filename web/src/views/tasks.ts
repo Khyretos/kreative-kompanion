@@ -219,6 +219,8 @@ function runForm(t: Task, s: AppState): SafeHtml {
         ${e === (t.effort ?? "auto") ? "selected" : ""}>${EFFORT_LABELS[e]}</option>`)}</select></label>
       <label><input type="checkbox" name="tests_may_change"> This task may change tests</label>
       <p class="muted small">Off: test files and the check's own files are protected; the run can't pass by changing them.</p>
+      <label><input type="checkbox" name="shield" checked> Keep commands inside the task's own copy</label>
+      <p class="muted small">On, for Linux: commands can write only in that copy, and can't see your other files or logins. Turn it off when a command needs them.</p>
       <p class="muted small">Kompanion plans, works step by step and reviews the result (up to 3 rounds; 1 at Low). Steps your grants allow run by themselves; anything else asks you first. Progress shows in the task's own chat.</p>
       <button class="btn primary small" type="submit">Start</button>
     </form>`;
