@@ -1,4 +1,12 @@
 {
+  "04a81891bc": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "server/src/changes.rs",
+    "reason": "Reading a missing key of a serde_json Value with v[k] gives Null; it does not panic. For \"ship\" the key is looked up first, because left out and null mean different things there.",
+    "title": "Unsafe JSON Access",
+    "verdict": "false_positive"
+  },
   "075a272adc": {
     "by": "kompanion",
     "checked": true,
@@ -17,6 +25,14 @@
     "title": "Old Runner",
     "verdict": "bug"
   },
+  "2bf929733e": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/pullreq_tests.rs",
+    "reason": "A test server on this computer that sends the answers written in the same test. Nobody else gives it input.",
+    "title": "Test Site Vulnerability",
+    "verdict": "false_positive"
+  },
   "5779144c26": {
     "by": "kompanion",
     "checked": true,
@@ -26,6 +42,22 @@
     "title": "Wrong Author",
     "verdict": "bug"
   },
+  "7e17e65484": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "web/src/api/mock.ts",
+    "reason": "Demo data for the page without a server. The address is only an example and no request goes there.",
+    "title": "Missing Ship Target in Mock Data",
+    "verdict": "false_positive"
+  },
+  "866d78cda0": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/pullreq.rs",
+    "reason": "The text is the answer of `git credential fill`, in the key=value lines that git itself writes. login_in takes only username and password from it, and they go to the site they were asked for, without redirects. Nothing of it is shown or logged.",
+    "title": "Credential Leak",
+    "verdict": "false_positive"
+  },
   "8b4f29cf9f": {
     "by": "kompanion",
     "checked": true,
@@ -34,5 +66,37 @@
     "reason": "Right. ssh.github.com, and the same names of GitLab and Bitbucket, now lead to the site itself, with a test.",
     "title": "SSH Hostname",
     "verdict": "bug"
+  },
+  "99762902f9ad": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "web/src/views/changesview.tsx",
+    "reason": "The html`` template escapes every value (esc in core/html.ts), so tags in the message are shown as text. The file that the finding names does not exist.",
+    "title": "XSS Vulnerability in Error Message",
+    "verdict": "false_positive"
+  },
+  "9ef6aa10d2": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "web/src/views/changes.ts",
+    "reason": "The html`` template escapes every value, and the link is only made for http and https. changesview.test.mts tries a javascript: address. The file that the finding names does not exist.",
+    "title": "XSS Vulnerability in PR Link",
+    "verdict": "false_positive"
+  },
+  "ba3e192826de": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "web/src/views/changesview.tsx",
+    "reason": "The html`` template escapes every value, and the link is only made for http and https. changesview.test.mts tries a javascript: address. The file that the finding names does not exist.",
+    "title": "XSS Vulnerability in PR Link",
+    "verdict": "false_positive"
+  },
+  "c95552a02e": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "web/src/views/changes.ts",
+    "reason": "The html`` template escapes every value (esc in core/html.ts), so tags in the message are shown as text. The file that the finding names does not exist.",
+    "title": "XSS Vulnerability in Error Message",
+    "verdict": "false_positive"
   }
 }
