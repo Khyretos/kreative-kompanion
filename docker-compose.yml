@@ -16,7 +16,7 @@ services:
       - path: .env # optional settings and API keys
         required: false
     environment:
-      KOMPANION_SOLO: ${KOMPANION_SOLO:-} # 1: no account, for one person on this computer only (the port above follows it)
+      KOMPANION_SOLO: ${KOMPANION_SOLO:-} # 1: no account, for one person on this computer only (the port above follows it); leave it out to have accounts, with 0 the port stays on this computer
     volumes:
       - kompanion-data:/data
       - ${KOMPANION_SKILLS_LOCAL_DIR:-kompanion-skills-local}:/skills-local:ro # private skill cards of this setup (SK-03), may be empty
