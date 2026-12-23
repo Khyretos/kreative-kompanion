@@ -64,6 +64,7 @@ jobs:
           python3 -m unittest tools/skills/test_load.py
           python3 -m unittest tools/qwen/test_review_findings.py
           python3 -m unittest tools/qwen/test_reachable.py
+          python3 -m unittest tools/shield-test/test_profile.py
           python3 -m unittest tools/test_lint_gate.py
           python3 -m unittest tools/test_anatomy_check.py
       - name: No kill program in Rust code (RUNNER-WIN, procps kill -1)
@@ -118,7 +119,9 @@ jobs:
     steps:
       - name: Build and test the static runner binary
         run: |
-          docker run -i --rm --name "kompanion-ci-runner-${{ github.run_number }}" \
+          name="kompanion-ci-runner-${{ github.run_number }}"
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+          docker run -i --name "$name" \
             --label kk.ci.repo=${{ github.repository }} --label kk.ci.run=${{ github.run_number }} --label kk.ci.job=runner \
             -e TOKEN -e REPO_URL -e SHA -e CARGO_BUILD_JOBS -e CARGO_TARGET_DIR=/cache/target \
             -v kompanion-cargo-registry:/usr/local/cargo/registry \
@@ -134,11 +137,22 @@ jobs:
           git -c http.extraHeader="Authorization: token $TOKEN" fetch -q --depth 1 "$REPO_URL" "$SHA" && git checkout -q FETCH_HEAD
           # Each on its own line: in "a && b && c" the shell goes on after a failed b, and the job then said "success".
           cd runner
-          cargo nextest run --locked --no-fail-fast
+          # The tests behind the real shield need a container of their own: the next step runs them, and counts them.
+          cargo nextest run --locked --no-fail-fast -E 'not test(/^shield::tests::real::/)'
           cargo build --release --locked
+          mkdir /out
+          cargo test --locked --no-run > /out/built.txt 2>&1
+          cp "$(sed -n 's/^ *Executable unittests src\/main.rs (\(.*\))$/\1/p' /out/built.txt)" /out/tests
+          /out/tests --list shield::tests::real:: > /out/list.txt
+          grep -c ': test$' /out/list.txt > /out/count.txt
+          cp -r ../tools/shield-test /out/
           # (The job token can't write packages; the binary for PCs is copied by hand.)
           ls -l /cache/target/release/kompanion-runner && sha256sum /cache/target/release/kompanion-runner
           BUILD
+          rm -rf out
+          docker cp -q "$name:/out" out
+      - name: Test the shield in its own container
+        run: sh out/shield-test/run.sh out/tests "kompanion-ci-shield-${{ github.run_number }}" "$(cat out/count.txt)"
 
   runner-windows:
     # RUNNER-WIN: the runner and the shared stats crate must compile for Windows (cross-check from Linux with mingw; the tests run on a Windows PC, see windows.yml).
