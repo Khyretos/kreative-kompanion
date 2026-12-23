@@ -1,0 +1,29 @@
+{
+  "075a272adc": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "133fe52",
+    "path": "runner/src/tasktree/ship.rs",
+    "reason": "Right. GIT_SSH now counts as an ssh of the user too.",
+    "title": "SSH Override",
+    "verdict": "bug"
+  },
+  "5779144c26": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "133fe52",
+    "path": "runner/src/tasktree/ship.rs",
+    "reason": "Right. Only the name or the address that is missing is filled in, with a test.",
+    "title": "Wrong Author",
+    "verdict": "bug"
+  },
+  "8b4f29cf9f": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "133fe52",
+    "path": "runner/src/tasktree/ship.rs",
+    "reason": "Right. ssh.github.com, and the same names of GitLab and Bitbucket, now lead to the site itself, with a test.",
+    "title": "SSH Hostname",
+    "verdict": "bug"
+  }
+}
