@@ -8,6 +8,15 @@
     "title": "ID Collision",
     "verdict": "bug"
   },
+  "60776c0ef1": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "99356e4",
+    "path": "docker-compose.yml",
+    "reason": "The same as in pull request 402, where the comment now says it.",
+    "title": "Invalid Port",
+    "verdict": "bug"
+  },
   "77422b20c7": {
     "by": "kompanion",
     "checked": true,
@@ -33,6 +42,15 @@
     "path": "server/src/mcp_words.rs",
     "reason": "Right. A backslash now only escapes a space or a quote, never another backslash, and the line that is shown puts such words between single quotes, so it is what runs. With a test for a network path.",
     "title": "UNC Paths",
+    "verdict": "bug"
+  },
+  "b51db58a17": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "e3d3b0d",
+    "path": "web/src/core/notes.ts",
+    "reason": "The same as in pull request 403, repaired there.",
+    "title": "Wrong File",
     "verdict": "bug"
   },
   "dd70336080": {
