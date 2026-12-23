@@ -30,6 +30,23 @@ impl Note {
         Note { text, ..Default::default() }
     }
 
+    /// Paths as the changes screen names them: from the project's folder. Models like to give the whole path, or one
+    /// they shortened themselves ("/tmp/.../prices.py"), and then the remark finds no line to stand on.
+    pub fn inside(&mut self, folder: &str) {
+        let folder = folder.trim_end_matches(['/', '\\']);
+        if folder.is_empty() {
+            return;
+        }
+        for sep in ["/", "\\"] {
+            let whole = format!("{folder}{sep}");
+            self.text = self.text.replace(&whole, "");
+            self.file = self.file.replace(&whole, "");
+        }
+        if let Some((_, rest)) = self.file.rsplit_once(".../").or_else(|| self.file.rsplit_once("…/")) {
+            self.file = rest.to_string();
+        }
+    }
+
     /// What the worker reads.
     pub fn line(&self) -> String {
         let Note { text, file, quote } = self;

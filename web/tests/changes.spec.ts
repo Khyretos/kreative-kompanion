@@ -78,6 +78,10 @@ test("a phone shows it without sideways scrolling", async ({ page }) => {
   await open(page);
   expect(await page.locator("#changes").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   await expect(page.locator("#changes .chg-sum")).toBeVisible();
+  await open(page, "&review=notes"); // a remark on a file with a long path
+  await expect(page.locator("#changes .chg-review")).toContainText("without_any_content");
+  expect(await page.locator("#changes").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await page.locator("#changes .chg-review").evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test("going back to a saved point changes the files, and the way forward again is saved", async ({ page }) => {

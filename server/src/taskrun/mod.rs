@@ -961,7 +961,11 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
         )
         .await
         {
-            Ok(t) => parse::review(&t),
+            Ok(t) => {
+                let mut v = parse::review(&t);
+                v.findings.iter_mut().for_each(|n| n.inside(&r.folder));
+                v
+            }
             Err(e) => {
                 note(&s, &r, &format!("The review failed: {e}")).await;
                 return end(&s, &r, "needs_input", "review failed").await;
@@ -1009,11 +1013,12 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             .await
             .unwrap_or(None);
             let tried = refused.is_some_and(|(n,)| n > 0);
-            let why = if changed.is_empty() && !tried { "review failed 3 times" } else { "the task may not change tests" };
+            let times = if rounds == 1 { "once".to_string() } else { format!("{rounds} times") };
+            let why = if changed.is_empty() && !tried { format!("review failed {times}") } else { "the task may not change tests".to_string() };
             if changed.is_empty() && !tried {
-                return Outcome::Failed(why.into());
+                return Outcome::Failed(why);
             }
-            return end(&s, &r, "needs_input", why).await;
+            return end(&s, &r, "needs_input", &why).await;
         }
         let worked = work_with(&s, &r, r.effort_for(&r.worker).tool_rounds() * 2, format!("The task:\n{}\n\nFix these review findings, then answer with one short line:\n{findings}", cut(&r.description, 3000)), &fix_skills).await;
         save_point(&s, &r, &format!("Fixes after review {round}")).await;
