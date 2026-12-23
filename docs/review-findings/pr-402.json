@@ -76,7 +76,7 @@
     "checked": true,
     "fixed": "99356e4",
     "path": "docker-compose.yml",
-    "reason": "Right that the two do not go together: Compose cannot tell a number from an address. The comment now says that KOMPANION_PORT is only the number then.",
+    "reason": "Right that the two do not go together: Compose cannot tell a number from an address. The comment now says that KOMPANION_PORT is only the number then. Docker refuses the address before Kompanion starts, so no message of ours can show; README and .env.example name Docker's words and what to write instead.",
     "title": "Invalid Port",
     "verdict": "bug"
   }
