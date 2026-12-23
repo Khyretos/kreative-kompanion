@@ -211,10 +211,13 @@ fn is_numbered(line: &str) -> bool {
 
 /// The skill files of the three layers (general, Kompanion, private), sorted by layer and id.
 pub fn skills() -> Vec<Value> {
-    let root = skills_dir();
+    skills_in(&skills_dir(), &crate::skills::local_dir())
+}
+
+fn skills_in(root: &std::path::Path, local: &std::path::Path) -> Vec<Value> {
     let mut output = layer_files(&root.join("general"), "general");
-    output.extend(layer_files(&root, "kompanion"));
-    output.extend(layer_files(&crate::skills::local_dir(), "private"));
+    output.extend(layer_files(root, "kompanion"));
+    output.extend(layer_files(local, "private"));
     output.retain_mut(|item| {
         if item.get("layer").and_then(|v| v.as_str()) == Some("kompanion") {
             if let Some(file) = item.get("file").and_then(|v| v.as_str()) {
@@ -444,10 +447,6 @@ mod tests {
         let temp_dir = env::temp_dir().join(format!("kk-skill-test-{}", std::process::id()));
         std::fs::create_dir_all(&temp_dir).unwrap();
         
-        unsafe {
-            env::set_var("KOMPANION_SKILLS", &temp_dir);
-        }
-
         assert_eq!(lessons("# T\n1. a\n2. b\n- detail\n"), 2);
         assert_eq!(lessons("# T\n## 1. a (2026)\n- detail\n## 2. b\n"), 2);
         assert_eq!(lessons("# T\n- a\n  - nested\n- b\n2026 was\n"), 2);
@@ -457,7 +456,8 @@ mod tests {
         std::fs::create_dir_all(temp_dir.join("general/shared")).unwrap();
         std::fs::write(temp_dir.join("general/shared/git.md"), "# Git\n\n1. one\n").unwrap();
 
-        let skills = skills();
+        // Not through KOMPANION_SKILLS: that counts for the whole process, and the tests in lessons.rs rely on it.
+        let skills = skills_in(&temp_dir, &temp_dir.join("no-private-cards"));
         assert_eq!(skills.len(), 2);
         assert_eq!(skills[0]["id"], "shared/git");
         assert_eq!(skills[0]["layer"], "general");
@@ -469,10 +469,6 @@ mod tests {
         assert_eq!(skills[0]["layer"], "kompanion");
         assert_eq!(skills[0]["file"], "worker/rust/SKILL.md");
 
-        unsafe {
-            env::remove_var("KOMPANION_SKILLS");
-        }
-        
         std::fs::remove_dir_all(&temp_dir).unwrap();
     }
 }
