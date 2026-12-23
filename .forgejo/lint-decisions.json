@@ -26,7 +26,8 @@
         "keep_waiting": true
       }
     ],
-    "recommended": "Accept until openidconnect moves"
+    "recommended": "Accept until openidconnect moves",
+    "decided": "Accept until openidconnect moves (khyretos, 2026-12-23, https://git.kreative-kompas.com/khyretos/kreative-kompanion/issues/372#issuecomment-18685)"
   },
   {
     "id": "grype-rsa-GHSA-c38w-74pg-36hr",

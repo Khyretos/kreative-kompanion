@@ -2,3 +2,5 @@
 # so trivy reports it again on that date and we check whether it can be fixed by then.
 #
 # (glib: Tauri 2.13 / tao 0.38 moved to glib 0.22, so the 2026-10-08 entry is gone.)
+# trivy-rsa-GHSA-c38w-74pg-36hr: Accept until openidconnect moves (khyretos, 2026-12-23, https://git.kreative-kompas.com/khyretos/kreative-kompanion/issues/372#issuecomment-18685)
+GHSA-c38w-74pg-36hr exp:2027-03-25
