@@ -38,9 +38,9 @@ DOMPurify.addHook("afterSanitizeAttributes", (node) => {
   }
   if (node.tagName === "A") {
     const href = node.getAttribute("href") ?? "";
-    // Keep in-app hash links (#task=... or #chat=...) without target/rel; block everything else.
+    // Keep in-app hash links (#task=..., #chat=... or #settings=roles) without target/rel; block everything else.
     // CHAT-05: a file a chat tool made (a .blend scene) stays a same-site link; enhanceMedia turns it into a download card.
-    if (/^#(task|chat)=[\w-]+$/.test(href) || /^#src-\d+$/.test(href) || FILE_HREF.test(href)) {
+    if (/^#(task|chat|settings)=[\w-]+$/.test(href) || /^#src-\d+$/.test(href) || FILE_HREF.test(href)) {
       return;
     }
     if (!/^https?:\/\//i.test(href)) node.removeAttribute("href");
