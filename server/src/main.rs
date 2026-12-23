@@ -52,6 +52,7 @@ mod mcp;
 mod mcp_grants;
 mod mcp_added;
 mod mcp_words;
+mod relay;
 mod repomem;
 mod chat_tools;
 mod chat_history;
@@ -325,6 +326,7 @@ async fn main() -> anyhow::Result<()> {
         custom_providers: Default::default(),
         windows: Default::default(),
     };
+    relay::listen().await.context("listening for models on other computers")?;
     providers_admin::load(&state).await;
     context_windows::load(&state).await;
     if args.get(1).map(String::as_str) == Some("studio-run") {
@@ -368,6 +370,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/admin/settings", get(admin::get_settings).put(admin::put_settings))
         .route("/admin/test-mail", post(admin::test_mail))
         .route("/admin/providers", get(providers_admin::list).post(providers_admin::create))
+        .route("/admin/providers/computer", post(providers_admin::from_computer))
         .route("/admin/providers/{id}", axum::routing::put(providers_admin::update).delete(providers_admin::delete))
         .route("/admin/context-size", axum::routing::put(context_windows::put_size))
         .route("/admin/context-size/detect", post(context_windows::detect))
@@ -468,6 +471,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/lessons/{id}", post(lessons::decide))
         .route("/actions/{id}/decide", post(pcagent::decide))
         .route("/machines/{id}", axum::routing::delete(hoststats::delete))
+        .route("/machines/{id}/models/next", get(relay::next))
+        .route("/machines/{id}/models/{ask}", post(relay::part))
         .route("/machines/{id}/results", post(access::results).layer(axum::extract::DefaultBodyLimit::max(6 * 1024 * 1024 + 128 * 1024)))
         .route("/machines/{id}/grants", get(access::list_grants).post(access::add_grant))
         .route("/machines/{id}/grants/revoke", post(access::revoke_grant))

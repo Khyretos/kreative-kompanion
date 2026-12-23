@@ -376,7 +376,9 @@ pub async fn guard(State(state): State<AppState>, mut req: Request, next: Next) 
     let forge_hook = req.method() == Method::POST && path == "/forge/webhook";
     // GPU-03: Kreative Studio reads and sets "Studio runs on" with its own service token.
     let studio_service = path == "/studio/target/service";
-    if runner_ask || forge_hook || studio_service || (req.method() == Method::POST && path.starts_with("/machines/") && (path.ends_with("/stats") || path.ends_with("/results"))) {
+    // PC-MODELS: the runner fetches questions for its models and brings the answers.
+    let runner_models = path.starts_with("/machines/") && path.split('/').nth(3) == Some("models");
+    if runner_ask || runner_models || forge_hook || studio_service || (req.method() == Method::POST && path.starts_with("/machines/") && (path.ends_with("/stats") || path.ends_with("/results"))) {
         return next.run(req).await;
     }
     // KS-01: Kreative Studio's jobs carry the service token and the studio user's e-mail.

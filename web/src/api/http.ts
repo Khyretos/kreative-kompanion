@@ -82,6 +82,7 @@ export class HttpApi implements KompanionApi {
   listCustomProviders() { return this.request<{ providers: import("./types").CustomProvider[]; secretDirs: string[] }>("GET", "/admin/providers"); }
   addProvider(p: import("./types").ProviderInput) { return this.request<import("./types").CustomProvider>("POST", "/admin/providers", p); }
   updateProvider(id: string, p: import("./types").ProviderInput) { return this.request<import("./types").CustomProvider>("PUT", `/admin/providers/${encodeURIComponent(id)}`, p); }
+  addComputerModels(machineId: string) { return this.request<import("./types").CustomProvider>("POST", "/admin/providers/computer", { machineId }); }
   deleteProvider(id: string) { return this.request<void>("DELETE", `/admin/providers/${encodeURIComponent(id)}`); }
   mcpServers() { return this.request<{ servers: import("./types").McpServer[]; http: boolean; secretDirs: string[] }>("GET", "/mcp-servers"); }
   saveMcpServer({ id, ...d }: import("./types").McpDraft) {

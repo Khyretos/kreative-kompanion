@@ -360,6 +360,7 @@ let demoMaxUploadMb = 0; // CHAT-09
 let demoExplain: import("./types").ExplainPrefs = { on: false, verbose: false }; // CMD-01
 const demoNotify: import("./types").NotificationPrefs = { email: "kees@example.com", onNeedsInput: true, onFailed: true, onDone: false, dailySummary: false,
   onApproval: true, mailOn: true, pushOn: true, quietFrom: "", quietTo: "", tzOffset: 0 }; // NOTIFY
+const demoOllama = new URLSearchParams(location.search).get("ollama") === "pc" ? "0.14.2" : null; // PC-MODELS: `/?demo&ollama=pc`: Ollama runs on soucouyant
 const demoCustom: import("./types").CustomProvider[] = []; // PROV-UI
 // MCP-ADD: a program the demo's user allowed on their computer.
 const demoMcp: import("./types").McpServer[] = [{
@@ -381,7 +382,7 @@ const machines: MachineStats[] = [
     gpus: [{ name: "Arc A770", load: 0.71, vramUsedGb: 11.2, vramTotalGb: 16, watts: 162, tempC: 67, use: "Qwen3.5-9B (OVMS)" }],
   },
   {
-    id: "soucouyant", name: "soucouyant", os: "CachyOS", online: true, runnerVersion: "0.5.0", runnerLatest: "0.6.0", cpu: 0.58, ramUsedGb: 19, ramTotalGb: 32,
+    id: "soucouyant", name: "soucouyant", os: "CachyOS", online: true, runnerVersion: "0.5.0", runnerLatest: "0.6.0", ollama: demoOllama, cpu: 0.58, ramUsedGb: 19, ramTotalGb: 32,
     kompanionShare: 0.31, busy: "Steam is running", history: [180, 190, 260, 255, 270, 262, 258, 265, 270, 268, 266, 271],
     gpus: [{ name: "GPU", load: 0.64, vramUsedGb: 6.1, vramTotalGb: 8, watts: 141, tempC: 72, use: "Game (not Kompanion)" }],
   },
@@ -559,6 +560,14 @@ export class MockApi implements KompanionApi {
     if (!c) throw new Error("That provider is gone.");
     Object.assign(c, p, { baseUrl: p.baseUrl.trim().replace(/\/$/, ""), hasKey: !!p.apiKeyEnv });
     this.showProvider(c);
+    return structuredClone(c);
+  }
+  async addComputerModels(machineId: string) {
+    await wait(300);
+    const name = `Ollama on ${machines.find((m) => m.id === machineId)?.name}`;
+    const c: import("./types").CustomProvider = { id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name, kind: "openai-compatible", baseUrl: "", local: true, apiKeyEnv: null, apiKeyFile: null, maxTokens: null, contextWindow: null, hasKey: true, machineId };
+    demoCustom.push(c);
+    providers.push({ id: c.id, name, kind: c.kind, baseUrl: "", machineId, local: true, models: [{ id: "qwen3.5:9b", contextTokens: 32_768, contextSource: "detected", contextFrom: "Ollama" }, { id: "gemma4:12b" }] });
     return structuredClone(c);
   }
   async deleteProvider(pid: string) {

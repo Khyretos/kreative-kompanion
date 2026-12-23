@@ -598,7 +598,10 @@ function render(s: AppState, prev: AppState): void {
   // the list arriving late does not redraw an open form someone is typing in (closing it shows the list).
   const slot = document.getElementById("providers-slot");
   const listOnly = changed(s, prev, ["customProviders"]) && !changed(s, prev, ["providerForm", "providerFormError"]);
-  if (slot && s.section === "settings" && (settingsRedrawn || changed(s, prev, ["providerForm", "providerFormError"]) || (listOnly && !s.providerForm))) remount(slot, providersSection(s));
+  // PC-MODELS: the machines change every second; only which of them have Ollama matters here.
+  const withOllama = (x: AppState) => x.machines.filter((m) => m.online && m.ollama).map((m) => m.id).join();
+  const offers = s.machines !== prev.machines && !s.providerForm && withOllama(s) !== withOllama(prev);
+  if (slot && s.section === "settings" && (settingsRedrawn || offers || changed(s, prev, ["providerForm", "providerFormError"]) || (listOnly && !s.providerForm))) remount(slot, providersSection(s));
   // NOTIFY: the push row draws on its own (after the page, which may have just been drawn).
   const pushSlot = document.getElementById("webpush-slot");
   if (pushSlot && s.section === "settings" && (!pushSlot.firstElementChild || changed(s, prev, ["webPush"]))) remount(pushSlot, webPushRow(s));
@@ -1528,6 +1531,11 @@ function wire(shell: HTMLElement): void {
         applyContext(providerId, r);
         if (!r.found) showError(t("visNone", { model: modelId }));
       }, showError).finally(() => el.removeAttribute("aria-busy"));
+    },
+    // PC-MODELS: use the models of Ollama on this paired computer.
+    "pc-models": (el) => {
+      const name = store.get().machines.find((m) => m.id === el.dataset.id)?.name ?? "";
+      return api.addComputerModels(el.dataset.id ?? "").then(async () => { await refreshProviders(); toastOk(t("provPcAdded", { name })); }, showError);
     },
     "provider-remove": (el) => {
       const id = el.dataset.id ?? "";

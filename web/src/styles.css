@@ -829,8 +829,8 @@ a.attach-chip:hover { border-color: var(--accent); }
 .shell[data-section="settings"] .collapse-btn[data-side="right"] { display: none; }
 .shell[data-section="settings"] .settings-pane { display: block; grid-column: 2 / -1; grid-row: 1; }
 @media (max-width: 760px) { .shell[data-section="settings"] .settings-pane { grid-column: 1 / -1; } }
-.settings-page { max-width: 48rem; margin: 0 auto; padding: 0.75rem 1rem 2rem; display: grid; gap: 1.5rem; }
-.settings-page section { display: grid; gap: 0.75rem; }
+.settings-page { max-width: 48rem; margin: 0 auto; padding: 0.75rem 1rem 2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.settings-page section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 /* NAV-01: every page head has the same ☰ (phones) left of its title. */
 .page-head { display: flex; align-items: flex-start; gap: 0.6rem; }
 .page-head > .icon-btn { flex: none; margin-top: 0.05rem; }
@@ -839,8 +839,8 @@ a.attach-chip:hover { border-color: var(--accent); }
 .role { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 15rem) minmax(0, 8rem); gap: 0.75rem; align-items: center; }
 .role label { display: grid; }
 .role small { color: var(--muted); }
-.providers { display: grid; gap: 0.75rem; }
-.provider { display: grid; gap: 0.4rem; padding: 0.8rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.providers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+.provider { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; padding: 0.8rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
 .provider > small { overflow-wrap: anywhere; }
 .provider-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; }
 .model-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
@@ -1770,3 +1770,8 @@ dialog.lightbox::backdrop { background: rgb(0 0 0 / 0.75); }
 .act-peek.act-static { cursor: default; }
 .chip.grant { background: #d9f2e3; color: #14532d; }
 .chip.revoke { background: var(--surface); color: var(--muted); }
+
+/* PC-MODELS: computers where Ollama was found. */
+.pc-models { list-style: none; margin: 0.6rem 0; padding: 0; display: grid; gap: 0.5rem; }
+.pc-models li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.model-row .chip { white-space: normal; overflow-wrap: anywhere; min-width: 0; }

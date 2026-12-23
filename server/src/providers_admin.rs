@@ -100,6 +100,7 @@ fn check(s: &AppState, id: &str, f: &Form) -> ApiResult<ProviderConfig> {
         ttl: None,
         max_tokens: f.max_tokens,
         context_window: f.context_window,
+        machine_id: None,
     })
 }
 
@@ -120,14 +121,14 @@ fn new_id(s: &AppState, name: &str) -> String {
     id
 }
 
-type Row = (String, String, String, String, bool, Option<String>, Option<String>, Option<i64>, Option<i64>);
+type Row = (String, String, String, String, bool, Option<String>, Option<String>, Option<i64>, Option<i64>, Option<String>);
 
 fn from_row(r: Row) -> Option<ProviderConfig> {
     Some(ProviderConfig {
         id: r.0,
         name: r.1,
         kind: serde_json::from_value(json!(r.2)).ok()?,
-        base_url: r.3,
+        base_url: r.9.as_deref().map_or(r.3, crate::relay::base_url),
         local: r.4,
         api_key_env: r.5,
         api_key_file: r.6,
@@ -136,13 +137,14 @@ fn from_row(r: Row) -> Option<ProviderConfig> {
         ttl: None,
         max_tokens: r.7.and_then(|n| u32::try_from(n).ok()),
         context_window: r.8.and_then(|n| u32::try_from(n).ok()),
+        machine_id: r.9,
     })
 }
 
 /// Reads the added providers into the registry (at start and after every change).
 pub async fn load(s: &AppState) {
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT id, name, kind, base_url, local, api_key_env, api_key_file, max_tokens, context_window FROM custom_providers ORDER BY created_at, id",
+        "SELECT id, name, kind, base_url, local, api_key_env, api_key_file, max_tokens, context_window, machine_id FROM custom_providers ORDER BY created_at, id",
     )
     .fetch_all(&s.db)
     .await
@@ -153,11 +155,16 @@ pub async fn load(s: &AppState) {
     }
 }
 
+/// The address to show; the relay's own is of no use to anybody.
+pub fn address(p: &ProviderConfig) -> &str {
+    if p.machine_id.is_some() { "" } else { &p.base_url }
+}
+
 fn shown(p: &ProviderConfig) -> Value {
     json!({
         "id": p.id, "name": p.name,
         "kind": match p.kind { ProviderKind::OpenaiCompatible => "openai-compatible", ProviderKind::Anthropic => "anthropic" },
-        "baseUrl": p.base_url, "local": p.local, "apiKeyEnv": p.api_key_env, "apiKeyFile": p.api_key_file,
+        "baseUrl": address(p), "machineId": p.machine_id, "local": p.local, "apiKeyEnv": p.api_key_env, "apiKeyFile": p.api_key_file,
         "maxTokens": p.max_tokens, "contextWindow": p.context_window, "hasKey": p.api_key().is_some(),
     })
 }
@@ -204,13 +211,46 @@ pub async fn create(State(s): State<AppState>, Extension(u): Extension<User>, Js
     Ok((StatusCode::CREATED, Json(shown(&p))))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FromPc {
+    machine_id: String,
+}
+
+/// POST /api/admin/providers/computer: uses the models of Ollama on one of the user's own computers.
+pub async fn from_computer(State(s): State<AppState>, Extension(u): Extension<User>, Json(f): Json<FromPc>) -> ApiResult<(StatusCode, Json<Value>)> {
+    crate::admin::require_admin(&s, &u).await?;
+    let name: Option<String> = sqlx::query_scalar("SELECT name FROM machines WHERE id = ? AND user_id = ?").bind(&f.machine_id).bind(&u.id).fetch_optional(&s.db).await?;
+    let name = name.ok_or(ApiError::NotFound)?;
+    if s.providers().iter().any(|p| p.machine_id.as_deref() == Some(f.machine_id.as_str())) {
+        return Err(ApiError::BadRequest(format!("The models on {name} are in use already.")));
+    }
+    if !crate::pcagent::tools::runner_models(s.host.runner_version(&f.machine_id).as_deref()) {
+        return Err(ApiError::BadRequest(format!("The runner on {name} is off or too old for this. Start it, or update it in Devices.")));
+    }
+    let title: String = format!("Ollama on {name}").chars().take(60).collect();
+    let id = new_id(&s, &title);
+    sqlx::query("INSERT INTO custom_providers (id, name, kind, base_url, local, machine_id, created_at, updated_at) VALUES (?1, ?2, 'openai-compatible', '', 1, ?3, ?4, ?4)")
+        .bind(&id)
+        .bind(&title)
+        .bind(&f.machine_id)
+        .bind(util::now())
+        .execute(&s.db)
+        .await?;
+    load(&s).await;
+    // The runner hears it in the answer to its next report. Waiting for that here lets the page show the models at once.
+    crate::relay::wait_there(&f.machine_id, std::time::Duration::from_secs(20)).await;
+    let p = s.provider(&id).ok_or(ApiError::NotFound)?;
+    Ok((StatusCode::CREATED, Json(shown(&p))))
+}
+
 /// PUT /api/admin/providers/{id}: changes an added one (the config file's stay as they are).
 pub async fn update(State(s): State<AppState>, Extension(u): Extension<User>, Path(id): Path<String>, Json(f): Json<Form>) -> ApiResult<Json<Value>> {
     crate::admin::require_admin(&s, &u).await?;
     if s.config.provider(&id).is_some() {
         return Err(ApiError::BadRequest("This provider is set in kompanion.toml; change it there.".into()));
     }
-    let exists: Option<String> = sqlx::query_scalar("SELECT id FROM custom_providers WHERE id = ?").bind(&id).fetch_optional(&s.db).await?;
+    let exists: Option<String> = sqlx::query_scalar("SELECT id FROM custom_providers WHERE id = ? AND machine_id IS NULL").bind(&id).fetch_optional(&s.db).await?;
     if exists.is_none() {
         return Err(ApiError::NotFound);
     }
