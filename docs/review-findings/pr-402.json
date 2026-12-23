@@ -61,5 +61,14 @@
     "reason": "Right. Only an address on this computer with the same port counts as the same server now, no longer the same models. With a test.",
     "title": "Server Hidden",
     "verdict": "bug"
+  },
+  "da6c84b275": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "99356e4",
+    "path": "docker-compose.yml",
+    "reason": "Right that the two do not go together: Compose cannot tell a number from an address. The comment now says that KOMPANION_PORT is only the number then.",
+    "title": "Invalid Port",
+    "verdict": "bug"
   }
 }
