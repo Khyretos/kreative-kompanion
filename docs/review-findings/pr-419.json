@@ -1,0 +1,10 @@
+{
+  "6e2357d78f11": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "server/src/pcagent/mod.rs",
+    "reason": "Not possible: both are &str, which is always valid UTF-8 in Rust. A path with other bytes is refused or replaced when the request is read, before it gets here.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  }
+}
