@@ -8,7 +8,7 @@ async fn state() -> AppState {
     sqlx::migrate!().run(&db).await.unwrap();
     for q in [
         "INSERT INTO users (id, name, password_hash, created_at) VALUES ('u1','a','x','2026')",
-        "INSERT INTO machines (id, user_id, name, token_hash, created_at) VALUES ('m1','u1','desk','h','2026'), ('m2','u1','laptop','h2','2026'), ('m3','u1','mini','h3','2026')",
+        "INSERT INTO machines (id, user_id, name, token_hash, created_at) VALUES ('m1','u1','desk','h','2026'), ('m2','u1','laptop','h2','2026'), ('m3','u1','mini','h3','2026'), ('m4','u1','tower','h4','2026')",
     ] {
         sqlx::query(q).execute(&db).await.unwrap();
     }
@@ -76,8 +76,9 @@ async fn two_steps_at_once_keep_no_rights_alive() {
 }
 
 /// A computer that does every rights job and ends the step itself with `state` and `answer`.
-async fn computer(s: AppState, state: &'static str, answer: &'static str) {
-    loop {
+/// It stops between two rounds: cut off halfway it would close the one connection, and the database in memory with it.
+async fn computer(s: AppState, state: &'static str, answer: &'static str, stop: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
         let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, tool FROM machine_jobs WHERE state = 'queued'").fetch_all(&s.db).await.unwrap();
         for (id, tool) in rows {
             let (st, out) = if tool.contains("_grant") { ("done", "") } else { (state, answer) };
@@ -92,7 +93,8 @@ async fn the_rights_end_when_the_step_ends_fails_or_is_stopped() {
     for (state_, answer) in [("done", "exit: 0"), ("failed", "it broke"), ("done", "stopped by you"), ("refused", "not granted")] {
         let s = state().await;
         grant(&s, "m3", r#"["read"]"#).await;
-        let pc = tokio::spawn(computer(s.clone(), state_, answer));
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let pc = tokio::spawn(computer(s.clone(), state_, answer, stop.clone()));
         let (got, _) = by_user(&s, "u1", "m3", &shell(FOLDER)).await;
         let key = ("m3".to_string(), FOLDER.to_string());
         for _ in 0..100 {
@@ -101,7 +103,8 @@ async fn the_rights_end_when_the_step_ends_fails_or_is_stopped() {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        pc.abort();
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        pc.await.unwrap();
         assert_eq!(got, state_);
         let all = jobs(&s, "m3").await;
         let kinds: Vec<&str> = all.iter().map(|j| j["tool"].as_str().unwrap()).collect();
