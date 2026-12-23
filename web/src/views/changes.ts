@@ -27,6 +27,11 @@ export interface CommentPlace {
 /** UNDO-01: the copy as it was at some moment; `at` in seconds. */
 export interface SavedPoint { id: string; label: string; at: number }
 
+/** SHIP-01: where a pull request would go; `site` and `repo` are null for a remote without pull requests. */
+export interface ShipTarget { remote: string; base: string; site: string | null; repo: string | null }
+/** What happened when the work was sent. `link`: the pull request, or the page to make it by hand (`made` false). */
+export interface ShipSaid { needsAllow?: boolean; committed: boolean; pushed: boolean; made: boolean; link: string | null; why: string | null }
+
 /** In `toggled` for the list of saved points: no file has an empty name. */
 export const POINTS_FOLD = "";
 
@@ -45,6 +50,10 @@ export interface ChangesView {
   branch: string;
   folder: string;
   points: SavedPoint[];
+  ship?: ShipTarget | null; // undefined: the runner cannot do it; null: the project has no remote
+  shipping?: boolean; // the form is open
+  said?: ShipSaid;
+  prUrl?: string | null;
   comments: ReviewComment[];
   draft?: CommentPlace;
   toggled: ReadonlySet<string>;
@@ -104,10 +113,36 @@ function fileLink(f: DiffFile, v: ChangesView): SafeHtml {
 
 function buttons(v: ChangesView): SafeHtml {
   const open = v.comments.filter((c) => c.state === "open" || unfinished(v, c)).length;
+  const main = !v.shipping && !open;
   return html`<div class="chg-actions">
-    ${open ? html`<button class="btn primary" type="button" data-action="chg-send" ${off(v.busy)}>${icon("send")} Send ${plural(open, "comment")}</button>` : ""}
-    ${v.toReview ? html`<button class="${open ? "btn" : "btn primary"}" type="button" data-action="chg-good" ${off(v.busy)}>${icon("check")} Looks good</button>` : ""}
+    ${open ? html`<button class="${v.shipping ? "btn" : "btn primary"}" type="button" data-action="chg-send" ${off(v.busy)}>${icon("send")} Send ${plural(open, "comment")}</button>` : ""}
+    ${v.toReview ? html`<button class="${main ? "btn primary" : "btn"}" type="button" data-action="chg-good" ${off(v.busy)}>${icon("check")} Looks good</button>` : ""}
+    ${canShip(v) ? html`<button class="btn" type="button" data-action="chg-ship" aria-expanded="${v.shipping ? "true" : "false"}" ${off(v.busy)}>${icon("diff")} ${v.prUrl ? "Send again" : v.ship ? "Pull request" : "Commit"}</button>` : ""}
     ${!v.running && v.copy ? html`<button class="btn danger" type="button" data-action="chg-remove" ${off(v.busy)}>${icon("trash")} Remove the copy</button>` : ""}</div>`;
+}
+
+const canShip = (v: ChangesView): boolean => v.ship !== undefined && !v.running && v.copy && v.files.length > 0;
+const web = (url: string | null | undefined): url is string => !!url && /^https?:\/\//.test(url);
+
+function shipForm(v: ChangesView): SafeHtml {
+  const t = v.ship;
+  const place = !t ? html`This project has no remote, so the work is only committed.`
+    : t.site ? html`Only the branch <code>${v.branch}</code> goes to <strong>${t.site.replace(/^https?:\/\//, "")}/${t.repo}</strong>, as a pull request into <code>${t.base}</code>.`
+    : html`Only the branch <code>${v.branch}</code> goes to <strong>${t.remote}</strong>.`;
+  const send = v.prUrl ? "Commit and send" : t?.site ? "Commit and make pull request" : "Commit and send the branch";
+  return html`<form class="chg-shipform" data-form="chg-ship"><p>${place} Everything on this page is committed.</p>
+    <label for="chg-title">Title</label><input id="chg-title" name="title" value="${v.title}" required maxlength="200" autocomplete="off">
+    <label for="chg-body">Description (optional)</label><textarea id="chg-body" name="body" rows="3"></textarea>
+    <div class="chg-form-actions">${t ? html`<button class="btn primary small" type="submit" name="pr" value="1" ${off(v.busy)}>${send}</button><button class="btn small" type="submit" name="pr" value="" ${off(v.busy)}>Only commit</button>`
+      : html`<button class="btn primary small" type="submit" name="pr" value="" ${off(v.busy)}>Commit</button>`}<button class="btn small" type="button" data-action="chg-ship">Cancel</button></div></form>`;
+}
+
+/** The way to the pull request, or what went wrong on the way there. */
+function shipNote(v: ChangesView): SafeHtml | "" {
+  const s = v.said;
+  if (s?.why && s.pushed) return html`<p class="chg-said" role="status">The branch is sent, but the pull request is not made: ${s.why}. ${web(s.link) ? html`<a href="${s.link}" target="_blank" rel="noopener">Make it on the site</a>` : ""}</p>`;
+  if (s?.why) return html`<p class="chg-said" role="alert">The work is committed, but not sent: ${s.why}.</p>`;
+  return web(v.prUrl) ? html`<p class="chg-said"><a href="${v.prUrl}" target="_blank" rel="noopener">Open the pull request</a></p>` : "";
 }
 
 function savedPoints(v: ChangesView): SafeHtml | "" {
@@ -123,6 +158,8 @@ function ready(v: ChangesView): SafeHtml {
   const lost = v.comments.filter((c) => !v.files.some((f) => f.path === c.file && f.hunks.some((h) => h.lines.some((l) => sideOf(l) === c.side && numberOf(l) === c.line))));
   return html`<p class="chg-sum">${plural(v.files.length, "file")} ${counts(sum("added"), sum("removed"))} on the branch <code>${v.branch}</code>${v.files.length ? ". Press a line number to comment on that line." : ""}</p>
     ${v.running ? html`<p class="muted" role="status">The task is still working, so this can change.</p>` : ""}
+    ${shipNote(v)}
+    ${v.shipping && canShip(v) ? shipForm(v) : ""}
     ${savedPoints(v)}
     ${v.files.length ? "" : html`<p class="muted">This task changed no files.</p>`}
     ${v.files.length > 1 ? html`<nav class="chg-list" aria-label="Changed files">${v.files.map((f) => fileLink(f, v))}</nav>` : ""}

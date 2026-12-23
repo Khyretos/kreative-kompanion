@@ -287,6 +287,7 @@ pub fn remove(folder: &Path, name: &str, force: bool) -> Result<String, String> 
 }
 
 pub mod points;
+pub mod ship;
 
 #[cfg(test)]
 #[path = "tasktree_tests.rs"]

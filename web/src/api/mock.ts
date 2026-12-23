@@ -1292,6 +1292,8 @@ export class MockApi implements KompanionApi {
   // REVIEW-01: one task has a copy; its comments live in memory. ?demo&changes=allow starts without rights.
   private comments: import("../views/changes").ReviewComment[] = [];
   private copyGone = false;
+  private open = 2;
+  private prUrl: string | null = null;
   private filesAt = "Step 2: write the tests";
   private points = ["Before the run", "Step 1: add the test file to the build", "Step 2: write the tests"].map((label, i) => ({ id: String(i + 1), label, at: Math.round(Date.now() / 1000) - 60 * (14 - 2 * i) })).reverse();
   private withCopy(taskId: string): Task {
@@ -1304,7 +1306,7 @@ export class MockApi implements KompanionApi {
     await new Promise((r) => setTimeout(r, 150));
     const place = { branch: DEMO_BRANCH, folder: "/home/kees/projects/kk-engine", running: t.state === "running", comments: structuredClone(this.comments) };
     if (!allow && new URLSearchParams(location.search).get("changes") === "allow") return { ...place, needsAllow: true };
-    return { ...place, patch: demoPatchAt(this.filesAt), cut: 0, copy: !this.copyGone, open: this.copyGone ? 0 : 2, commits: 0, points: this.copyGone ? [] : structuredClone(this.points) };
+    return { ...place, patch: demoPatchAt(this.filesAt), cut: 0, copy: !this.copyGone, open: this.copyGone ? 0 : this.open, commits: 0, prUrl: this.prUrl, ship: { remote: "origin", base: "main", site: "https://git.example.com", repo: "kees/kk-engine" }, points: this.copyGone ? [] : structuredClone(this.points) };
   }
   async addTaskComment(taskId: string, c: import("../views/changes").CommentPlace & { body: string }) {
     this.withCopy(taskId);
@@ -1331,6 +1333,18 @@ export class MockApi implements KompanionApi {
     t.state = "done"; t.step = "Done"; t.progress = 1; t.reviewedAt = new Date().toISOString();
     this.emit({ type: "task", task: structuredClone(t) });
   }
+  // ?demo&pr=byhand: the site has no login for it, so the link leads to the page to make it.
+  async shipTask(taskId: string, _title: string, _body: string, pr: boolean, _allow: boolean) {
+    const t = this.withCopy(taskId);
+    await new Promise((r) => setTimeout(r, 200));
+    this.open = 0;
+    if (!pr) return { committed: true, pushed: false, made: false, link: null, why: null };
+    if (new URLSearchParams(location.search).get("pr") === "byhand") return { committed: true, pushed: true, made: false, link: `https://git.example.com/kees/kk-engine/compare/main...${DEMO_BRANCH}`, why: "git has no login for that site stored on this computer" };
+    this.prUrl = "https://git.example.com/kees/kk-engine/pulls/7";
+    t.state = "done"; t.step = "Done"; t.progress = 1; t.reviewedAt = new Date().toISOString();
+    this.emit({ type: "task", task: structuredClone(t) });
+    return { committed: true, pushed: true, made: true, link: this.prUrl, why: null };
+  }
   async restoreTaskCopy(taskId: string, point: string, _allow: boolean) {
     this.withCopy(taskId);
     const p = this.points.find((x) => x.id === point);
@@ -1341,7 +1355,7 @@ export class MockApi implements KompanionApi {
   }
   async removeTaskCopy(taskId: string, force: boolean, _allow: boolean) {
     this.withCopy(taskId);
-    if (!force) throw new Error("2 files with work that is not committed, so the copy stays");
+    if (!force && this.open) throw new Error("2 files with work that is not committed, so the copy stays");
     this.copyGone = true;
     return { text: `removed; the branch ${DEMO_BRANCH} stays` };
   }
