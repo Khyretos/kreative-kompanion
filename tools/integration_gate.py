@@ -49,9 +49,27 @@ def due(repo, tag, every):
     return len(merges_since(repo, tag)) >= every
 
 
+def failed_tests(text):
+    """The tests that failed, by name: cargo test ("test a::b ... FAILED"), nextest ("FAIL [ 1.2s] crate a::b")
+    and unittest ("FAIL: test_x (...)"). Warnings printed after them would push them out of the tail.
+    """
+    names = re.findall(
+        r"^\s*(?:test (\S+) \.\.\. FAILED|FAIL \[[^\]]*\] (?:\([^)]*\) )?(.+)|(?:FAIL|ERROR): (test\S* \(.+\)))\s*$",
+        text,
+        re.M,
+    )
+    return list(dict.fromkeys(next(n for n in m if n).strip() for m in names))
+
+
 def tail(text, limit=1500):
     text = text.strip()
-    return text if len(text) <= limit else "...\n" + text[-(limit - 4) :]
+    if len(text) <= limit:
+        return text
+    failed = failed_tests(text)
+    more = f"\n- and {len(failed) - 5} more" if len(failed) > 5 else ""
+    head = "\n".join(f"- {n[:150]}" for n in failed[:5]) + more
+    head = f"Failed tests:\n{head}\n" if failed else ""
+    return head + "...\n" + text[-(limit - 4 - len(head)) :]
 
 
 def run_check(repo, check, timeout=3600):
