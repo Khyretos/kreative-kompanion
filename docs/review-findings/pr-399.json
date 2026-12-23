@@ -17,6 +17,15 @@
     "title": "Stale Selection",
     "verdict": "bug"
   },
+  "3c0344a4af": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "182edf1",
+    "path": "runner/src/mcpprog.rs",
+    "reason": "Right. A question that waited behind one that broke the program gets a new program, with a test.",
+    "title": "Queued Calls",
+    "verdict": "bug"
+  },
   "56e1e66342": {
     "by": "kompanion",
     "checked": true,
@@ -51,6 +60,15 @@
     "path": "runner/src/mcpprog.rs",
     "reason": "Right. Looking for the open program and starting it is now one step per program, and a broken one only takes itself off the list. With a test: four first questions at once share one program.",
     "title": "Start Race",
+    "verdict": "bug"
+  },
+  "e7cd15494c": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "182edf1",
+    "path": "runner/src/mcpprog.rs",
+    "reason": "Right. A thread of its own writes now, so the time limit counts for the question as well, with a test that sends more than a pipe holds.",
+    "title": "Blocking Write",
     "verdict": "bug"
   },
   "f340ce4491": {
