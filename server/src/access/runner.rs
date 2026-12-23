@@ -126,6 +126,10 @@ pub async fn results(
     Json(b): Json<ResultsBody>,
 ) -> ApiResult<StatusCode> {
     let user_id = runner_user(&s, &machine_id, &headers).await?;
+    // Before the job counts as done: who waits for it reads the grants right after.
+    if let Some(grants) = &b.grants {
+        mirror_grants(&s.db, &machine_id, grants).await?;
+    }
     let job: Option<(String, String)> =
         sqlx::query_as("SELECT tool, state FROM machine_jobs WHERE id = ? AND machine_id = ?")
             .bind(&b.job_id)
@@ -163,9 +167,6 @@ pub async fn results(
         .execute(&s.db)
         .await?;
         }
-    }
-    if let Some(grants) = &b.grants {
-        mirror_grants(&s.db, &machine_id, grants).await?;
     }
     // The Access tab of every open tab reloads this machine's grants and history.
     s.bus.send(&user_id, Event::Changed { what: "access", machine_id: Some(machine_id.clone()) });

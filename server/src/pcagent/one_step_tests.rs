@@ -43,6 +43,25 @@ async fn another_task_is_refused_while_a_step_has_its_rights() {
     assert_eq!(back[1]["grant"]["rights"], json!(["read", "write"]), "the earlier grant comes back, without shell");
 }
 
+/// Found in a rehearsal: a point is saved right after the copy was made, and the folder's own grant was gone for good.
+#[tokio::test]
+async fn a_step_right_after_another_one_keeps_the_users_own_grant() {
+    let s = state().await;
+    let read = json!({ "tool": "read_file", "path": "/w/app/a.py" });
+    grant(&s, "m4", r#"["read","write"]"#).await;
+    for _ in 0..3 {
+        begin_step(&s, "u1", "m4", FOLDER).await;
+        grant(&s, "m4", r#"["read","write","shell"]"#).await;
+        end_step(&s, "u1", "m4", FOLDER, false).await;
+        assert!(covered(&s, "m4", &read).await && !covered(&s, "m4", &shell(FOLDER)).await);
+        // What the computer reports halfway: taken away, not yet given back.
+        sqlx::query("DELETE FROM machine_grants WHERE machine_id = 'm4'").execute(&s.db).await.unwrap();
+    }
+    let back: Vec<Value> = jobs(&s, "m4").await.into_iter().filter(|j| j["tool"] == "add_grant").collect();
+    assert_eq!(back.len(), 3);
+    assert!(back.iter().all(|j| j["grant"]["rights"] == json!(["read", "write"]) && j["grant"]["expires"] == "2099-01-01T00:00:00Z"), "{back:?}");
+}
+
 #[tokio::test]
 async fn two_steps_at_once_keep_no_rights_alive() {
     let s = state().await;
@@ -75,13 +94,21 @@ async fn the_rights_end_when_the_step_ends_fails_or_is_stopped() {
         grant(&s, "m3", r#"["read"]"#).await;
         let pc = tokio::spawn(computer(s.clone(), state_, answer));
         let (got, _) = by_user(&s, "u1", "m3", &shell(FOLDER)).await;
+        let key = ("m3".to_string(), FOLDER.to_string());
+        for _ in 0..100 {
+            if !ONE_STEP.lock().await.contains_key(&key) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         pc.abort();
         assert_eq!(got, state_);
         let all = jobs(&s, "m3").await;
         let kinds: Vec<&str> = all.iter().map(|j| j["tool"].as_str().unwrap()).collect();
         assert_eq!(kinds, ["add_grant", "shell", "revoke_grant", "add_grant"], "{answer}");
         assert_eq!(all[3]["grant"]["rights"], json!(["read"]), "{answer}");
-        assert!(!ONE_STEP.lock().await.contains_key(&("m3".to_string(), FOLDER.to_string())));
+        assert!(!ONE_STEP.lock().await.contains_key(&key), "forgotten once the computer took it back");
+        assert_eq!(sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM one_step_rights").fetch_one(&s.db).await.unwrap().0, 0);
     }
 }
 
