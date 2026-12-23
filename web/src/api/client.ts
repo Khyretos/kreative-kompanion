@@ -204,6 +204,8 @@ export interface KompanionApi {
   removeTaskCopy(id: string, force: boolean, allow: boolean): Promise<{ needsAllow?: boolean; text?: string }>;
   /** UNDO-01: the copy's files go back to a saved point; what is there now is saved first. */
   restoreTaskCopy(id: string, point: string, allow: boolean): Promise<{ needsAllow?: boolean; text?: string }>;
+  /** SHIP-01: commits the task's work; with `pr` its branch is pushed and gets a pull request. */
+  shipTask(id: string, title: string, body: string, pr: boolean, allow: boolean): Promise<import("../views/changes").ShipSaid>;
   /** Stops the reply a chat is working on (the plain-chat loop checks the flag before each step). */
   stopChat(id: string): Promise<void>;
   /** AGENTS-01: the agents working now (chat answers and running tasks). */

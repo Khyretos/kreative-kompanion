@@ -215,6 +215,7 @@ export class HttpApi implements KompanionApi {
   reviewedTask(id: string) { return this.request<void>("POST", `/tasks/${encodeURIComponent(id)}/reviewed`); }
   removeTaskCopy(id: string, force: boolean, allow: boolean) { return this.request<{ needsAllow?: boolean; text?: string }>("POST", `/tasks/${encodeURIComponent(id)}/copy/remove`, { force, allow }); }
   restoreTaskCopy(id: string, point: string, allow: boolean) { return this.request<{ needsAllow?: boolean; text?: string }>("POST", `/tasks/${encodeURIComponent(id)}/copy/restore`, { point, allow }); }
+  shipTask(id: string, title: string, body: string, pr: boolean, allow: boolean) { return this.request<import("../views/changes").ShipSaid>("POST", `/tasks/${encodeURIComponent(id)}/ship`, { title, body, pr, allow }); }
   stopChat(id: string) { return this.request<void>("POST", `/chats/${encodeURIComponent(id)}/stop`); }
   checkFolder(machineId: string, path: string) {
     return this.request<{ state: "ok" | "nogrant" | "missing" | "notfolder" | "noanswer"; path: string; folders?: string[]; files?: number; message?: string }>("POST", `/machines/${encodeURIComponent(machineId)}/folder`, { path });

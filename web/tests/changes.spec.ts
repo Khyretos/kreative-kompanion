@@ -92,3 +92,24 @@ test("going back to a saved point changes the files, and the way forward again i
   await expect(page.locator("#changes .chg-sum")).toContainText("2 files");
   await expect(page.locator("#changes .chg-points li").first()).toContainText("Before going back to: Step 2");
 });
+
+test("the work goes out as a pull request, and its page stays one click away", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Pull request" }).click();
+  await expect(page.locator("#chg-title")).toBeFocused();
+  await expect(page.locator("#chg-title")).toHaveValue(TASK);
+  await expect(page.locator(".chg-shipform")).toContainText("git.example.com/kees/kk-engine");
+  await page.locator("#chg-body").fill("Eleven tests.");
+  await page.getByRole("button", { name: "Commit and make pull request" }).click();
+  await expect(page.getByRole("link", { name: "Open the pull request" })).toHaveAttribute("href", "https://git.example.com/kees/kk-engine/pulls/7");
+  await expect(page.locator(".chg-shipform")).toHaveCount(0);
+  await expect(page.locator('#changes [data-action="chg-good"]')).toHaveCount(0);
+});
+
+test("without a login for the site the branch is sent and the rest is one link", async ({ page }) => {
+  await open(page, "&pr=byhand");
+  await page.getByRole("button", { name: "Pull request" }).click();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#changes")).toContainText("the pull request is not made: git has no login");
+  await expect(page.getByRole("link", { name: "Make it on the site" })).toBeVisible();
+});

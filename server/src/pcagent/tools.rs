@@ -346,6 +346,11 @@ pub fn runner_points(version: Option<&str>) -> bool {
     runner_at_least(version, (0, 6, 8))
 }
 
+/// SHIP-01: runners from 0.6.9 on can commit a task's work, push its branch and make a pull request.
+pub fn runner_ships(version: Option<&str>) -> bool {
+    runner_at_least(version, (0, 6, 9))
+}
+
 /// IMAGE-02: the job the computer runs. `send_image` is a `read_image` there: the picture is read
 /// on the computer, and the server puts it in the chat.
 pub fn runner_job(job: &Value) -> Value {
@@ -463,6 +468,7 @@ mod tests {
         assert!(to_job("task_tree", &job).is_none() && !schema().to_string().contains("task_tree"), "only the server asks for it");
         assert!(!runner_copies(None) && !runner_copies(Some("0.6.5")) && runner_copies(Some("0.6.6")));
         assert!(!runner_points(Some("0.6.7")) && runner_points(Some("0.6.8")));
+        assert!(!runner_ships(Some("0.6.8")) && runner_ships(Some("0.6.9")));
     }
 
     #[test]

@@ -61,6 +61,12 @@
 .chg-no:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .chg-note, .chg-form { margin: 0.5rem 0.875rem 0.5rem 4.75rem; padding: 0.625rem 0.875rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.chg-shipform { display: grid; gap: 0.5rem; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.chg-shipform p { overflow-wrap: anywhere; }
+.chg-shipform label { font-size: 0.8125rem; font-weight: 600; }
+.chg-shipform input, .chg-shipform textarea { width: 100%; }
+.chg-shipform textarea { resize: vertical; }
+.chg-said { overflow-wrap: anywhere; }
 .chg-note { display: grid; gap: 0.35rem; }
 .chg-note.s-open { border-color: var(--accent); }
 .chg-body { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg-strong); font-size: 0.9rem; }
@@ -68,7 +74,7 @@
 .chg-form { display: grid; gap: 0.5rem; }
 .chg-form label { font-size: 0.8125rem; font-weight: 600; }
 .chg-form textarea { width: 100%; resize: vertical; }
-.chg-form-actions { display: flex; gap: 0.5rem; }
+.chg-form-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .chg-lost { display: grid; gap: 0.5rem; }
 .chg-lost .chg-note { margin-left: 0; }
 
@@ -83,5 +89,5 @@
   .chg-line { grid-template-columns: 2.5rem 1rem minmax(0, 1fr); font-size: 0.75rem; }
   .chg-no { padding-right: 0.25rem; }
   .chg-note, .chg-form { margin-left: 0.75rem; margin-right: 0.75rem; }
-  .chg-form .btn { min-height: 44px; }
+  .chg-form .btn, .chg-shipform .btn { min-height: 44px; }
 }

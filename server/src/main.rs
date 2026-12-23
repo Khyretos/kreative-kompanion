@@ -432,6 +432,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/tasks/{id}/reviewed", post(changes::reviewed))
         .route("/tasks/{id}/copy/remove", post(changes::remove_copy))
         .route("/tasks/{id}/copy/restore", post(changes::restore))
+        .route("/tasks/{id}/ship", post(changes::ship))
         .route("/overseer/tasks", post(overseer::create_tasks))
         .route("/tasks/{id}/runs", get(runs::of_task))
         .route("/tasks/{id}/costs", get(costs::of_task))

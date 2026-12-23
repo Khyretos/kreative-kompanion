@@ -58,6 +58,20 @@ async fn a_comment_the_run_never_read_goes_back_to_not_sent() {
 }
 
 #[tokio::test]
+async fn only_a_pull_request_that_was_made_is_kept() {
+    let db = db().await;
+    let now = async || sqlx::query_as::<_, (Option<String>, Option<String>)>("SELECT pr_url, reviewed_at FROM tasks WHERE id = 't1'").fetch_one(&db).await.unwrap();
+    for said in [json!({"committed": true, "link": null, "made": false}), json!({"link": "https://git.example.com/compare/x", "made": false}), json!({"link": "javascript:x", "made": true})] {
+        shipped(&db, "t1", &said).await.unwrap();
+        assert_eq!(now().await, (None, None), "{said}");
+    }
+    shipped(&db, "t1", &json!({"link": "https://git.example.com/a/b/pulls/7", "made": true})).await.unwrap();
+    let (link, seen) = now().await;
+    assert_eq!(link.as_deref(), Some("https://git.example.com/a/b/pulls/7"));
+    assert!(seen.is_some());
+}
+
+#[tokio::test]
 async fn a_comment_of_a_stopped_run_can_be_sent_again() {
     let db = db().await;
     assert!(!unfinished(&db, "t1", false).await.unwrap());

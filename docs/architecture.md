@@ -190,6 +190,19 @@ The runner (0.6.8 or newer) keeps the files of a task's copy as commits under `r
   worker made stay in its history. The files as they are now become a point first.
 - A task that was called good waits for a look again after that. Removing the copy removes its points.
 
+### Commit and pull request (SHIP-01, 2026-12-22)
+
+`POST /api/tasks/{id}/ship` lets the runner (0.6.9 or newer) commit the open work of a task's copy and, when asked, push its
+branch and make a pull request (`runner/src/tasktree/ship.rs`, `runner/src/pullreq.rs`).
+
+- The form names the branch, the repo and the branch it goes into. Pressing the button is the yes; the worker cannot do this.
+- The commit has the user's name from git. It is not signed, because signing may open a window nobody sees.
+- Only `refs/heads/kompanion/<name>` is pushed, to a branch of the same name. git refuses when that branch has other work,
+  and Kompanion never forces it.
+- The pull request is made with the login from `git credential fill`. It goes to the site of the remote only, follows no
+  redirect, and is never sent to the Kompanion server. Without a login the answer is the site's page to make it by hand.
+- When a later step fails, the earlier ones stay done and the screen says which. A second time adds to the same pull request.
+
 ### Layout of the app
 
 Left sidebar: chats and projects. Middle: the conversation with the project's
