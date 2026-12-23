@@ -133,12 +133,17 @@ class Gate(unittest.TestCase):
         noise = "warning: unused\n" * 500
         for line, name in [
             ("test tasks::tests::a_b ... FAILED", "tasks::tests::a_b"),
-            ("        FAIL [   2.920s] (467/839) srv::bin/srv a::b", "srv::bin/srv a::b"),
+            (
+                "        FAIL [   2.920s] (467/839) srv::bin/srv a::b",
+                "srv::bin/srv a::b",
+            ),
             ("        FAIL [   2.920s] srv a::b", "srv a::b"),
             ("FAIL: test_x (t.T.test_x)", "test_x (t.T.test_x)"),
         ]:
             out = g.tail(f"test ok_one ... ok\n{line}\n{line}\n{noise}")
-            self.assertTrue(out.startswith(f"Failed tests:\n- {name}\n...\n"), out[:200])
+            self.assertTrue(
+                out.startswith(f"Failed tests:\n- {name}\n...\n"), out[:200]
+            )
             self.assertLessEqual(len(out), 1500)
         many = "".join(f"test a::t{i} ... FAILED\n" for i in range(9))
         self.assertIn("- and 4 more\n", g.tail(many + noise))

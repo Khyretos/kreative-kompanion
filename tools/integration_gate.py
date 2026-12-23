@@ -51,7 +51,8 @@ def due(repo, tag, every):
 
 def failed_tests(text):
     """The tests that failed, by name: cargo test ("test a::b ... FAILED"), nextest ("FAIL [ 1.2s] crate a::b")
-    and unittest ("FAIL: test_x (...)"). Warnings printed after them would push them out of the tail."""
+    and unittest ("FAIL: test_x (...)"). Warnings printed after them would push them out of the tail.
+    """
     names = re.findall(
         r"^\s*(?:test (\S+) \.\.\. FAILED|FAIL \[[^\]]*\] (?:\([^)]*\) )?(.+)|(?:FAIL|ERROR): (test\S* \(.+\)))\s*$",
         text,
