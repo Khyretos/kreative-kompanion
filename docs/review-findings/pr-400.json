@@ -44,6 +44,15 @@
     "title": "UNC Paths",
     "verdict": "bug"
   },
+  "cd17653f61": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "e1a05e7",
+    "path": "server/src/changes.rs",
+    "reason": "Right. \"ship\" is left out when the runner does not say anything about it, so the page shows no Commit button.",
+    "title": "Old runner",
+    "verdict": "bug"
+  },
   "fb576535b6": {
     "by": "kompanion",
     "checked": true,

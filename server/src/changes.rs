@@ -80,7 +80,10 @@ pub async fn get(State(s): State<AppState>, Extension(u): Extension<User>, Path(
         Some(text) => {
             let v: Value = serde_json::from_str(&text).map_err(|_| ApiError::BadRequest("The computer's answer was not clear. Try again.".into()))?;
             for k in ["patch", "cut", "copy", "open", "commits", "points", "ship"] {
-                out[k] = v[k].clone();
+                // An older runner says nothing about "ship": left out means that it can't do it, null that there is no remote.
+                if k != "ship" || v.get(k).is_some() {
+                    out[k] = v[k].clone();
+                }
             }
         }
     }

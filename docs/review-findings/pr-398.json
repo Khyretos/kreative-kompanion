@@ -8,6 +8,15 @@
     "title": "SSH Override",
     "verdict": "bug"
   },
+  "0f2badffa2": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "e1a05e7",
+    "path": "server/src/changes.rs",
+    "reason": "Right. \"ship\" is left out when the runner does not say anything about it, so the page shows no Commit button.",
+    "title": "Old Runner",
+    "verdict": "bug"
+  },
   "5779144c26": {
     "by": "kompanion",
     "checked": true,
