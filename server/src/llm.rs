@@ -309,12 +309,56 @@ where
     Fut: std::future::Future<Output = ()> + Send + 'static,
 {
     let (tx, rx) = tokio::sync::mpsc::channel(64);
-    tokio::spawn(f(tx));
+    let listens = tx.clone();
+    let work = f(tx);
+    // STOP-01: when nobody listens any more, what `f` holds goes at once. A model that thinks sends no text, so `f` would not notice.
+    tokio::spawn(async move {
+        tokio::select! {
+            () = work => {}
+            () = listens.closed() => {}
+        }
+    });
     tokio_stream::wrappers::ReceiverStream::new(rx)
 }
 
 #[cfg(test)]
 mod tests {
+    /// STOP-01: a model that only thinks sends no text, so the reader must see by itself that nobody listens any more.
+    #[tokio::test]
+    async fn the_connection_closes_when_nobody_listens() {
+        use futures::StreamExt;
+        struct Open(std::sync::Arc<std::sync::atomic::AtomicBool>);
+        impl Drop for Open {
+            fn drop(&mut self) {
+                self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let closed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let connection = Open(closed.clone());
+        let mut answer = Box::pin(super::async_stream(move |tx| async move {
+            let _connection = connection;
+            tx.send("one").await.unwrap();
+            std::future::pending::<()>().await; // it thinks, and says nothing
+        }));
+        assert_eq!(answer.next().await, Some("one"));
+        assert!(!closed.load(std::sync::atomic::Ordering::SeqCst), "open while somebody listens");
+        drop(answer);
+        for _ in 0..100 {
+            if closed.load(std::sync::atomic::Ordering::SeqCst) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(closed.load(std::sync::atomic::Ordering::SeqCst));
+        // An answer that ends by itself comes through whole.
+        let whole = super::async_stream(|tx| async move {
+            for n in 0..200 {
+                tx.send(n).await.unwrap();
+            }
+        });
+        assert_eq!(whole.collect::<Vec<i32>>().await.len(), 200);
+    }
+
     #[test]
     fn spots_key_errors() {
         use reqwest::StatusCode;

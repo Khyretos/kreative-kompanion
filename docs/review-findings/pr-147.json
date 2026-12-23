@@ -121,7 +121,7 @@
     "checked": true,
     "fixed": "",
     "path": ".forgejo/workflows/owner-decision.yml",
-    "reason": "Checked, corrected to false positive: 192.168.178.103 is a private LAN address, not a secret (the same relay URL is already in lint-fix.yml on main); the API key comes from a secret.",
+    "reason": "Checked, corrected to false positive: the relay address is a private LAN address, not a secret (the same relay URL is already in lint-fix.yml on main); the API key comes from a secret.",
     "title": "Hard-coded Secret Exposure",
     "verdict": "false_positive"
   },

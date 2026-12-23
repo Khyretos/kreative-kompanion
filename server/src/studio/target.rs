@@ -215,7 +215,7 @@ apps = ["comfyui"]
 [[gpu.holder]]
 name = "ComfyUI (soucouyant)"
 kind = "app"
-probe = "comfyui:http://192.168.178.80:8188"
+probe = "comfyui:http://192.168.1.20:8188"
 "#).unwrap().gpu
     }
     
