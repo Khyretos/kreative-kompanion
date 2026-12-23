@@ -146,3 +146,35 @@ fn removing_the_copy_removes_its_points_and_no_others() {
     assert_eq!(points(&r, "t1").unwrap(), vec![]);
     assert_eq!(points(&r, "t1-b").unwrap().len(), 1);
 }
+
+#[test]
+fn without_the_right_to_run_commands_no_program_of_the_project_starts() {
+    let (r, c) = start("plain");
+    assert_eq!(no_programs(&r, "t1"), Ok(()));
+    fs::write(c.join("a.txt"), "changed\n").unwrap();
+    // A file monitor and a hook in the project's settings never run.
+    let mark = r.join("ran");
+    let program = format!("touch '{}'", mark.display());
+    sh(&r, &["config", "core.fsmonitor", &program]);
+    fs::write(r.join(".git/hooks/post-index-change"), format!("#!/bin/sh\n{program}\n")).unwrap();
+    #[cfg(unix)]
+    fs::set_permissions(r.join(".git/hooks/post-index-change"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    assert_eq!(no_programs(&r, "t1"), Ok(()));
+    assert_eq!(save_point(&r, "t1", "Step 1").unwrap().unwrap().id, "1");
+    assert!(!mark.exists(), "nothing of the project ran");
+    // A filter would run on every changed file: refused.
+    sh(&r, &["config", "filter.x.clean", &program]);
+    assert!(no_programs(&r, "t1").unwrap_err().contains("start other programs"));
+    sh(&r, &["config", "--unset", "filter.x.clean"]);
+    // Also from a file the settings include.
+    fs::write(r.join(".git/more"), "[filter \"y\"]\n\tprocess = z\n").unwrap();
+    sh(&r, &["config", "include.path", "more"]);
+    assert!(no_programs(&r, "t1").is_err());
+    sh(&r, &["config", "--unset", "include.path"]);
+    assert_eq!(no_programs(&r, "t1"), Ok(()));
+    // A submodule has settings of its own.
+    let head = sh(&r, &["rev-parse", "HEAD"]);
+    sh(&c, &["update-index", "--add", "--cacheinfo", &format!("160000,{head},sub2")]);
+    assert!(no_programs(&r, "t1").unwrap_err().contains("submodules"));
+    assert!(no_programs(&r, "../t1").is_err(), "only a task's own copy");
+}
