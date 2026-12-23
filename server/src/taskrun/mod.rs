@@ -663,6 +663,18 @@ async fn own_copy(s: &AppState, r: &mut Run) -> Result<(), String> {
     Ok(())
 }
 
+/// The commit this task's own copy started from.
+async fn base_of(s: &AppState, r: &Run) -> Option<String> {
+    r.branch.as_ref()?;
+    sqlx::query_scalar::<_, Option<String>>("SELECT base FROM tasks WHERE id = ?").bind(&r.task_id).fetch_optional(&s.db).await.ok()??
+}
+
+/// Since that commit: a task may commit its own work, and then a plain `git diff` shows the reviewer nothing.
+fn show_changes(folder: &str, base: Option<&str>) -> String {
+    let base = base.filter(|b| b.len() >= 12 && b.bytes().all(|c| c.is_ascii_hexdigit())).map(|b| format!(" {}", &b[..12])).unwrap_or_default();
+    format!("Show the changes: run `git -C {folder} diff --stat{base}` and `git -C {folder} diff{base}` with the shell tool and report them.")
+}
+
 /// UNDO-01: keeps the copy's files as they are now, to go back to later. Best effort: a run never stops or asks
 /// for a missing point.
 async fn save_point(s: &AppState, r: &Run, label: &str) {
@@ -944,7 +956,7 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             &s,
             &r,
             3,
-            format!("Show the changes: run `git -C {0} diff --stat` and `git -C {0} diff` with the shell tool and report them.", r.folder),
+            show_changes(&r.folder, base_of(&s, &r).await.as_deref()),
         )
         .await
         .unwrap_or_else(|_| "(no git diff)".to_string());
@@ -1131,5 +1143,14 @@ mod tests {
         assert!(t.contains("Do only step 1"));
         let bare = parse::PlanStep { what: "x".into(), done_when: String::new(), ..Default::default() };
         assert!(!step_instruction("X", 1, 2, &bare, "").contains("Done when"));
+    }
+
+    #[test]
+    fn the_reviewer_sees_work_that_the_task_committed_itself() {
+        let said = show_changes("/x/t1", Some("7652e643d15dd1dc74a7841295af7efb82509f67"));
+        assert!(said.contains("`git -C /x/t1 diff --stat 7652e643d15d`") && said.contains("`git -C /x/t1 diff 7652e643d15d`"), "{said}");
+        for none in [None, Some(""), Some("7652e64; rm -rf")] {
+            assert!(show_changes("/x/t1", none).contains("`git -C /x/t1 diff`"));
+        }
     }
 }
