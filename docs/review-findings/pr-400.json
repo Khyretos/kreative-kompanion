@@ -1,4 +1,13 @@
 {
+  "4e2f7a5afa0c": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "82f13b2",
+    "path": "server/src/relay.rs",
+    "reason": "Right. The runner now says which start it is, and the server ends the answers of an earlier start at once. With a test.",
+    "title": "Lost Question",
+    "verdict": "bug"
+  },
   "802aed69eb": {
     "by": "kompanion",
     "checked": true,
