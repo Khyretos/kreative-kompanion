@@ -1,7 +1,11 @@
 #!/bin/sh
-# BLD-01: runs scene.py in a real headless Blender (default: soucouyant's flatpak over ssh).
-# Usage: sh tools/blender-mcp/check_scene.sh [ssh-host]
-HOST=${1:-khyretos@192.168.178.80}
+# BLD-01: runs scene.py in a real headless Blender (flatpak, over ssh).
+# Usage: sh tools/blender-mcp/check_scene.sh <ssh-host>   (or set BLENDER_SSH_HOST)
+HOST=${1:-${BLENDER_SSH_HOST:-}}
+test -n "$HOST" || {
+    echo "usage: sh tools/blender-mcp/check_scene.sh <ssh-host> (or set BLENDER_SSH_HOST)"
+    exit 2
+}
 F=tools/blender-mcp/scene.py
 test -s $F || {
     echo "error: $F: not written"
