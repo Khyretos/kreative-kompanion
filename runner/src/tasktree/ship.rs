@@ -98,7 +98,7 @@ fn env(k: &str, v: &str) -> (String, String) {
 
 /// Runs git as the user (their name, their logins) with a time limit, without the repo's hooks and without asking anything.
 fn run(dir: &Path, args: &[&str], mut envs: Vec<(String, String)>, seconds: u64) -> Result<(), String> {
-    let mut all = vec!["-c".to_string(), format!("core.hooksPath={}", if cfg!(windows) { "NUL" } else { "/dev/null" })];
+    let mut all = vec!["-c".to_string(), format!("core.hooksPath={}", if cfg!(windows) { "NUL" } else { "/dev/null" }), "-c".into(), "diff.ignoreSubmodules=dirty".into()];
     all.extend(args.iter().map(|a| a.to_string()));
     envs.extend([env("GIT_TERMINAL_PROMPT", "0"), env("SSH_ASKPASS_REQUIRE", "never"), env("GCM_INTERACTIVE", "never")]);
     if !cfg!(windows) {

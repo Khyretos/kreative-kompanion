@@ -30,15 +30,16 @@ pub struct Changes {
     pub commits: u64,
 }
 
-/// Runs git in `dir` without the repo's own hooks: making a copy must not start a program of the repo.
-fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+/// Runs git in `dir` without the repo's own hooks: making a copy must not start a program of the repo. Nor does git look
+/// for open work inside a repo in the copy: a task can make one, with programs in its settings.
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     git_with(dir, args, None)
 }
 
 /// Like git(), with an index of its own when asked: saving the files then leaves the copy's index alone.
 fn git_with(dir: &Path, args: &[&str], index: Option<&Path>) -> Result<String, String> {
     let mut cmd = Command::new("git");
-    cmd.current_dir(plain_path(dir)).args(["-c", if cfg!(windows) { "core.hooksPath=NUL" } else { "core.hooksPath=/dev/null" }, "-c", "core.fsmonitor=false"]).args(args);
+    cmd.current_dir(plain_path(dir)).args(["-c", if cfg!(windows) { "core.hooksPath=NUL" } else { "core.hooksPath=/dev/null" }, "-c", "core.fsmonitor=false", "-c", "diff.ignoreSubmodules=dirty"]).args(args);
     for k in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"] {
         cmd.env_remove(k);
     }
@@ -70,7 +71,7 @@ fn text(p: &Path) -> Result<String, String> {
 }
 
 /// True when `top` is a copy git knows, not just a folder with that name.
-fn is_tree(folder: &Path, top: &Path) -> bool {
+pub(crate) fn is_tree(folder: &Path, top: &Path) -> bool {
     let Ok(want) = fs::canonicalize(top) else { return false };
     git(folder, &["worktree", "list", "--porcelain", "-z"])
         .is_ok_and(|out| out.split('\0').filter_map(|l| l.strip_prefix("worktree ")).any(|p| fs::canonicalize(p).is_ok_and(|p| p == want)))
@@ -283,6 +284,7 @@ pub fn remove(folder: &Path, name: &str, force: bool) -> Result<String, String> 
     args.push(&top);
     git(folder, &args)?;
     points::forget(folder, name)?;
+    crate::shield::forget(folder, name);
     Ok(format!("removed; the branch kompanion/{name} stays"))
 }
 

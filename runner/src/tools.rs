@@ -19,7 +19,8 @@ pub enum Tool {
     ListDir { path: String },
     /// SOLO-01: the names of the folders in one folder ("" is the home folder), for the user's own Browse button. Needs no grant.
     Browse { path: String },
-    Shell { cwd: String, command: String },
+    /// `shield` (SHIELD-01): on Linux a command in a task's copy can write only there. Only the user turns it off.
+    Shell { cwd: String, command: String, #[serde(default = "on")] shield: bool },
     EditFile { path: String, old: String, new: String },
     Service { action: String, #[serde(default)] unit: Option<String> },
     Package { manager: String, action: String, names: Vec<String> },
@@ -35,6 +36,10 @@ pub enum Tool {
     /// MCP-ADD: a local MCP server: action allow (keeps the exact command `argv` the user confirmed), forget, or ask
     /// (`method` tools/list or tools/call of an allowed one). A question never holds a command, only the `id`.
     McpProgram { action: String, id: String, #[serde(default)] argv: Vec<String>, #[serde(default)] folder: Option<String>, #[serde(default)] env_file: Option<String>, #[serde(default)] method: String, #[serde(default)] params: serde_json::Value, #[serde(default)] secs: u64 },
+}
+
+fn on() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -77,6 +82,9 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
                 Err(_) => return Outcome { ok: false, output: format!("not granted: {:?} on {}", Right::Read, path.display()) },
             };
 
+            if let Err(output) = crate::shield::stays(path, &canonical_path) {
+                return Outcome { ok: false, output };
+            }
             if !grants.allows(&canonical_path, &Right::Read, now) {
                 return Outcome { ok: false, output: format!("not granted: {:?} on {}", Right::Read, canonical_path.display()) };
             }
@@ -137,6 +145,9 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Outcome { ok: false, output: format!("no such file or folder: {}", path.display()) },
                 Err(_) => return Outcome { ok: false, output: format!("not granted: {:?} on {}", Right::Read, path.display()) },
             };
+            if let Err(output) = crate::shield::stays(path, &canonical_path) {
+                return Outcome { ok: false, output };
+            }
             if !grants.allows(&canonical_path, &Right::Read, now) {
                 return Outcome { ok: false, output: format!("not granted: {:?} on {}", Right::Read, canonical_path.display()) };
             }
@@ -175,6 +186,15 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
             }
 
             let canonical_path = canonical_parent.join(path.file_name().unwrap_or_default());
+            // In a task's copy a link must not take the text to a file outside it, also not one that is still to be made.
+            let real = match canonicalize(&canonical_path) {
+                Ok(p) => p,
+                Err(_) if crate::shield::copy_of(&canonical_path).is_some() && fs::symlink_metadata(&canonical_path).is_ok() => return Outcome { ok: false, output: format!("a link that leads nowhere: {}", canonical_path.display()) },
+                Err(_) => canonical_path.clone(),
+            };
+            if let Err(output) = crate::shield::stays(path, &real) {
+                return Outcome { ok: false, output };
+            }
             if *append && offset.is_some() {
                 return Outcome { ok: false, output: "give append or offset, not both".into() };
             }
@@ -226,6 +246,9 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
                 Err(_) => return Outcome { ok: false, output: format!("not granted: {:?} on {}", Right::Read, path.display()) },
             };
 
+            if let Err(output) = crate::shield::stays(path, &canonical_path) {
+                return Outcome { ok: false, output };
+            }
             if !grants.allows(&canonical_path, &Right::Read, now) {
                 return Outcome { ok: false, output: format!("not granted: {:?} on {}", Right::Read, canonical_path.display()) };
             }
@@ -266,7 +289,7 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
 
             Outcome { ok: true, output }
         },
-        Tool::Shell { cwd, command } => {
+        Tool::Shell { cwd, command, shield } => {
             let cwd = Path::new(cwd);
             let canonical_cwd = match canonicalize(cwd) {
                 Ok(p) => p,
@@ -278,9 +301,19 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
                 return Outcome { ok: false, output: format!("not granted: {:?} on {}", Right::Shell, canonical_cwd.display()) };
             }
 
+            if let Err(output) = crate::shield::stays(cwd, &canonical_cwd) {
+                return Outcome { ok: false, output };
+            }
+
             let (shell, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
             // TESTS-01: a test run must not leave __pycache__ in the work: without a .gitignore it ends up in the pull request.
             let envs = [("PYTHONDONTWRITEBYTECODE".to_string(), "1".to_string())];
+            if cfg!(target_os = "linux")
+                && *shield
+                && let Some(copy) = crate::shield::copy_of(&canonical_cwd)
+            {
+                return crate::shield::run(&copy, &canonical_cwd, command, &envs, 60);
+            }
             crate::proc::run_cmd(shell, &[flag.to_string(), command.clone()], Some(&canonical_cwd), &envs, 60)
         },
         Tool::TaskTree { action, folder, name, force, after, base, label, point, body, pr } => task_tree(grants, folder, now, action == "save", |dir, programs| match action.as_str() {

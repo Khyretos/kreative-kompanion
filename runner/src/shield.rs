@@ -1,0 +1,282 @@
+//! SHIELD-01: on Linux a task's commands run behind a shield (bubblewrap). They can write in the task's own copy and
+//! nowhere else in the user's files, and see no login, key or socket of the user.
+//!
+//! The project's `.git` is not there either. A command gets a Git folder of its own, `.kompanion/git/<name>`, which reads
+//! the project's objects but keeps what it makes to itself. After each command the runner takes the new commits over:
+//! a pack is checked by the project's own Git, and then only the task's branch moves. The runner never starts Git in that
+//! folder and never writes there after the first command, because the task can put anything in it.
+
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Component, Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use crate::tasktree::{git, is_tree};
+use crate::tools::Outcome;
+
+/// A task's copy, found by its path alone.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Copy {
+    pub folder: PathBuf,
+    pub name: String,
+    pub top: PathBuf,
+}
+
+/// The copy `path` is in. The outermost one counts: a task can make folders with these names inside its own copy.
+pub fn copy_of(path: &Path) -> Option<Copy> {
+    let parts: Vec<Component> = path.components().collect();
+    let i = parts.windows(3).position(|w| w[0].as_os_str() == ".kompanion" && w[1].as_os_str() == "worktrees")?;
+    let folder: PathBuf = parts[..i].iter().collect();
+    Some(Copy { name: parts[i + 2].as_os_str().to_str()?.to_string(), top: parts[..i + 3].iter().collect(), folder })
+}
+
+/// For the tools that work on files: a path in a copy must not lead out of it through a link, nor to its `.git`.
+/// `real` is where the path leads.
+pub fn stays(asked: &Path, real: &Path) -> Result<(), String> {
+    let Some(copy) = copy_of(asked) else { return Ok(()) };
+    let top = fs::canonicalize(&copy.top).map_err(|e| format!("{}: {e}", copy.top.display()))?;
+    match real.strip_prefix(&top) {
+        Ok(rest) if rest.components().next().is_none_or(|c| !c.as_os_str().eq_ignore_ascii_case(".git")) => Ok(()),
+        Ok(_) => Err("the .git of a task's copy is not a file to work on".into()),
+        Err(_) => Err(format!("{} leads out of the task's own copy", asked.display())),
+    }
+}
+
+/// What the shield is made of, all of it in the project's `.kompanion`, which Git does not show.
+struct Parts {
+    /// The Git folder of the task's commands.
+    git: PathBuf,
+    /// Shown as the copy's `.git` file: it points at `git`.
+    link: PathBuf,
+    /// Their home folder, with the caches of their build tools; the tasks of one project share it.
+    home: PathBuf,
+    /// Their /tmp.
+    tmp: PathBuf,
+    /// The project's objects, and those it borrows from other repositories: to read only.
+    objects: Vec<PathBuf>,
+}
+
+const NOT_RUN: &str = "This command was not run: the shield that keeps a task inside its own copy could not start";
+
+/// Runs `command` in `cwd`, which is inside `copy`. Never without the shield: when it can't start, nothing runs.
+pub fn run(copy: &Copy, cwd: &Path, command: &str, envs: &[(String, String)], secs: u64) -> Outcome {
+    run_by("bwrap", copy, cwd, command, envs, secs)
+}
+
+fn run_by(program: &str, copy: &Copy, cwd: &Path, command: &str, envs: &[(String, String)], secs: u64) -> Outcome {
+    let refuse = |why: String| Outcome { ok: false, output: format!("{NOT_RUN}. {why}") };
+    if !is_tree(&copy.folder, &copy.top) {
+        return refuse(format!("{} is not the copy of a task any more.", copy.top.display()));
+    }
+    let branch = format!("refs/heads/kompanion/{}", copy.name);
+    let ready = prepare(copy, &branch).and_then(|p| Ok((p, git(&copy.folder, &["rev-parse", "--verify", "-q", &format!("{branch}^{{commit}}")])?)));
+    let (parts, tip) = match ready {
+        Ok(r) => r,
+        Err(e) => return refuse(e),
+    };
+    let args = |script: &str, more: &[&str]| -> Vec<String> {
+        let mut a = shield_args(&parts, copy, cwd, envs, &std::env::var("PATH").unwrap_or_default(), &crate::platform::home_dir());
+        a.extend(["sh", "-c", script, "sh"].iter().chain(more).map(|s| s.to_string()));
+        a
+    };
+    let sync = crate::proc::run_cmd(program, &args(SYNC, &[&tip]), None, &[], 60);
+    if !sync.ok {
+        let why = sync.output.trim_end_matches("exit: 1").trim();
+        return refuse(if sync.output.starts_with("could not start") {
+            "It needs the program bubblewrap (bwrap): install it on this computer, or start the task again with the shield off.".into()
+        } else {
+            format!("This computer may not allow it; start the task again with the shield off if you want to go on without. What it said: {why}")
+        });
+    }
+    let mut done = crate::proc::run_cmd(program, &args("exec sh -c \"$1\"", &[command]), None, &[], secs);
+    if let Err(e) = take_over(program, copy, &branch, &tip, &args(EXPORT, &[&tip])) {
+        done.ok = false;
+        done.output = format!("The new commits could not be taken over into the task's branch: {e}\n{}", done.output);
+    }
+    done
+}
+
+/// The runner moves the branch too (a commit from the app, work of another task): the commands' own Git follows it.
+/// Files and staged work stay as they are when it did not move.
+const SYNC: &str = r#"[ "$(git rev-parse -q --verify HEAD)" = "$1" ] || git reset -q "$1" >/dev/null"#;
+
+/// The new commits: their last one on a line, then a pack with everything the project does not have yet.
+const EXPORT: &str = r#"h=$(git rev-parse -q --verify 'HEAD^{commit}') && [ "$h" != "$1" ] || exit 0
+echo "$h"; printf '%s\n^%s\n' "$h" "$1" | timeout 120 git pack-objects -q --revs --stdout"#;
+
+/// Makes what the first command of a copy needs. `<name>.ready` stands where no task can write: after it, the runner
+/// leaves the task's Git folder alone.
+fn prepare(copy: &Copy, branch: &str) -> Result<Parts, String> {
+    let at = copy.folder.join(".kompanion");
+    let say = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
+    let parts = Parts {
+        git: at.join("git").join(&copy.name),
+        link: at.join("git").join(format!("{}.link", copy.name)),
+        home: at.join("home"),
+        tmp: at.join("tmp").join(&copy.name),
+        objects: objects(&copy.folder)?,
+    };
+    for p in [&parts.home, &parts.tmp, &at.join("git")] {
+        fs::create_dir_all(p).map_err(|e| say(p, e))?;
+    }
+    let ready = at.join("git").join(format!("{}.ready", copy.name));
+    if ready.exists() {
+        return Ok(parts);
+    }
+    if parts.git.exists() {
+        fs::remove_dir_all(&parts.git).map_err(|e| say(&parts.git, e))?;
+    }
+    let text = |p: &Path| p.to_str().map(str::to_string).ok_or_else(|| "the folder name is not plain text".to_string());
+    git(&copy.folder, &["init", "-q", "--bare", "--template=", &text(&parts.git)?])?;
+    let own = |rel: &str, body: String| {
+        let p = parts.git.join(rel);
+        p.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::write(&p, body)).map_err(|e| say(&p, e))
+    };
+    let mut borrowed = String::new();
+    for o in &parts.objects {
+        borrowed += &format!("{}\n", text(o)?);
+    }
+    own("objects/info/alternates", borrowed)?;
+    own("HEAD", format!("ref: {branch}\n"))?;
+    // The other branches and tags to compare with; the points of the tasks and the stash are the user's.
+    own("packed-refs", git(&copy.folder, &["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/", "refs/remotes/", "refs/tags/"])? + "\n")?;
+    if let Ok(cut) = fs::read_to_string(copy.folder.join(git(&copy.folder, &["rev-parse", "--git-path", "shallow"])?)) {
+        own("shallow", cut)?;
+    }
+    let mut hidden = String::new();
+    let users = git(&copy.folder, &["config", "--type=path", "--get", "core.excludesFile"]).unwrap_or_default();
+    for p in [copy.folder.join(git(&copy.folder, &["rev-parse", "--git-path", "info/exclude"])?), PathBuf::from(users)] {
+        hidden += &fs::read_to_string(p).map(|t| t + "\n").unwrap_or_default();
+    }
+    own("info/exclude", hidden)?;
+    let config = parts.git.join("config");
+    let set = |k: &str, v: &str| git(&copy.folder, &["config", "--file", &text(&config)?, "--add", k, v]).map(|_| ());
+    git(&copy.folder, &["config", "--file", &text(&config)?, "core.bare", "false"])?;
+    // Only what makes Git read the files the same way: an address or a header of the project can hold a password.
+    let all = git(&copy.folder, &["config", "--list", "-z"])?;
+    for (k, v) in all.split('\0').filter_map(|e| e.split_once('\n')).filter(|(k, _)| harmless(k)) {
+        set(k, v)?;
+    }
+    fs::write(&parts.link, format!("gitdir: {}\n", text(&parts.git)?)).map_err(|e| say(&parts.link, e))?;
+    fs::write(&ready, "").map_err(|e| say(&ready, e))?;
+    Ok(parts)
+}
+
+fn harmless(key: &str) -> bool {
+    ["user.name", "user.email", "core.autocrlf", "core.eol", "core.safecrlf", "core.filemode", "core.ignorecase", "core.symlinks", "core.quotepath", "init.defaultbranch"].contains(&key)
+        || (key.starts_with("filter.") && [".clean", ".smudge", ".process", ".required"].iter().any(|e| key.ends_with(e)))
+}
+
+/// The project's objects folder and the ones it borrows from.
+fn objects(folder: &Path) -> Result<Vec<PathBuf>, String> {
+    let real = |p: &Path| fs::canonicalize(p).map_err(|e| format!("{}: {e}", p.display()));
+    let mut all = vec![real(&folder.join(git(folder, &["rev-parse", "--git-path", "objects"])?))?];
+    let mut i = 0;
+    while i < all.len() && all.len() < 20 {
+        let more = fs::read_to_string(all[i].join("info/alternates")).unwrap_or_default();
+        for l in more.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
+            if let Ok(p) = real(&all[i].join(l))
+                && !all.contains(&p)
+            {
+                all.push(p);
+            }
+        }
+        i += 1;
+    }
+    Ok(all)
+}
+
+/// Folders in the user's home with build tools and nothing secret.
+const TOOLS: &[&str] = &[
+    ".rustup", ".cargo/bin", ".nvm", ".pyenv", ".asdf", ".volta", ".sdkman", ".bun/bin", ".deno/bin", "go/bin", ".local/bin", ".local/lib",
+    ".local/share/mise", ".local/share/uv", ".local/share/fnm", ".local/share/pnpm",
+];
+
+/// The computer's own programs and settings. The rest of the disk is simply not there.
+const SYSTEM: &[&str] = &["/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/opt", "/nix", "/run/current-system", "/home/linuxbrew"];
+
+fn shield_args(parts: &Parts, copy: &Copy, cwd: &Path, envs: &[(String, String)], path: &str, home: &str) -> Vec<String> {
+    let mut a: Vec<String> = [
+        "--unshare-user", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try", "--new-session", "--die-with-parent", "--clearenv",
+        "--proc", "/proc", "--dev", "/dev",
+    ]
+    .map(String::from)
+    .to_vec();
+    let mut mount = |how: &str, from: &Path, to: &Path| a.extend([how.to_string(), from.display().to_string(), to.display().to_string()]);
+    for p in SYSTEM {
+        mount("--ro-bind-try", Path::new(p), Path::new(p));
+    }
+    // The names of other computers: on many Linux systems this file is a link into /run, which is not there.
+    if let Ok(p) = fs::canonicalize("/etc/resolv.conf")
+        && !p.starts_with("/etc")
+    {
+        mount("--ro-bind", &p, &p);
+    }
+    let home = Path::new(home);
+    mount("--bind", &parts.tmp, Path::new("/tmp"));
+    mount("--bind", &parts.home, home);
+    let in_path = std::env::split_paths(path).filter(|p| p.starts_with(home) && p != home);
+    for p in TOOLS.iter().map(|t| home.join(t)).chain(in_path) {
+        mount("--ro-bind-try", &p, &p);
+    }
+    for o in &parts.objects {
+        mount("--ro-bind", o, o);
+    }
+    mount("--bind", &parts.git, &parts.git);
+    mount("--bind", &copy.top, &copy.top);
+    mount("--ro-bind", &parts.link, &copy.top.join(".git"));
+    let keep = ["USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM"].iter().filter_map(|k| Some((k.to_string(), std::env::var(k).ok()?)));
+    let own = [("PATH", path), ("HOME", &*home.display().to_string()), ("GIT_TERMINAL_PROMPT", "0")].map(|(k, v)| (k.to_string(), v.to_string()));
+    for (k, v) in keep.chain(own).chain(envs.iter().cloned()) {
+        a.extend(["--setenv".to_string(), k, v]);
+    }
+    a.extend(["--chdir".to_string(), cwd.display().to_string()]);
+    a
+}
+
+/// Brings the commits of the commands into the project. What comes out of the shield is only data here: a commit name
+/// and a pack, and the project's Git checks both. The branch moves only from where it was.
+fn take_over(program: &str, copy: &Copy, branch: &str, tip: &str, export: &[String]) -> Result<(), String> {
+    let mut child = Command::new(program).args(export).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
+    let mut out = BufReader::new(child.stdout.take().ok_or("no answer")?);
+    let mut first = Vec::new();
+    let read = (&mut out).take(80).read_until(b'\n', &mut first).map_err(|e| e.to_string());
+    let new = String::from_utf8_lossy(&first).trim().to_string();
+    if read? == 0 {
+        let _ = child.wait();
+        return Ok(());
+    }
+    let stored = if [40, 64].contains(&new.len()) && new.bytes().all(|b| b.is_ascii_hexdigit()) { store(&copy.folder, &mut out) } else { Err("the answer is no commit".into()) };
+    drop(out);
+    let _ = child.kill();
+    let _ = child.wait();
+    stored?;
+    // Everything the commit needs is there now.
+    git(&copy.folder, &["rev-list", "--objects", "--quiet", &new, &format!("^{tip}")])?;
+    git(&copy.folder, &["update-ref", branch, &new, tip])?;
+    git(&copy.top, &["reset", "-q"]).map(|_| ())
+}
+
+fn store(folder: &Path, pack: &mut impl Read) -> Result<(), String> {
+    let mut cmd = Command::new("git");
+    cmd.current_dir(folder).args(["index-pack", "--stdin"]).env_remove("GIT_DIR").env_remove("GIT_OBJECT_DIRECTORY");
+    let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    if let Some(mut to) = child.stdin.take() {
+        let _ = std::io::copy(pack, &mut to).and_then(|_| to.flush()); // when it stops early, its own words follow
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
+}
+
+/// The copy is gone: so is what its commands had.
+pub fn forget(folder: &Path, name: &str) {
+    let at = folder.join(".kompanion");
+    let _ = fs::remove_file(at.join("git").join(format!("{name}.ready")));
+    let _ = fs::remove_file(at.join("git").join(format!("{name}.link")));
+    let _ = fs::remove_dir_all(at.join("git").join(name));
+    let _ = fs::remove_dir_all(at.join("tmp").join(name));
+}
+
+#[cfg(test)]
+#[path = "shield_tests.rs"]
+mod tests;
