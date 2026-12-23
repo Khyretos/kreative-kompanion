@@ -810,9 +810,17 @@ impl Agent {
     }
 }
 
-/// UNDO-01: rights given for one step only: (computer, target) to the steps using them now and the grant that was
-/// there before. Another task must not run on them without asking, and that earlier grant is what comes back.
-type OneStep = HashMap<(String, String), (usize, Option<Value>)>;
+/// UNDO-01: rights given for one step only, by (computer, target). Another task must not run on them without asking.
+type OneStep = HashMap<(String, String), Lent>;
+struct Lent {
+    /// How many steps use them now.
+    users: usize,
+    /// The grant that was there before: that is what comes back.
+    earlier: Option<Value>,
+    /// The job that brings it back. Until the computer did that, its grants must not be read as the earlier ones: a
+    /// step that starts right after another one would then end with the user's own grant gone.
+    ending: Option<String>,
+}
 static ONE_STEP: LazyLock<tokio::sync::Mutex<OneStep>> = LazyLock::new(Default::default);
 
 /// Marks the rights on `target` as one-step before they are given.
@@ -820,7 +828,7 @@ async fn begin_step(s: &AppState, user_id: &str, machine_id: &str, target: &str)
     let mut all = ONE_STEP.lock().await;
     let key = (machine_id.to_string(), target.to_string());
     match all.get_mut(&key) {
-        Some((users, _)) => *users += 1,
+        Some(lent) => lent.users += 1,
         None => {
             let before = current_grant(s, machine_id, target).await;
             let _ = sqlx::query("INSERT OR REPLACE INTO one_step_rights (machine_id, target, user_id, earlier) VALUES (?, ?, ?, ?)")
@@ -830,7 +838,7 @@ async fn begin_step(s: &AppState, user_id: &str, machine_id: &str, target: &str)
                 .bind(before.as_ref().map(Value::to_string))
                 .execute(&s.db)
                 .await;
-            all.insert(key, (1, before));
+            all.insert(key, Lent { users: 1, earlier: before, ending: None });
         }
     }
 }
@@ -844,12 +852,23 @@ async fn end_step(s: &AppState, user_id: &str, machine_id: &str, target: &str, a
         forget_step(s, machine_id, target).await;
         return;
     }
-    let Some((users, before)) = all.get_mut(&key) else { return };
-    *users -= 1;
-    if *users == 0 {
-        let before = before.take();
-        take_back(s, user_id, machine_id, target, before).await;
-        forget_step(s, machine_id, target).await;
+    let Some(lent) = all.get_mut(&key) else { return };
+    lent.users = lent.users.saturating_sub(1);
+    if lent.users == 0 {
+        lent.ending = take_back(s, user_id, machine_id, target, lent.earlier.clone()).await;
+        tokio::spawn(let_go(s.clone(), key, lent.ending.clone()));
+    }
+}
+
+/// Forgets a one-step right once the computer took it back, unless another step uses it again. A computer that is off
+/// does it when it is back: its jobs are kept in order.
+async fn let_go(s: AppState, key: (String, String), job: Option<String>) {
+    if let Some(id) = &job {
+        let _ = tokio::time::timeout(Duration::from_secs(120), wait_job(&s, id)).await;
+    }
+    let mut all = ONE_STEP.lock().await;
+    if all.get(&key).is_some_and(|l| l.users == 0 && l.ending == job) {
+        forget_step(&s, &key.0, &key.1).await;
         all.remove(&key);
     }
 }
@@ -872,8 +891,8 @@ pub async fn end_steps_after_restart(s: &AppState) {
 /// A grant as it counts for a job that did not get it itself: (rights, expires). Pure.
 fn standing(one_step: &OneStep, machine_id: &str, target: &str, rights: &str, expires: Option<String>) -> (Vec<String>, Option<String>) {
     match one_step.get(&(machine_id.to_string(), target.to_string())) {
-        Some((_, None)) => (vec![], None),
-        Some((_, Some(b))) => (serde_json::from_value(b["rights"].clone()).unwrap_or_default(), b["expires"].as_str().map(str::to_string)),
+        Some(Lent { earlier: None, .. }) => (vec![], None),
+        Some(Lent { earlier: Some(b), .. }) => (serde_json::from_value(b["rights"].clone()).unwrap_or_default(), b["expires"].as_str().map(str::to_string)),
         None => (serde_json::from_str(rights).unwrap_or_default(), expires),
     }
 }
@@ -1089,8 +1108,8 @@ async fn give(s: &AppState, user_id: &str, machine_id: &str, target: &str, right
     }
 }
 
-/// Takes one-step rights away again and brings back the grant that was there before.
-async fn take_back(s: &AppState, user_id: &str, machine_id: &str, target: &str, before: Option<Value>) {
+/// Takes one-step rights away again and brings back the grant that was there before. The last job for that.
+async fn take_back(s: &AppState, user_id: &str, machine_id: &str, target: &str, before: Option<Value>) -> Option<String> {
     // Update the server's copy at once: the next step must not count on a grant that is
     // being removed (a run report showed a step refused while marked "standing grant").
     let _ = sqlx::query("DELETE FROM machine_grants WHERE machine_id = ? AND target = ?")
@@ -1098,11 +1117,21 @@ async fn take_back(s: &AppState, user_id: &str, machine_id: &str, target: &str, 
         .bind(target)
         .execute(&s.db)
         .await;
-    let _ = access::queue_job(&s.db, machine_id, user_id, &json!({ "tool": "revoke_grant", "target": target }), None).await;
+    let mut last = access::queue_job(&s.db, machine_id, user_id, &json!({ "tool": "revoke_grant", "target": target }), None).await.ok();
     if let Some(g) = before {
-        let _ = access::queue_job(&s.db, machine_id, user_id, &json!({ "tool": "add_grant", "grant": g }), None).await;
+        let _ = sqlx::query("INSERT OR REPLACE INTO machine_grants (machine_id, target, rights, granted_by, granted_at, expires) VALUES (?, ?, ?, ?, ?, ?)")
+            .bind(machine_id)
+            .bind(target)
+            .bind(g["rights"].to_string())
+            .bind(g["granted_by"].as_str().unwrap_or(""))
+            .bind(g["granted_at"].as_str().unwrap_or(""))
+            .bind(g["expires"].as_str())
+            .execute(&s.db)
+            .await;
+        last = access::queue_job(&s.db, machine_id, user_id, &json!({ "tool": "add_grant", "grant": g }), None).await.ok().or(last);
     }
     log_access(s, machine_id, user_id, "revoked", target, "one step done").await;
+    last
 }
 
 /// REVIEW-01: a step the user asked for by pressing a button, so no card. Without a standing grant the rights are
@@ -1449,7 +1478,7 @@ mod tests {
 
     #[test]
     fn rights_for_one_step_do_not_count_for_other_tasks() {
-        let of = |g: Option<Value>| OneStep::from([(("pc".to_string(), "/home/k/app".to_string()), (1, g))]);
+        let of = |g: Option<Value>| OneStep::from([(("pc".to_string(), "/home/k/app".to_string()), Lent { users: 1, earlier: g, ending: None })]);
         let given = r#"["write","shell"]"#;
         let later = Some("2099-01-01T00:00:00Z".to_string());
         // Without a step going on, a grant counts as it is.
