@@ -309,7 +309,7 @@ More text."#;
         assert_eq!(steps(r#"[{"step":"a"},{"step":"b"},]"#), ["a", "b"]);
         assert_eq!(steps("[\n  {\n    \"title\": \"a\",\n    \"done_when\": \"b\"\n  },\n]"), ["a"]);
         // Words that only look like it are a plan in words.
-        assert_eq!(steps("1. Add \"step\": \"build\" to ci.json\n2. Run the tests"), ["Add \"step\": \"build\" to ci.json", "Run the tests"]);
+        assert_eq!(steps("1. Add \"step\": \"build\" to ci.json\n2. Write the docs"), ["Add \"step\": \"build\" to ci.json", "Write the docs"]);
     }
 
     #[test]
