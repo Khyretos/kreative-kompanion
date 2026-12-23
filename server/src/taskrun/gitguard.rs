@@ -1,6 +1,5 @@
 //! A task's own copy shares one list of set-aside work ("stash") with the user's own folder: a `git stash pop` in
-//! the copy takes what the user set aside. A guard for what a model types, not a shell parser: a script that runs
-//! git by itself is not seen.
+//! the copy takes what the user set aside. It reads what a model types; it is no shell parser.
 
 /// What the model reads, and the user on the step's card.
 pub const NO_STASH: &str = "`git stash` can't be used in a task's own copy: its list is shared with your project folder, so it could take or remove what is set aside there. \
