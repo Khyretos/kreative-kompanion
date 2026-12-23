@@ -124,10 +124,21 @@ pub fn plan(text: &str) -> Vec<PlanStep> {
             Some(Value::Array(arr)) => arr.iter().filter_map(plan_item).take(8).collect(),
             _ => Vec::new(),
         },
-        _ => fallback_plan(text).into_iter().map(|what| PlanStep { what, ..Default::default() }).take(8).collect(),
+        _ => plain_steps(text).into_iter().map(|what| PlanStep { what, ..Default::default() }).take(8).collect(),
     };
     let real: Vec<PlanStep> = steps.iter().filter(|s| !look_only(&s.what)).cloned().collect();
     if real.is_empty() { steps } else { real }
+}
+
+/// The steps of an answer without whole JSON, each once: a model that got stuck repeats one line until its limit.
+fn plain_steps(text: &str) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    fallback_plan(text).into_iter().filter(|l| seen.insert(l.clone())).collect()
+}
+
+/// Two letters next to each other: a line with only a date or a number is no step.
+fn has_word(line: &str) -> bool {
+    line.chars().zip(line.chars().skip(1)).any(|(a, b)| a.is_alphabetic() && b.is_alphabetic())
 }
 
 /// A JSON plan that was cut off or has a mistake: every whole "step" or "title" text in it, not its brackets.
@@ -171,7 +182,7 @@ fn fallback_plan(text: &str) -> Vec<String> {
             return cut;
         }
     }
-    let lines: Vec<&str> = text.lines().filter(|l| l.contains(char::is_alphanumeric) && !l.trim_start().starts_with("```")).collect();
+    let lines: Vec<&str> = text.lines().filter(|l| has_word(l) && !l.trim_start().starts_with("```")).collect();
     let mut result = Vec::new();
 
     for line in lines {
@@ -284,6 +295,13 @@ More text."#;
         let text = "1. one\n2. two\n3. three";
         let plan = plan(text);
         assert_eq!(plan, vec![PlanStep { what: "one".to_string(), done_when: String::new(), ..Default::default() }, PlanStep { what: "two".to_string(), done_when: String::new(), ..Default::default() }, PlanStep { what: "three".to_string(), done_when: String::new(), ..Default::default() }]);
+    }
+
+    #[test]
+    fn a_stuck_models_lines_are_no_steps() {
+        assert_eq!(plan(&" 2023-01-15T18:00:00.000Z\n".repeat(80)), Vec::new());
+        let whats = |t: &str| plan(t).into_iter().map(|s| s.what).collect::<Vec<_>>();
+        assert_eq!(whats("1. Add rate\n2. Add rate\n3. Add rate\n4. Add a test"), ["Add rate", "Add a test"]);
     }
 
     #[test]
