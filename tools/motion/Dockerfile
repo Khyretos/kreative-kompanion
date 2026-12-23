@@ -1,6 +1,6 @@
 # STU-M2: the text-to-motion service (MoMask, MIT, pinned) on the CPU. Checkpoints (HumanML3D models, about 190 MB) and
 # the CLIP ViT-B/32 cache are mounted, not baked in: see docker-compose.yml (profile motion) and docs/plans/stu-m2.md.
-FROM python:3.15-slim
+FROM python:3.10-slim
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* \
  && pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu torch==2.4.1+cpu \
  && pip install --no-cache-dir numpy==1.23.5 scipy matplotlib==3.7.5 einops==0.6.1 ftfy regex tqdm \
