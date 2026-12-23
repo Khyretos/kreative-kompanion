@@ -5,7 +5,7 @@
   `WG_DEFAULT_DNS must be '${KK_WG_SERVER_IP}, 9.9.9.9'`. It wrote
   `- WG_DEFAULT_DNS='${KK_WG_SERVER_IP},9.9.9.9'` and `- WG_POST_UP="iptables ..."`.
   In list-style `environment:` (`- KEY=value`) quotes are part of the value, so the
-  container would get `'10.8.0.1,9.9.9.9'` and a WG_POST_UP starting with `"`.
+  container would get `'<wg-server-ip>,9.9.9.9'` and a WG_POST_UP starting with `"`.
   It also skipped the requested DNAT comment.
 - Claude corrected it (corrected-output.yml): no quotes, the comment added.
 - Claude's own mistake in the same unit: the first check grepped `docker compose config`
