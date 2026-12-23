@@ -53,6 +53,6 @@ export function demoReview(running: boolean): import("../views/changes").Review 
   return { round: 3, ok: false, notes: [
     { file: "tests/CMakeLists.txt", quote: "target_link_libraries(kke_tests PRIVATE kke_modules Catch2::Catch2WithMain)", text: "The task asks for tests only, but this also links a new library. Say why it is needed, or leave it out." },
     { file: "tests/ModuleLoaderTests.cpp", quote: "using namespace kke;", text: "Use the names you need instead of the whole namespace, as the other tests do." },
-    { text: "No test covers a module file that is empty." },
+    { file: "tests/fixtures/modules/files-that-are-empty/a_module_file_without_any_content_at_all.kkmodule", text: "No test covers a module file that is empty." },
   ] };
 }
