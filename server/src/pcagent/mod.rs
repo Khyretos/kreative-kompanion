@@ -1215,10 +1215,13 @@ impl Agent {
     }
 }
 
+/// The words in every such refusal; the end of a task looks for them.
+pub const NO_TEST_CHANGES: &str = "this run may not change tests";
+
 /// Why a step on a protected test file was refused, and what to do instead of working around it.
-fn tests_refused(path: &str) -> String {
+pub fn tests_refused(path: &str) -> String {
     format!(
-        "{path} is a test file and this run may not change tests (\"Tests may change\" was off, and the task doesn't ask to change this file). \
+        "{path} is a test file and {NO_TEST_CHANGES} (\"Tests may change\" was off, and the task doesn't ask to change this file). \
          Don't work around it with another tool or the shell: fix the code so the tests pass, and if a test is missing, say in your answer which test to add."
     )
 }

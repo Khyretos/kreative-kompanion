@@ -798,6 +798,17 @@ async fn end(s: &AppState, r: &Run, state: &str, step: &str) -> Outcome {
     Outcome::Ended
 }
 
+/// Did this run try to change a test file while it may not?
+async fn refused_a_test(db: &sqlx::SqlitePool, chat_id: &str, started: &str) -> bool {
+    sqlx::query_scalar::<_, i64>("SELECT count(*) FROM pc_actions WHERE chat_id = ? AND created_at >= ? AND state = 'refused' AND result LIKE ?")
+        .bind(chat_id)
+        .bind(started)
+        .bind(format!("%{}%", pcagent::NO_TEST_CHANGES))
+        .fetch_one(db)
+        .await
+        .is_ok_and(|n| n > 0)
+}
+
 /// Fix rounds one try may use: the effort level's, capped by the scheduler budget and the rung.
 fn rounds_for(r: &Run) -> usize {
     let cap = [r.budget.and_then(|b| b.rounds), r.rung_rounds].into_iter().flatten().min();
@@ -1044,7 +1055,13 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
                 tests.kept()
             };
             tests_ran::keep(&s, &r, known).await;
-            note(&s, &r, &format!("Review: looks good.{}", tests_ran::words(Some(known)))).await;
+            let refused = refused_a_test(&s.db, &r.chat_id, &started).await;
+            let missing = if refused { " The task wanted to change a test file and may not, so a test can be missing. To allow it, start the task again with \"This task may change tests\" on." } else { "" };
+            note(&s, &r, &format!("Review: looks good.{}{missing}", tests_ran::words(Some(known)))).await;
+            // Nothing tested the work, and the reviewer can't make up for the test that was refused.
+            if refused && known == "none" {
+                return end(&s, &r, "needs_input", "the task may not change tests").await;
+            }
             return end(&s, &r, "done", &format!("done after {round} round(s)")).await;
         }
         let findings = lines.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n");
@@ -1054,16 +1071,7 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
         if round == rounds {
             note(&s, &r, &format!("Still not right after {rounds} round(s); it needs you.")).await;
             // Changed tests, or a refused try at it: the impossible test is the likely cause.
-            let refused: Option<(i64,)> = sqlx::query_as(
-                "SELECT count(*) FROM pc_actions WHERE chat_id = ? AND created_at >= ? AND state = 'refused'
-                 AND result LIKE '%this task may not change tests%'",
-            )
-            .bind(&r.chat_id)
-            .bind(&started)
-            .fetch_optional(&s.db)
-            .await
-            .unwrap_or(None);
-            let tried = refused.is_some_and(|(n,)| n > 0);
+            let tried = refused_a_test(&s.db, &r.chat_id, &started).await;
             let times = if rounds == 1 { "once".to_string() } else { format!("{rounds} times") };
             let why = if changed.is_empty() && !tried { format!("review failed {times}") } else { "the task may not change tests".to_string() };
             if changed.is_empty() && !tried {
@@ -1095,6 +1103,21 @@ mod tests {
 
     fn role() -> RoleAssignment {
         RoleAssignment { role: "worker".into(), provider_id: "p".into(), model_id: "m".into(), effort: "auto".into() }
+    }
+
+    #[tokio::test]
+    async fn a_refused_try_to_change_a_test_is_found_at_the_end_of_the_run() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE pc_actions (chat_id TEXT, created_at TEXT, state TEXT, result TEXT)").execute(&db).await.unwrap();
+        let add = async |chat: &str, at: &str, state: &str, result: String| {
+            sqlx::query("INSERT INTO pc_actions VALUES (?, ?, ?, ?)").bind(chat).bind(at).bind(state).bind(result).execute(&db).await.unwrap();
+        };
+        add("c", "2026-01-01", "refused", pcagent::tests_refused("test_prices.py")).await; // an earlier run
+        add("other", "2026-01-03", "refused", pcagent::tests_refused("test_prices.py")).await;
+        add("c", "2026-01-03", "refused", "you said no".into()).await;
+        assert!(!refused_a_test(&db, "c", "2026-01-02").await);
+        add("c", "2026-01-03", "refused", pcagent::tests_refused("test_prices.py")).await;
+        assert!(refused_a_test(&db, "c", "2026-01-02").await);
     }
 
     #[test]
