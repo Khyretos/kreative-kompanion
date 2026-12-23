@@ -9,10 +9,11 @@ docker run -i --rm \
     -e TOKEN -e REPO_URL -e SHA -e CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}" \
     -e CFLAGS="-Du_int8_t=uint8_t -Du_int16_t=uint16_t -Du_int64_t=uint64_t" \
     rust:1-alpine sh -eu <<'BUILD'
-apk add --no-cache -q git musl-dev
+apk add --no-cache -q git musl-dev cargo-nextest
+# As in build.yml: every test in its own process, so tests can't get in each other's way. All of them run, also after a failure.
 mkdir /src && cd /src && git init -q .
 git -c http.extraHeader="Authorization: token $TOKEN" fetch -q --depth 1 "$REPO_URL" "$SHA"
 git checkout -q FETCH_HEAD
-(cd machine-stats && cargo test)
-(cd server && cargo test --locked)
+(cd machine-stats && cargo nextest run --no-fail-fast && cargo test --doc)
+(cd server && cargo nextest run --locked --no-fail-fast)
 BUILD
