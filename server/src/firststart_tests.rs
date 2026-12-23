@@ -58,8 +58,8 @@ fn every_found_server_shows_once_with_an_id_of_its_own() {
     let ids = |l: Vec<Found>| l.into_iter().map(|f| f.provider.id).collect::<Vec<_>>();
     let both = || vec![at("ollama", "Ollama", "host.docker.internal", false, &["m"]), at("ollama", "Ollama", "127.0.0.1", false, &["m"])];
     assert_eq!(ids(each_once(both(), vec![])), ["ollama"], "both names of this computer");
-    // Another server has the name already: both show, and the roles can point to either.
-    let mut all = vec![at("ollama", "Elsewhere", "192.0.2.1", true, &["other"])];
+    // Another server has the name and the same model already: both show, and the roles can point to either.
+    let mut all = vec![at("ollama", "Elsewhere", "192.0.2.1", true, &["m"])];
     all.extend(both());
     assert_eq!(ids(each_once(all, vec!["ollama".into(), "ollama-2".into()])), ["ollama", "ollama-3"]);
     let mut all = vec![at("mine", "Mine", "localhost", true, &["m"])];

@@ -80,8 +80,8 @@ fn each_once(all: Vec<Found>, mut taken: Vec<String>) -> Vec<Found> {
     let mut found: Vec<Found> = Vec::new();
     for mut f in all {
         if !f.known {
-            // Both names of this computer can answer, or a provider here has it under yet another name: the models are the same then.
-            if found.iter().any(|x| if x.known { x.models == f.models } else { x.provider.name == f.provider.name }) {
+            // Both names of this computer can answer, or a provider here has it under yet another name for this computer.
+            if found.iter().any(|x| if x.known { here(&x.provider).is_some_and(|p| here(&f.provider) == Some(p)) } else { x.provider.name == f.provider.name }) {
                 continue;
             }
             f.provider.id = free_id(&f.provider.id, &taken);
@@ -116,6 +116,12 @@ pub async fn pick(State(s): State<AppState>, Extension(u): Extension<User>, Json
     }
     sqlx::query("UPDATE users SET first_start = 0 WHERE id = ?").bind(&u.id).execute(&s.db).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The port, when the address is this computer.
+fn here(p: &ProviderConfig) -> Option<u16> {
+    let u = reqwest::Url::parse(&p.base_url).ok()?;
+    ["localhost", "127.0.0.1", "[::1]", "host.docker.internal"].contains(&u.host_str()?).then(|| u.port_or_known_default()).flatten()
 }
 
 fn free_id(id: &str, taken: &[String]) -> String {
