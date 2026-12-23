@@ -227,7 +227,7 @@ fn open_task(app: &AppHandle, id: &str) {
     }
     show(app);
     if let Some(w) = app.get_webview_window("main") {
-        let _ = w.eval(&format!("location.hash = \"task={id}\""));
+        let _ = w.eval(format!("location.hash = \"task={id}\""));
     }
 }
 
