@@ -50,6 +50,8 @@ mod mail;
 mod mailhtml;
 mod mcp;
 mod mcp_grants;
+mod mcp_added;
+mod mcp_words;
 mod repomem;
 mod chat_tools;
 mod chat_history;
@@ -420,6 +422,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/projects/{id}/dev-settings", get(devsettings_web::get).put(devsettings_web::put))
         .route("/projects/{id}/dev-settings/run/{kind}", post(devsettings_web::run))
         .route("/tasks/{id}/budget", axum::routing::put(scheduler_web::set_budget))
+        .route("/mcp-servers", get(mcp_added::list).post(mcp_added::create))
+        .route("/mcp-servers/{id}", axum::routing::put(mcp_added::update).delete(mcp_added::delete))
+        .route("/mcp-servers/{id}/check", post(mcp_added::try_now))
         .route("/mcp-grants", get(mcp_grants::list).post(mcp_grants::create))
         .route("/mcp-grants/{id}", axum::routing::delete(mcp_grants::revoke))
         .route("/tasks/{id}/start", post(taskrun::start))

@@ -542,3 +542,38 @@ export interface ProviderInput {
 
 /** PROV-UI: a new project from the sidebar. */
 export type ProjectType = "chat" | "game" | "programming";
+
+/** MCP-ADD: an MCP server the user added in the app: an address, or a program on one of their computers. */
+export interface McpServer {
+  id: string;
+  name: string;
+  description: string | null;
+  kind: "http" | "program";
+  enabled: boolean;
+  url: string;
+  tokenEnv: string | null;
+  tokenFile: string | null;
+  machineId: string | null;
+  machineName: string | null;
+  command: string;
+  folder: string | null;
+  envFile: string | null;
+}
+/** What the form holds; `confirmed` is the exact command the user allowed. */
+export interface McpDraft {
+  id?: string;
+  name: string;
+  description: string;
+  kind: "http" | "program";
+  url: string;
+  tokenEnv: string;
+  tokenFile: string;
+  machineId: string;
+  command: string;
+  folder: string;
+  envFile: string;
+  enabled: boolean;
+  confirmed?: string;
+}
+/** The command as the computer will run it, for the user to read before it is allowed. */
+export interface McpConfirm { command: string; machine: string; folder: string | null; envFile: string | null }

@@ -159,6 +159,13 @@ export interface KompanionApi {
   addProvider(p: import("./types").ProviderInput): Promise<import("./types").CustomProvider>;
   updateProvider(id: string, p: import("./types").ProviderInput): Promise<import("./types").CustomProvider>;
   deleteProvider(id: string): Promise<void>;
+  /** MCP-ADD: the user's own MCP servers; `http`: this user may add one by its address. */
+  mcpServers(): Promise<{ servers: import("./types").McpServer[]; http: boolean; secretDirs: string[] }>;
+  /** Adds one, or changes the one with the draft's id. `confirm`: nothing is saved yet, the user has to read that command first. */
+  saveMcpServer(d: import("./types").McpDraft): Promise<import("./types").McpServer | { confirm: import("./types").McpConfirm }>;
+  deleteMcpServer(id: string): Promise<void>;
+  /** Asks it for its tools now. */
+  checkMcpServer(id: string): Promise<{ tools: number }>;
   createProject(p: { name: string; description?: string; ptype?: import("./types").ProjectType }): Promise<{ id: string; name: string }>;
   explainStep(id: string, lang: string): Promise<{ text: string; cached: boolean; model: string }>;
   /** OVR-01: creates proposed tasks, and their project when it is new. */
@@ -279,7 +286,7 @@ export type ServerEvent =
   | { type: "context"; usage: ChatContext } // CTX-01
   | { type: "task"; task: Task }
   | { type: "machines"; machines: MachineStats[] }
-  | { type: "changed"; what: "tasks" | "projects" | "chats" | "machines" | "access" | "settings" | "actions" | "lessons" | "project-assets" | "gpus" | "studio" | "facts" | "messages" | "trace" | "agents" | "reactions"; machineId?: string }
+  | { type: "changed"; what: "tasks" | "projects" | "chats" | "machines" | "access" | "settings" | "actions" | "lessons" | "project-assets" | "gpus" | "studio" | "facts" | "messages" | "trace" | "agents" | "reactions" | "mcp"; machineId?: string }
   | { type: "assets"; scan?: unknown; previews?: unknown } // Assets section news (api/assets.ts)
   | { type: "notify"; title: string; state: string; url: string } // for the phone app; the web app shows approvals (NOTIFY)
   | { type: "resync" };

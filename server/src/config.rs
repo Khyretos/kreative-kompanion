@@ -136,6 +136,15 @@ pub struct McpServerConfig {
     pub enabled: bool,
     #[serde(default)]
     pub description: Option<String>,
+    /// MCP-ADD: a file with the bearer token instead (a Docker secret).
+    #[serde(default)]
+    pub token_file: Option<String>,
+    /// MCP-ADD: the id of a server a user added in the app; empty for the config file's.
+    #[serde(skip)]
+    pub key: String,
+    /// MCP-ADD: a program on a user's computer instead of an address.
+    #[serde(skip)]
+    pub program: Option<crate::mcp_added::Program>,
 }
 
 /// `budget_tokens` is a number, or a table per model name with an optional "default"

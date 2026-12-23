@@ -37,7 +37,7 @@ pub struct Form {
 }
 
 /// An environment variable meant for a key: upper case, ending in _KEY or _TOKEN.
-fn key_env_ok(name: &str) -> bool {
+pub fn key_env_ok(name: &str) -> bool {
     let shape = name.len() <= 64
         && name.starts_with(|c: char| c.is_ascii_uppercase())
         && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
@@ -45,7 +45,7 @@ fn key_env_ok(name: &str) -> bool {
 }
 
 /// A key file inside one of the secret folders (absolute, no `..`).
-fn key_file_ok(path: &str, dirs: &[std::path::PathBuf]) -> bool {
+pub fn key_file_ok(path: &str, dirs: &[std::path::PathBuf]) -> bool {
     let p = std::path::Path::new(path);
     p.is_absolute()
         && !p.components().any(|c| matches!(c, std::path::Component::ParentDir))

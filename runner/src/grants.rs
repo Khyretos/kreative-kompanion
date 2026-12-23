@@ -24,6 +24,11 @@ pub struct Grants {
 }
 
 impl Grants {
+    /// A file in the same folder as the grants.
+    pub fn beside(&self, name: &str) -> PathBuf {
+        self.path.with_file_name(name)
+    }
+
     pub fn load(path: &Path) -> Result<Grants, String> {
         let path = path.to_path_buf();
         let file = File::open(&path).ok();

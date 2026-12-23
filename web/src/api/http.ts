@@ -83,6 +83,12 @@ export class HttpApi implements KompanionApi {
   addProvider(p: import("./types").ProviderInput) { return this.request<import("./types").CustomProvider>("POST", "/admin/providers", p); }
   updateProvider(id: string, p: import("./types").ProviderInput) { return this.request<import("./types").CustomProvider>("PUT", `/admin/providers/${encodeURIComponent(id)}`, p); }
   deleteProvider(id: string) { return this.request<void>("DELETE", `/admin/providers/${encodeURIComponent(id)}`); }
+  mcpServers() { return this.request<{ servers: import("./types").McpServer[]; http: boolean; secretDirs: string[] }>("GET", "/mcp-servers"); }
+  saveMcpServer({ id, ...d }: import("./types").McpDraft) {
+    return this.request<import("./types").McpServer | { confirm: import("./types").McpConfirm }>(id ? "PUT" : "POST", id ? `/mcp-servers/${encodeURIComponent(id)}` : "/mcp-servers", d);
+  }
+  deleteMcpServer(id: string) { return this.request<void>("DELETE", `/mcp-servers/${encodeURIComponent(id)}`); }
+  checkMcpServer(id: string) { return this.request<{ tools: number }>("POST", `/mcp-servers/${encodeURIComponent(id)}/check`); }
   createProject(p: { name: string; description?: string; ptype?: import("./types").ProjectType }) { return this.request<{ id: string; name: string }>("POST", "/projects", p); }
   explainStep(id: string, lang: string) { return this.request<{ text: string; cached: boolean; model: string }>("POST", `/actions/${encodeURIComponent(id)}/explain`, { lang }); }
   overseerTasks(b: { project: string; projectId: string | null; tasks: { title: string; description: string }[] }) { return this.request<{ projectId: string }>("POST", "/overseer/tasks", b); }

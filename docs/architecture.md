@@ -203,6 +203,27 @@ branch and make a pull request (`runner/src/tasktree/ship.rs`, `runner/src/pullr
   redirect, and is never sent to the Kompanion server. Without a login the answer is the site's page to make it by hand.
 - When a later step fails, the earlier ones stay done and the screen says which. A second time adds to the same pull request.
 
+### MCP servers added in the app (MCP-ADD, 2026-12-22)
+
+A user adds an MCP server on Models and tools, next to the `[[mcp]]` entries of kompanion.toml, which stay as they are. An
+added server belongs to the user who added it (`mcp_servers`, `server/src/mcp_added.rs`). There are two kinds.
+
+- **An address** (streamable HTTP). Only admins add one, because the server makes the connection. The key is never typed
+  into the app: the form names an environment variable or a secret file.
+- **A program** on one of the user's own computers (stdio), started by the runner (0.6.10 or newer).
+
+How a program gets its permission:
+
+1. The server cuts the command line into words without a shell (`mcp_words.rs`) and sends the exact command back.
+2. The user reads it and presses "Allow and save". A command that changed in between is shown again.
+3. The runner keeps the command in `programs.json`, next to its grants, readable by the user only.
+4. A later question names the entry, never a command. So a program that is not in that list on that computer cannot start.
+
+The runner (`mcpprog.rs`) keeps a program open between calls, and closes it after ten minutes without a question or when it
+does not answer. Removing a server takes the entry off the computer's list, also when that computer is off at that moment.
+A program can do what the user can do on that computer; the confirmation says so. Its keys come from a file on that computer
+and are never sent to the server. The worker of a task still needs a grant for each server (`mcp_grants`).
+
 ### Layout of the app
 
 Left sidebar: chats and projects. Middle: the conversation with the project's

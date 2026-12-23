@@ -30,6 +30,9 @@ pub enum Tool {
     /// ship commits the work (`label` is the title, `body` the text), and with `pr` pushes the branch and makes a pull request.
     /// `after`: the copies of the tasks this one builds on. `force` throws away work that is not committed; the server sends it only after the user said so.
     TaskTree { action: String, folder: String, name: String, #[serde(default)] force: bool, #[serde(default)] after: Vec<String>, #[serde(default)] base: String, #[serde(default)] label: String, #[serde(default)] point: String, #[serde(default)] body: String, #[serde(default)] pr: bool },
+    /// MCP-ADD: a local MCP server: action allow (keeps the exact command `argv` the user confirmed), forget, or ask
+    /// (`method` tools/list or tools/call of an allowed one). A question never holds a command, only the `id`.
+    McpProgram { action: String, id: String, #[serde(default)] argv: Vec<String>, #[serde(default)] folder: Option<String>, #[serde(default)] env_file: Option<String>, #[serde(default)] method: String, #[serde(default)] params: serde_json::Value, #[serde(default)] secs: u64 },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -38,6 +41,28 @@ pub struct Outcome { pub ok: bool, pub output: String }
 /// Runs one tool call if the grants allow it. Never panics.
 pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
     match tool {
+        Tool::McpProgram { action, id, argv, folder, env_file, method, params, secs } => {
+            let file = grants.beside("programs.json");
+            let done = match action.as_str() {
+                "allow" => {
+                    crate::mcpprog::stop(id);
+                    let p = crate::programs::Program { id: id.clone(), argv: argv.clone(), folder: folder.clone(), env_file: env_file.clone() };
+                    crate::programs::allow(&file, p).map(|()| "allowed".to_string())
+                }
+                "forget" => {
+                    crate::mcpprog::stop(id);
+                    crate::programs::forget(&file, id).map(|()| "forgotten".to_string())
+                }
+                "ask" if matches!(method.as_str(), "tools/list" | "tools/call") => {
+                    crate::mcpprog::ask(&file, id, method, params.clone(), std::time::Duration::from_secs((*secs).clamp(1, 300))).map(|v| v.to_string())
+                }
+                _ => Err("the runner does not know this action".to_string()),
+            };
+            match done {
+                Ok(output) => Outcome { ok: true, output },
+                Err(output) => Outcome { ok: false, output },
+            }
+        }
         Tool::ReadFile { path, offset, length } => {
             let path = Path::new(path);
             let canonical_path = match canonicalize(path) {

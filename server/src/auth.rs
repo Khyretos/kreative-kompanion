@@ -164,6 +164,11 @@ pub async fn status(
         Some(u) => sqlx::query_scalar::<_, i64>("SELECT max_steps FROM users WHERE id = ?").bind(&u.id).fetch_optional(&state.db).await?.unwrap_or(10),
         None => 10,
     };
+    // MCP-ADD: the tool servers of kompanion.toml and the user's own.
+    let mine = match &user {
+        Some(u) => crate::mcp_added::all(&state, &u.id).await,
+        None => vec![],
+    };
     // CHAT-09: the largest attachment in MB (0 = no limit).
     let max_upload_mb = match &user {
         Some(u) => sqlx::query_scalar::<_, i64>("SELECT max_upload_mb FROM users WHERE id = ?").bind(&u.id).fetch_optional(&state.db).await?.unwrap_or(0),
@@ -195,7 +200,7 @@ pub async fn status(
         "machineName": if user.is_some() { state.config.machine_name.clone() } else { None },
         // CHAT-01: the tool servers a chat can turn on (names only; their state is on Capabilities).
         // CHAT-02: plus the built-in web tools when [search] is set up.
-        "mcp": state.config.mcp.iter().filter(|m| m.enabled && user.is_some()).map(|m| m.name.clone())
+        "mcp": mine.iter().filter(|m| m.enabled).map(|m| m.name.clone())
             .chain((user.is_some() && state.config.search.searxng_url.is_some()).then(|| crate::chat_tools::WEB.to_string()))
             .chain(has_knowledge.then(|| crate::chat_tools::KNOWLEDGE.to_string()))
             // HIST-01: the user's own past chats, always there for a signed-in user.
@@ -204,7 +209,7 @@ pub async fn status(
             .chain(user.is_some().then(|| crate::chat_tools::MEMORY.to_string()))
             .collect::<Vec<_>>(),
         // UI-02: one-line descriptions for the Tools menu (built-ins are described in the web app).
-        "mcpInfo": state.config.mcp.iter().filter(|m| m.enabled && user.is_some())
+        "mcpInfo": mine.iter().filter(|m| m.enabled)
             .filter_map(|m| m.description.clone().map(|d| (m.name.clone(), d))).collect::<std::collections::BTreeMap<_, _>>(),
         "features": {
             "assets": state.config.features.assets,

@@ -15,6 +15,7 @@ export interface AppState {
   maxUploadMb: number; // CHAT-09: the largest attachment in MB (0 = no limit), saved per user
   maxSteps: number; // AUTO-01: tool steps one request may take (0 = no limit, else 1-100), saved per user
   explain: import("./api/types").ExplainPrefs; // CMD-01: "Explain running actions", saved per user
+  mcpOwn?: { servers: import("./api/types").McpServer[]; http: boolean; secretDirs: string[] }; // MCP-ADD: the user's own MCP servers
   customProviders?: { providers: import("./api/types").CustomProvider[]; secretDirs: string[] }; // PROV-UI: admins only
   providerForm?: import("./api/types").ProviderDraft; // PROV-UI: the provider being added or changed
   providerFormError?: string;
