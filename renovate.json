@@ -13,6 +13,18 @@
       "allowedVersions": "<6.1"
     },
     {
+      "description": "The anatomy check runs on Python 3.12: onnxruntime has no wheel for 3.15, so the image did not build after the update of 2026-11-09.",
+      "matchFileNames": ["tools/anatomy/Dockerfile"],
+      "matchPackageNames": ["python"],
+      "allowedVersions": "<3.13"
+    },
+    {
+      "description": "MoMask pins numpy 1.23.5 and torch 2.4.1, which have no wheels for newer Python versions.",
+      "matchFileNames": ["tools/motion/Dockerfile"],
+      "matchPackageNames": ["python"],
+      "allowedVersions": "<3.11"
+    },
+    {
       "description": "The Playwright CI image and @playwright/test must be the same version (the image carries the matching browsers): one PR for both. #333 and #334 failed apart (all 456 e2e tests: browser executable missing / page never loaded).",
       "matchPackageNames": [
         "mcr.microsoft.com/playwright",
