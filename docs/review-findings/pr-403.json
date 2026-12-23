@@ -17,6 +17,14 @@
     "title": "Wrong File",
     "verdict": "bug"
   },
+  "1e3e795e4230": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "web/src/core/notes.ts",
+    "reason": "Meant this way, and asked for by the earlier finding \"Wrong Line\": when a line stands in the file more than once, a guess would send the worker to the wrong one. The note stays on top with its file, so nothing is lost. The test \"a line that stands in the file more than once is not guessed\" covers it.",
+    "title": "Ambiguous Line Matching",
+    "verdict": "false_positive"
+  },
   "38a829514b": {
     "by": "kompanion",
     "checked": true,
