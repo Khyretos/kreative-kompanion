@@ -57,6 +57,7 @@ struct Row {
     chat_id: Option<String>,
     branch: Option<String>,
     reviewed_at: Option<String>,
+    tests: Option<String>,
 }
 
 fn to_json(r: Row, deps: Vec<String>) -> Value {
@@ -66,11 +67,11 @@ fn to_json(r: Row, deps: Vec<String>) -> Value {
         "role": r.role, "model": r.model, "source": r.source, "updatedAt": r.updated_at, "effort": r.effort, "events": [],
         "parentId": r.parent_id, "kind": r.kind, "dependsOn": deps,
         "activeRun": r.active_runs > 0, "lastActivity": r.last_activity, "chatId": r.chat_id,
-        "branch": r.branch, "reviewedAt": r.reviewed_at,
+        "branch": r.branch, "reviewedAt": r.reviewed_at, "tests": r.tests,
     })
 }
 
-const COLUMNS: &str = "id, project_id, title, description, state, position, progress, step, role, model, source, updated_at, effort, parent_id, kind, chat_id, branch, reviewed_at,
+const COLUMNS: &str = "id, project_id, title, description, state, position, progress, step, role, model, source, updated_at, effort, parent_id, kind, chat_id, branch, reviewed_at, tests,
     (SELECT COUNT(*) FROM runs r WHERE r.task_id = tasks.id AND r.status = 'running') AS active_runs,
     (SELECT MAX(x) FROM (
         SELECT MAX(COALESCE(r.ended_at, r.started_at)) AS x FROM runs r WHERE r.task_id = tasks.id
