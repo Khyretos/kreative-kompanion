@@ -20,5 +20,6 @@ docker start -a "$2" >said.txt 2>&1 || failed=1
 cat said.txt
 [ "$failed" = 0 ] || exit 1
 grep -q "^test result: ok\. $3 passed; 0 failed; 0 ignored;" said.txt || {
-    echo "Expected $3 tests to run and pass."; exit 1
+    echo "Expected $3 tests to run and pass."
+    exit 1
 }
