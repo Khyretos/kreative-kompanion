@@ -124,10 +124,21 @@ pub fn plan(text: &str) -> Vec<PlanStep> {
             Some(Value::Array(arr)) => arr.iter().filter_map(plan_item).take(8).collect(),
             _ => Vec::new(),
         },
-        _ => fallback_plan(text).into_iter().map(|what| PlanStep { what, ..Default::default() }).take(8).collect(),
+        _ => plain_steps(text).into_iter().map(|what| PlanStep { what, ..Default::default() }).take(8).collect(),
     };
     let real: Vec<PlanStep> = steps.iter().filter(|s| !look_only(&s.what)).cloned().collect();
     if real.is_empty() { steps } else { real }
+}
+
+/// The steps of an answer without whole JSON, each once: a model that got stuck repeats one line until its limit.
+fn plain_steps(text: &str) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    fallback_plan(text).into_iter().filter(|l| seen.insert(l.clone())).collect()
+}
+
+/// Two letters next to each other: a line with only a date or a number is no step.
+fn has_word(line: &str) -> bool {
+    line.chars().zip(line.chars().skip(1)).any(|(a, b)| a.is_alphabetic() && b.is_alphabetic())
 }
 
 /// A JSON plan that was cut off or has a mistake: every whole "step" or "title" text in it, not its brackets.
@@ -171,7 +182,7 @@ fn fallback_plan(text: &str) -> Vec<String> {
             return cut;
         }
     }
-    let lines: Vec<&str> = text.lines().filter(|l| l.contains(char::is_alphanumeric) && !l.trim_start().starts_with("```")).collect();
+    let lines: Vec<&str> = text.lines().filter(|l| has_word(l) && !l.trim_start().starts_with("```")).collect();
     let mut result = Vec::new();
 
     for line in lines {
@@ -228,6 +239,10 @@ pub fn review(text: &str) -> Review {
         }
     }
 
+    if let Some(said) = text_of_broken(text) {
+        return Review { ok: false, findings: vec![Note::said(said)] };
+    }
+
     // Fallback: check for "LGTM" or "looks good"
     let lower_text = text.to_lowercase();
     let has_good = lower_text.contains("lgtm") || lower_text.contains("looks good");
@@ -239,6 +254,18 @@ pub fn review(text: &str) -> Review {
     // ok false with the whole trimmed text (first 2000 chars) as one finding
     let finding = text.trim().chars().take(2000).collect::<String>();
     Review { ok: false, findings: vec![Note::said(finding)] }
+}
+
+/// What the reviewer says in JSON with a mistake (a quote that is not escaped, an end that is missing): the user and the
+/// next round read the sentence, not the JSON around it. Everything after the first "text" is kept, so nothing is lost.
+fn text_of_broken(text: &str) -> Option<String> {
+    let (before, rest) = text.split_once("\"text\":")?;
+    if !before.contains("\"ok\"") {
+        return None;
+    }
+    let said = rest.trim().trim_start_matches('"').trim_end_matches(|c: char| c.is_whitespace() || "`}]".contains(c));
+    let said = said.strip_suffix('"').unwrap_or(said).replace("\\n", "\n").replace("\\\"", "\"");
+    Some(said.trim().chars().take(2000).collect()).filter(|s: &String| !s.is_empty())
 }
 
 #[cfg(test)]
@@ -284,6 +311,13 @@ More text."#;
         let text = "1. one\n2. two\n3. three";
         let plan = plan(text);
         assert_eq!(plan, vec![PlanStep { what: "one".to_string(), done_when: String::new(), ..Default::default() }, PlanStep { what: "two".to_string(), done_when: String::new(), ..Default::default() }, PlanStep { what: "three".to_string(), done_when: String::new(), ..Default::default() }]);
+    }
+
+    #[test]
+    fn a_stuck_models_lines_are_no_steps() {
+        assert_eq!(plan(&" 2023-01-15T18:00:00.000Z\n".repeat(80)), Vec::new());
+        let whats = |t: &str| plan(t).into_iter().map(|s| s.what).collect::<Vec<_>>();
+        assert_eq!(whats("1. Add rate\n2. Add rate\n3. Add rate\n4. Add a test"), ["Add rate", "Add a test"]);
     }
 
     #[test]
@@ -396,5 +430,17 @@ More text."#;
         let plan = plan(r#"[{"step": "add the button", "done_when": "the button shows", "area": "worker/web"}, "write the docs"]"#);
         assert_eq!(plan[0].area, "worker/web");
         assert_eq!(plan[1].area, "");
+    }
+
+    /// Both came from a local model: a quote inside the sentence, and an answer without its end.
+    #[test]
+    fn a_review_with_a_mistake_in_its_json_reads_as_a_sentence() {
+        let r = review(r#"{"ok": false, "findings": [{"file": "prices.py", "quote": "def d(a):\n    return a", "text": "The task's "Done when" says that `d` has a \"test\"."}]}"#);
+        assert!(!r.ok);
+        assert_eq!(r.findings[0].text, "The task's \"Done when\" says that `d` has a \"test\".");
+        let r = review(r#"{"ok": false, "findings": [{"file": "prices.py", "text": "No commit is shown."}"#);
+        assert_eq!((r.ok, r.findings[0].text.as_str()), (false, "No commit is shown."));
+        let r = review(r#"{"ok": true, "findings": [{"text": "looks good "but" broken"}]"#);
+        assert!(!r.ok, "a broken answer never passes a task");
     }
 }
