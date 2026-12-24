@@ -1,0 +1,26 @@
+{
+  "632c20e23967": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "server/src/taskrun/mod.rs",
+    "reason": "As designed, and part of pull request 408: a missing point must not stop the work. The run says it once at the start, with the reason (note after \"Before the run\"); later steps only log it, so the chat does not repeat it at each step.",
+    "title": "Silent failure on save point",
+    "verdict": "false_positive"
+  },
+  "9e70062da5cf": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "server/src/pcagent/mod.rs",
+    "reason": "Upper and lower case and both separators are the same folder on Windows, so there they must match. That way of comparing is used only when both paths are Windows paths; on Linux it is exact. A path with .. is refused first (folder_ok), and the runner checks the real folder again.",
+    "title": "Path traversal vulnerability",
+    "verdict": "false_positive"
+  },
+  "ae3e6d82e13e": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "server/src/pcagent/mod.rs",
+    "reason": "It can't panic, and an unreadable grant gives no rights at all: the user is asked. That is the safe side.",
+    "title": "Potential panic on malformed JSON",
+    "verdict": "false_positive"
+  }
+}
