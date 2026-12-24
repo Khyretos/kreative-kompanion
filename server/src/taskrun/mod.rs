@@ -607,7 +607,11 @@ async fn out_of_budget(s: &AppState, r: &Run, began: std::time::Instant) -> bool
 /// worker as a finding; a check that cannot be run at all leaves the task needing the user.
 async fn check_gate(s: &AppState, r: &Run, review: &mut parse::Review) -> Option<String> {
     let cmd = r.check.as_ref()?;
-    match crate::scheduler::run_check(s, &r.user_id, &r.machine_id, &r.folder, cmd, std::time::Duration::from_secs(1800)).await {
+    let verdict = match pcagent::check(s, &r.user_id, &r.chat_id, &r.machine_id, &r.run_id, &r.folder, cmd).await {
+        Ok((state, output)) => crate::scheduler::check_verdict(&state, &output),
+        Err(why) => crate::scheduler::Verdict::NotRun(why.trim_end_matches('.').to_string()),
+    };
+    match verdict {
         crate::scheduler::Verdict::Pass => None,
         crate::scheduler::Verdict::Fail(out) => {
             review.ok = false;
