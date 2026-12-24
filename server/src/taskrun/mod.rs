@@ -643,6 +643,8 @@ async fn run_check(s: &AppState, r: &Run) -> Option<Verdict> {
     let cmd = r.check.as_ref()?;
     Some(match pcagent::check(s, &r.user_id, &r.chat_id, &r.machine_id, &r.run_id, &r.folder, cmd).await {
         Ok((state, output)) => check_verdict(&state, &output),
+        Err(why) if why.contains("declined") => Verdict::NotRun("you said no to the check".into()),
+        Err(why) if why.contains("did not answer") => Verdict::NotRun("nobody answered the card for the check".into()),
         Err(why) => Verdict::NotRun(why.trim_end_matches('.').to_string()),
     })
 }
