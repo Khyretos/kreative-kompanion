@@ -1,0 +1,18 @@
+{
+  "4bf54f00928c": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/tools.rs",
+    "reason": "On purpose: on by default means that a server which forgets the field can't leave a task without its shield. It only counts inside a task's own copy; a command in any other folder runs as before. The user turns it off with the box in the start card.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  },
+  "8ed3b7cd9d5f": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/tasktree.rs",
+    "reason": "The order of functions in a Rust file does not matter, and git() does not call itself: the others call it. A folder that is not there makes git fail, and that failure is given back as the error.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  }
+}
