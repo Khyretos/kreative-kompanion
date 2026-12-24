@@ -430,6 +430,9 @@ async fn finish_with(s: &AppState, r: &Run, state: &str, step: &str, replan: boo
 }
 
 /// One answer from a model, without tools (plans and reviews), recorded with the run.
+/// What to do in a task after another model was chosen.
+pub(crate) const START_AGAIN: &str = "start the task again; what is done so far is kept";
+
 async fn ask_model(s: &AppState, r: &Run, role: &RoleAssignment, reason: &str, system: &str, user: &str) -> Result<String, String> {
     let Some(p) = s.provider(&role.provider_id) else {
         return Err(format!("The provider {} is not configured.", role.provider_id));
@@ -453,7 +456,7 @@ async fn ask_model(s: &AppState, r: &Run, role: &RoleAssignment, reason: &str, s
     api::log_call(s, &r.user_id, &r.chat_id, Some(&r.run_id), &role.role, role, reason, &json!({ "messages": messages }), &msg, &usage,
         started.elapsed().as_millis(), err.as_deref(), r.effort_for(role)).await;
     if let Some(e) = err {
-        return Err(e);
+        return Err(llm::for_people(&p.name, &role.role, &e, START_AGAIN));
     }
     Ok(msg["content"].as_str().unwrap_or("").to_string())
 }
