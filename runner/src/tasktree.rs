@@ -94,7 +94,7 @@ pub(crate) fn no_programs_from(folder: &Path, name: &str, top: &Path, coming: Op
         let words: Vec<&str> = said.split('\0').collect();
         if let Some(w) = words.chunks_exact(3).find(|w| own.iter().any(|(kind, driver)| kind == w[1] && driver == w[2])) {
             return Err(format!(
-                "the Git settings here start a program for {} ({} \"{}\"), and the task could have changed what that does. Start the task again with the shield off if you trust it",
+                "this project's Git settings start a program for {} ({} \"{}\"), and the task could have changed what that program does, so Kompanion does not go on. The work is still in the task's own copy. If you trust it, start the task again with \"Keep commands inside the task's own copy\" off.",
                 w[0], w[1], w[2]
             ));
         }

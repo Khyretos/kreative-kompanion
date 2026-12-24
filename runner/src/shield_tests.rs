@@ -121,7 +121,7 @@ fn a_program_from_the_files_of_a_copy_never_starts_outside() {
             assert!(!mark.exists(), "{step} started {set}");
             match step {
                 "remove" | "again" => {} // its last commit has no such file
-                _ => assert!(done.unwrap_err().contains("shield off"), "{kind}: {step}"),
+                _ => assert!(done.unwrap_err().contains("own copy\" off"), "{kind}: {step}"),
             }
         }
         let _ = fs::remove_dir_all(&base);
@@ -139,8 +139,8 @@ fn a_branch_of_such_a_task_starts_nothing_either() {
     git(&copy.folder, &["config", "filter.x.smudge", "sh ./tool.sh"]).unwrap();
     git(&copy.folder, &["config", "filter.x.clean", "sh ./tool.sh"]).unwrap();
     crate::tasktree::remove(&copy.folder, "t1", true).unwrap();
-    assert!(crate::tasktree::ensure(&copy.folder, "t1", &[]).unwrap_err().contains("shield off"));
-    assert!(crate::tasktree::ensure(&copy.folder, "t2", &["t1".into()]).unwrap_err().contains("shield off"));
+    assert!(crate::tasktree::ensure(&copy.folder, "t1", &[]).unwrap_err().contains("own copy\" off"));
+    assert!(crate::tasktree::ensure(&copy.folder, "t2", &["t1".into()]).unwrap_err().contains("own copy\" off"));
     assert!(!mark.exists());
     // Git LFS works on the content alone.
     git(&copy.folder, &["config", "filter.x.smudge", "git-lfs smudge -- %f"]).unwrap();
