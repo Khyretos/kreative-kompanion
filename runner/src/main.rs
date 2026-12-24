@@ -12,6 +12,7 @@
 //! ```
 
 mod grants;
+mod browse;
 mod tasktree;
 mod pullreq;
 mod programs;

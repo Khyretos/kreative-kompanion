@@ -210,7 +210,7 @@ pub async fn with_comments(db: &SqlitePool, task_id: &str, description: String) 
         return description;
     }
     format!(
-        "{description}\n\n## Comments from the user on the work so far\nThe work above is already done in this folder. Plan and do only what these comments ask, and leave the rest as it is:\n{}",
+        "{description}\n\n## Comments from the user on the work so far\nThe work above is already done in this folder, so its changes are there too and belong there: never take them back. Plan and do only what these comments ask, and leave the rest as it is:\n{}",
         as_text(&rows)
     )
 }

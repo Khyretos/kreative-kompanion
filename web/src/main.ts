@@ -1,5 +1,6 @@
 import { showElsewhere, showSignIn } from "./views/signin";
 import { showFirstStart } from "./firststartpage";
+import { showFirstWork } from "./firstworkpage";
 import { HttpApi } from "./api/http";
 import { $, html, html as h, morph, mount, onAction, restoreBusy, busyWhile, swUrl } from "./core/html";
 import { attachLiveMarkdown } from "./core/livemd";
@@ -133,8 +134,15 @@ async function boot(): Promise<void> {
 
 /** SOLO-01: an admin picks a model first, once. */
 async function enter(server: Server, first: boolean): Promise<void> {
-  if (first) showFirstStart(await fresh(), api, () => void start(server));
-  else await start(server);
+  if (!first) return start(server);
+  showFirstStart(await fresh(), api, async (picked) => {
+    if (!picked) return start(server);
+    // Then a folder and the first task; the app opens on that task.
+    showFirstWork(await fresh(), api, (task) => {
+      if (task) history.replaceState(null, "", `#task=${encodeURIComponent(task)}`);
+      void start(server);
+    });
+  });
 }
 
 function showUnreachable(el: HTMLElement, retry: () => void): void {
@@ -216,12 +224,15 @@ async function start(server: Server): Promise<void> {
   window.addEventListener("hashchange", () => void followHash());
 }
 
-/** Links in mails and in the project thread: #task=<id> opens that task's detail, #chat=<id> that chat. */
+/** Links in mails and in the project thread: #task=<id> opens that task's detail, #chat=<id> that chat, #settings=roles that part of Settings. */
 async function followHash(): Promise<void> {
-  const [, kind, id, msg] = /^#(task|chat)=([\w-]+)(?:&msg=([\w-]+))?$/.exec(location.hash) ?? [];
+  const [, kind, id, msg] = /^#(task|chat|settings)=([\w-]+)(?:&msg=([\w-]+))?$/.exec(location.hash) ?? [];
   if (!id) return;
   history.replaceState(null, "", location.pathname + location.search);
-  if (kind === "task" && store.get().tasks.some((t) => t.id === id)) {
+  if (kind === "settings") {
+    const title = SETTINGS_SECTIONS.find((x) => x.toLowerCase().replace(/ /g, "-") === id);
+    if (title) await goTo({ kind: "setting", id, title, parent: null, snippet: "" });
+  } else if (kind === "task" && store.get().tasks.some((t) => t.id === id)) {
     await showTask(id);
   } else if (kind === "chat" && msg) {
     await jumpToMessage(id, msg);
@@ -289,10 +300,14 @@ async function goTo(r: SearchResult): Promise<void> {
       if (store.get().section !== "settings") {
         document.querySelector<HTMLElement>('[data-action="settings"]')?.click();
       }
+      const heading = () => [...document.querySelectorAll<HTMLElement>("#settings h3")].find((x) => x.textContent.trim() === r.title);
+      // Settings draws itself again when its data comes in, which moves the heading: back to it, until the user does something.
+      const still = new AbortController();
+      for (const act of ["wheel", "pointerdown", "keydown", "touchstart"]) addEventListener(act, () => still.abort(), { signal: still.signal, passive: true });
+      for (const ms of [150, 400, 900]) setTimeout(() => { if (!still.signal.aborted) heading()?.scrollIntoView({ block: "start" }); }, ms);
+      setTimeout(() => still.abort(), 1000);
       whenShown(() => {
-        const h = [...document.querySelectorAll<HTMLElement>("#settings h3")].find(
-          (x) => x.textContent.trim() === r.title
-        );
+        const h = heading();
         if (h) {
           h.scrollIntoView({ block: "start" });
           h.classList.add("search-hit");

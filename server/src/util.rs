@@ -13,6 +13,17 @@ pub fn cut_marked(text: &str, max: usize) -> String {
     format!("{head}\n[cut here: {} more characters]", n - max)
 }
 
+/// Like cut_marked, but keeps the end as well: a command's last lines say how it ended (its exit code, the failing test).
+pub fn cut_middle(text: &str, max: usize) -> String {
+    let n = text.chars().count();
+    if n <= max {
+        return text.to_string();
+    }
+    let head: String = text.chars().take(max / 2).collect();
+    let tail: String = text.chars().skip(n - max / 2).collect();
+    format!("{head}\n[cut here: {} characters]\n{tail}", n - max / 2 * 2)
+}
+
 pub fn now() -> String {
     OffsetDateTime::now_utc()
         .format(&Rfc3339)

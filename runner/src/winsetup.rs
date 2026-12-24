@@ -83,6 +83,12 @@ pub fn create_args(xml_path: &str) -> Vec<String> {
     ["/Create", "/TN", TASK_NAME, "/XML", xml_path, "/F"].map(String::from).to_vec()
 }
 
+/// Build the arguments to stop the task via `schtasks`.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn end_args() -> Vec<String> {
+    ["/End", "/TN", TASK_NAME].map(String::from).to_vec()
+}
+
 /// Build the arguments to run the task via `schtasks`.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn run_args() -> Vec<String> {

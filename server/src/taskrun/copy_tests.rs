@@ -21,6 +21,7 @@ fn the_check_runs_in_the_copy_also_when_it_names_the_folder() {
     assert_eq!(moved("Fix the bug in /home/k/app. Then stop", from, to), format!("Fix the bug in {to}. Then stop"));
     assert_eq!(moved("a:/home/k/app:b", from, to), format!("a:{to}:b"));
     assert_eq!(moved("echo é/home/k/app", from, to), "echo é/home/k/app");
+    assert_eq!(moved("type C:\\app\\a.py", "C:\\app", "C:\\copy"), "type C:\\copy\\a.py");
 }
 
 #[test]
@@ -29,6 +30,7 @@ fn a_folder_inside_a_copy_leads_back_to_the_users_folder() {
     assert_eq!(users_folder("/home/k/app/.kompanion/worktrees/x-1"), "/home/k/app");
     assert_eq!(users_folder("/home/k/repo/app/.kompanion/worktrees/x-1/app"), "/home/k/repo/app");
     assert_eq!(users_folder("/home/k/.kompanion-notes/app"), "/home/k/.kompanion-notes/app");
+    assert_eq!(users_folder("C:\\Users\\k\\app\\.kompanion\\worktrees\\x-1"), "C:\\Users\\k\\app");
 }
 
 #[test]
