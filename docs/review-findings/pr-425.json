@@ -1,0 +1,26 @@
+{
+  "146d9da6f52e": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "Not so: the real path has to lie under the real top of the copy first (strip_prefix). For /etc/passwd that fails, and the answer is 'leads out of the task's own copy'. The .git rule only comes after that. Tests with links and .. are there.",
+    "title": "Path traversal vulnerability",
+    "verdict": "false_positive"
+  },
+  "2a632321e532": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "On purpose: only the link goes, never what it points to. That can be a folder of the user, and deleting it would be the very harm this prevents. Real folders on the way stay as they are.",
+    "title": "Incomplete symlink cleanup",
+    "verdict": "false_positive"
+  },
+  "3560764c14dd": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/tools.rs",
+    "reason": "It is there: the Shell arm calls shield::stays with the asked and the real folder, right after the rights are checked and before anything runs.",
+    "title": "Missing symlink validation in shell execution",
+    "verdict": "false_positive"
+  }
+}
