@@ -17,7 +17,7 @@ use axum::{Extension, Json, extract::{Path, State}, http::StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{AppState, api::{self, RoleAssignment}, auth::User, error::{ApiError, ApiResult}, events::Event, llm, pcagent, util};
+use crate::{AppState, api::{self, RoleAssignment}, auth::User, error::{ApiError, ApiResult}, events::Event, llm, pcagent, scheduler::{Verdict, check_verdict}, util};
 
 /// Tasks the user stopped: the run ends at the next step, and the running step is stopped.
 static STOPPED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
@@ -657,22 +657,26 @@ async fn tests_now(s: &AppState, r: &Run) -> tests_ran::Tests {
     now
 }
 
-/// KG-03: a task is done only when its check command exits 0. A failed check goes back to the
-/// worker as a finding; a check that cannot be run at all leaves the task needing the user.
-async fn check_gate(s: &AppState, r: &Run, review: &mut parse::Review) -> Option<String> {
+/// KG-03: a task is done only when its check command exits 0. Kompanion runs it itself, once a round, after the last step
+/// that could change a file: one card for the user, and no model between the exit code and the answer.
+async fn run_check(s: &AppState, r: &Run) -> Option<Verdict> {
     let cmd = r.check.as_ref()?;
-    let verdict = match pcagent::check(s, &r.user_id, &r.chat_id, &r.machine_id, &r.run_id, &r.folder, cmd).await {
-        Ok((state, output)) => crate::scheduler::check_verdict(&state, &output),
-        Err(why) => crate::scheduler::Verdict::NotRun(why.trim_end_matches('.').to_string()),
-    };
-    match verdict {
-        crate::scheduler::Verdict::Pass => None,
-        crate::scheduler::Verdict::Fail(out) => {
-            review.ok = false;
-            review.findings.push(notes::Note::said(format!("The check command `{cmd}` failed:\n{out}")));
-            None
-        }
-        crate::scheduler::Verdict::NotRun(why) => Some(why),
+    Some(match pcagent::check(s, &r.user_id, &r.chat_id, &r.machine_id, &r.run_id, &r.folder, cmd).await {
+        Ok((state, output)) => check_verdict(&state, &output),
+        Err(why) if why.contains("declined") => Verdict::NotRun("you said no to the check".into()),
+        Err(why) if why.contains("did not answer") => Verdict::NotRun("nobody answered the card for the check".into()),
+        Err(why) => Verdict::NotRun(why.trim_end_matches('.').to_string()),
+    })
+}
+
+/// What the reviewer reads about the check.
+fn check_said(cmd: Option<&str>, checked: Option<&Verdict>) -> String {
+    let cmd = cmd.unwrap_or_default();
+    match checked {
+        None => "(no check command)".into(),
+        Some(Verdict::Pass) => format!("The check command `{cmd}` passed."),
+        Some(Verdict::Fail(out)) => format!("The check command `{cmd}` failed:\n{out}"),
+        Some(Verdict::NotRun(why)) => format!("The check could not run: {why}"),
     }
 }
 
@@ -1041,12 +1045,6 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
         if held_or_stopped(&s, &r).await {
             return Outcome::Ended;
         }
-        let check_text = match &r.check {
-            Some(cmd) => work(&s, &r, 3, format!("Run exactly this check in {} with the shell tool and report the full result: `{cmd}`", r.folder))
-                .await
-                .unwrap_or_else(|e| format!("The check could not run: {e}")),
-            None => "(no check command)".to_string(),
-        };
         let diff_text = match changes_unasked(&s, &r).await {
             Some(patch) => patch,
             None => work(
@@ -1058,6 +1056,15 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             .await
             .unwrap_or_else(|_| "(no git diff)".to_string()),
         };
+        let checked = run_check(&s, &r).await;
+        if held_or_stopped(&s, &r).await {
+            return Outcome::Ended;
+        }
+        if let Some(Verdict::NotRun(why)) = &checked {
+            note(&s, &r, &format!("Not done: {why}.")).await;
+            return end(&s, &r, "needs_input", &format!("check could not run: {why}")).await;
+        }
+        let check_text = check_said(r.check.as_deref(), checked.as_ref());
         let review_user = format!(
             "Task: {}\n\n{}\n\nCheck result:\n{}\n\nTests:\n{}\n\nEdits the steps made (from the tools themselves):\n{}\n\ngit diff in {}:\n{}",
             r.title,
@@ -1103,11 +1110,9 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             review.ok = false;
             review.findings.insert(0, notes::Note::said(tests.said()));
         }
-        if review.ok
-            && let Some(why) = check_gate(&s, &r, &mut review).await
-        {
-            note(&s, &r, &format!("Not done: {why}.")).await;
-            return end(&s, &r, "needs_input", &format!("check could not run: {why}")).await;
+        if let Some(Verdict::Fail(_)) = &checked {
+            review.ok = false;
+            review.findings.push(notes::Note::said(check_text.clone()));
         }
         // The task's own check command runs tests and failed: that is a failing test too.
         if let (false, Some(cmd), Some(last)) = (review.ok, r.check.as_deref().filter(|c| tests_ran::is_test_command(c)), review.findings.last())
@@ -1238,6 +1243,14 @@ mod tests {
         r.enter(copy::Copy { folder: to.into(), branch: "kompanion/t-1".into(), base: "abc".into(), created: true, user_open: 0 });
         assert_eq!((r.check.as_deref(), r.description.as_str()), (Some(format!("cd {to} && make").as_str()), format!("Fix {to}/a.rs").as_str()));
         assert!(worker_prompt(&r).contains(to) && worker_prompt(&r).contains("own copy") && where_it_is(&r).contains("`kompanion/t-1`"));
+    }
+
+    #[test]
+    fn the_reviewer_reads_the_exit_code_of_the_check_not_a_models_words_about_it() {
+        let said = |v: Option<&Verdict>| check_said(v.map(|_| "make test"), v);
+        assert_eq!(said(None), "(no check command)");
+        assert_eq!(said(Some(&check_verdict("done", "ok\nexit: 0"))), "The check command `make test` passed.");
+        assert_eq!(said(Some(&check_verdict("done", "1 failed\nexit: 1"))), "The check command `make test` failed:\n1 failed\nexit: 1");
     }
 
     #[test]
