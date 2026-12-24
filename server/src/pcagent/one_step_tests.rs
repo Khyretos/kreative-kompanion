@@ -158,3 +158,39 @@ async fn a_restart_takes_back_what_a_step_still_had() {
     end_steps_after_restart(&s).await;
     assert_eq!(jobs(&s, "m1").await.len(), 2, "once");
 }
+
+/// KG-03: without a lasting right the check of a task was refused, and the task never got done.
+#[tokio::test]
+async fn the_check_of_a_task_asks_like_any_other_step() {
+    let s = state().await;
+    for q in ["INSERT INTO projects (id, name, updated_at) VALUES ('p1','app','2026')", "INSERT INTO chats (id, project_id, title, updated_at, user_id) VALUES ('c1','p1','Task: a','2026','u1')"] {
+        sqlx::query(q).execute(&s.db).await.unwrap();
+    }
+    let run = |s: AppState| tokio::spawn(async move { check(&s, "u1", "c1", "m2", "r1", FOLDER, "make test").await });
+    let card = |s: AppState| async move { sqlx::query_as::<_, (String, String)>("SELECT id, state FROM pc_actions WHERE chat_id = 'c1' ORDER BY created_at DESC LIMIT 1").fetch_optional(&s.db).await.unwrap() };
+    let wait = || tokio::time::sleep(Duration::from_millis(100));
+
+    let asked = run(s.clone());
+    let id = loop {
+        if let Some((id, state)) = card(s.clone()).await {
+            assert_eq!(state, "pending");
+            break id;
+        }
+        wait().await;
+    };
+    assert!(jobs(&s, "m2").await.is_empty(), "nothing runs before the yes");
+    sqlx::query("UPDATE pc_actions SET state = 'denied' WHERE id = ?").bind(&id).execute(&s.db).await.unwrap();
+    assert!(asked.await.unwrap().unwrap_err().contains("declined"));
+
+    // With a lasting right there is no card, and the exit code at the end of a long output is still there.
+    grant(&s, "m2", r#"["read","shell"]"#).await;
+    let ran = run(s.clone());
+    while jobs(&s, "m2").await.is_empty() {
+        wait().await;
+    }
+    assert_eq!(jobs(&s, "m2").await[0]["command"], "make test");
+    let long = format!("{}\nexit: 1", "line\n".repeat(3000));
+    sqlx::query("UPDATE machine_jobs SET state = 'done', result = ? WHERE machine_id = 'm2'").bind(&long).execute(&s.db).await.unwrap();
+    let (state, output) = ran.await.unwrap().unwrap();
+    assert!(matches!(crate::scheduler::check_verdict(&state, &output), crate::scheduler::Verdict::Fail(_)));
+}
