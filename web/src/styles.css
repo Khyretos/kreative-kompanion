@@ -1043,6 +1043,7 @@ body.demo::before {
 }
 
 /* Settings: appearance and admin form */
+.providers .model-row .chip { white-space: normal; } /* a long one made Settings wider than a phone */
 .theme-pick { border: 0; padding: 0; margin: 0 0 0.5rem; display: flex; gap: 1rem; }
 .theme-pick label { display: flex; align-items: center; gap: 0.35rem; cursor: pointer; }
 .admin-form { display: grid; gap: 0.75rem; }
@@ -1210,6 +1211,8 @@ button[aria-busy="true"]::after {
 .task-run { display: grid; gap: 0.45rem; margin: 0.75rem 0; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .task-run label { display: grid; gap: 0.2rem; font-size: 0.85rem; color: var(--muted); }
 .task-run input, .task-run select { font-size: 0.9rem; padding: 0.3rem 0.45rem; border: 1px solid var(--line); border-radius: 6px; background-color: var(--bg); color: var(--fg); }
+.task-run label:has(> input[type="checkbox"]) { grid-template-columns: auto 1fr; gap: 0.5rem; align-items: start; margin-top: 0.35rem; color: var(--fg); }
+.task-run label:has(> input[type="checkbox"]) + p { margin: 0 0 0 1.75rem; }
 .task-run button { justify-self: start; }
 
 /* UI-01: the weekly token summary, a card like the activity cards below it. */

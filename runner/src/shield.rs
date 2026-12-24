@@ -88,9 +88,9 @@ fn run_by(program: &str, copy: &Copy, cwd: &Path, command: &str, envs: &[(String
     if !sync.ok {
         let why = sync.output.trim_end_matches("exit: 1").trim();
         return refuse(if sync.output.starts_with("could not start") {
-            "It needs the program bubblewrap (bwrap): install it on this computer, or start the task again with the shield off.".into()
+            "It needs the program bubblewrap (bwrap): install it on this computer, or start the task again with \"Keep commands inside the task's own copy\" off.".into()
         } else {
-            format!("This computer may not allow it; start the task again with the shield off if you want to go on without. What it said: {why}")
+            format!("This computer may not allow it; start the task again with \"Keep commands inside the task's own copy\" off if you want to go on without. What it said: {why}")
         });
     }
     let mut done = crate::proc::run_cmd(program, &args("exec sh -c \"$1\"", &[command]), None, &[], secs);
