@@ -448,6 +448,10 @@ if (typeof location !== "undefined" && new URLSearchParams(location.search).has(
   members["p-shared"] = [{ userId: "u-me", name: "kees", role: "viewer", you: true }];
 }
 
+/** The folders of the demo computer. */
+const DEMO_FOLDERS: Record<string, string[]> = { "/": ["home"], "/home": ["kees"], "/home/kees": ["notes", "projects"], "/home/kees/projects": ["kk-engine", "kompanion"],
+  "/home/kees/projects/kk-engine": ["games", "src"], "/home/kees/projects/kompanion": ["server", "web"], "/home/kees/notes": [] };
+
 export class MockApi implements KompanionApi {
   private listeners = new Set<(ev: ServerEvent) => void>();
   private replyIndex = 0;
@@ -930,7 +934,13 @@ export class MockApi implements KompanionApi {
     return structuredClone(projectId ? tasks.filter((t) => t.projectId === projectId) : tasks);
   }
   async listProviders() { return structuredClone(providers); }
-  async listMachines() { return structuredClone(machines); }
+  async listMachines() {
+    // ?demo&first=1&pc=none: no computer is connected until the third look.
+    const pc = new URLSearchParams(location.search).get("pc"); // none: it connects after a while; never: it does not
+    if (pc === "never" || (pc === "none" && this.waited++ < 2)) return [];
+    return structuredClone(machines);
+  }
+  private waited = 0;
   async today(): Promise<DaySummary> {
     return { tasks: 41, localTokens: 2_140_000, cloudTokens: 182_000, cloudCostEur: 0.09, energyKwh: 1.4 };
   }
@@ -1424,10 +1434,17 @@ export class MockApi implements KompanionApi {
     setTimeout(() => { demoAgents = demoAgents.filter((a) => a.id !== chatId); this.emit({ type: "changed", what: "agents" }); }, 600);
   }
   /** Demo computers: /home/kees and its projects exist, everything else is missing. */
+  async browseFolders(_machineId: string, path: string) {
+    await new Promise((r) => setTimeout(r, 150));
+    const p = path.replace(/\/+$/, "") || (path ? "/" : "/home/kees");
+    if (!(p in DEMO_FOLDERS)) throw new Error("soucouyant: that folder is not there.");
+    const at = p === "/" ? "" : p;
+    return { path: p, parent: p === "/" ? null : p.slice(0, p.lastIndexOf("/")) || "/", folders: DEMO_FOLDERS[p].map((name) => ({ name, path: `${at}/${name}` })), more: false };
+  }
+  async hasWindowsRunner() { return new URLSearchParams(location.search).get("windows") !== "none"; }
   async checkFolder(_machineId: string, path: string) {
     await new Promise((r) => setTimeout(r, 150));
-    const tree: Record<string, string[]> = { "/": ["home"], "/home": ["kees"], "/home/kees": ["projects", "notes"], "/home/kees/projects": ["kk-engine", "kompanion"],
-      "/home/kees/projects/kk-engine": ["src", "games"], "/home/kees/projects/kompanion": ["server", "web"], "/home/kees/notes": [] };
+    const tree = DEMO_FOLDERS;
     const p = path.replace(/\/+$/, "") || "/";
     return p in tree ? { state: "ok" as const, path: p, folders: tree[p], files: 3 }
       : { state: "missing" as const, path: p, message: `Folder not found on soucouyant: ${p}` };

@@ -10,7 +10,7 @@ The server is one binary, but it is built from areas. Each area keeps its own ro
 | Chat and roles | `api.rs`, `llm.rs`, `live.rs`, `events.rs` | `/chats/*`, `/providers`, `/roles`, `/calls`, `/events` | none | always on | Sign-in |
 | Projects and tasks | `tasks.rs`, `projects.rs`, `import.rs`, `windshift.rs` | `/projects/*`, `/tasks/*` | import watcher (`import-watch`), Windshift sync (`windshift-sync`) | Windshift: `windshift` | Chat (orchestrator messages) |
 | Task runs on computers | `taskrun/`, `runs.rs`, `pcagent/`, `access/`, `folders.rs` | `/tasks/{id}/start`, `/tasks/{id}/stop`, `/runs/*`, `/actions/*`, `/machines/{id}/grants`, `/machines/{id}/jobs`, `/access`, `/activity` | none (runs are started by requests) | always on | Chat, Machines |
-| Machines and runners | `hoststats.rs`, `pairing.rs`, `cli.rs` | `/machines/*`, `/pair`, `/install.sh`, `/download/*` (outside /api) | machine stats (`machine-stats`) | always on | - |
+| Machines and runners | `hoststats.rs`, `pairing.rs`, `cli.rs` | `/machines/*`, `/pair`, `/install.sh`, `/install.ps1`, `/download/*` (outside /api) | machine stats (`machine-stats`) | always on | - |
 | Notifications | `notify.rs`, `mail.rs`, `mailhtml.rs`, `push.rs` | `/me/notifications`, `/push/register` | daily summary (`daily-summary`) | push only with `[push] servers` | Tasks (state changes) |
 | Search and capabilities | `search.rs`, `capabilities.rs` | `/search`, `/capabilities*` | none | always on | all areas (read only) |
 | Asset library | `assets/` | `/assets/*`, `/projects/{id}/assets`, `/asset-file/*`, `/asset-preview/*` | scan, previews, AI tags, game discovery (`asset-games`) | `assets` (also needs ASSET_LIBRARY) | Notifications (none), GPUs (asset jobs) |

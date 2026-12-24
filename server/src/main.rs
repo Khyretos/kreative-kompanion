@@ -338,6 +338,7 @@ async fn main() -> anyhow::Result<()> {
         return studio::audio::cli(&state, &args[2..]).await;
     }
     pcagent::fail_orphaned_steps(&state).await;
+    pcagent::end_steps_after_restart(&state).await;
     taskrun::restart::resume_after_restart(&state).await;
     hoststats::HostStats::spawn_live(state.clone());
     notify::spawn_daily(state.db.clone());
@@ -484,6 +485,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/access", get(access::history))
         .route("/activity", get(activity::list))
         .route("/machines/{id}/folder", post(folders::api))
+        .route("/machines/{id}/browse", post(folders::browse))
         .route("/capabilities", get(capabilities::list))
         .route("/knowledge", get(knowledge_web::list).post(knowledge_web::create))
         .route("/knowledge/{id}", axum::routing::delete(knowledge_web::delete))
@@ -528,6 +530,7 @@ async fn main() -> anyhow::Result<()> {
         .nest("/api", api)
         // One-line runner install (F6): public, the pairing code is the proof.
         .route("/install.sh", get(pairing::install_script))
+        .route("/install.ps1", get(pairing::install_script_windows))
         .route("/download/{file}", get(pairing::download))
         // Asset previews: signed-in only, outside /api so the browser may cache them.
         .route("/asset-preview/{file}", get(assets::preview_file))

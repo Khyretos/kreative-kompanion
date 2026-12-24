@@ -529,8 +529,8 @@ fn job_paths(job: &Value) -> Vec<&str> {
 
 /// Inside `folder` (the folder itself or below it), compared as clean absolute paths.
 pub fn inside(folder: &str, path: &str) -> bool {
-    let f = folder.trim_end_matches('/');
-    path.starts_with('/') && !path.split('/').any(|c| c == "..") && (path == f || path.starts_with(&format!("{f}/")))
+    use machine_stats::paths::{folder_ok, looks_windows, starts_with_target};
+    folder_ok(path) && looks_windows(path) == looks_windows(folder) && starts_with_target(looks_windows(folder), path, folder)
 }
 
 impl Agent {
@@ -810,6 +810,93 @@ impl Agent {
     }
 }
 
+/// UNDO-01: rights given for one step only, by (computer, target). Another task must not run on them without asking.
+type OneStep = HashMap<(String, String), Lent>;
+struct Lent {
+    /// How many steps use them now.
+    users: usize,
+    /// The grant that was there before: that is what comes back.
+    earlier: Option<Value>,
+    /// The job that brings it back. Until the computer did that, its grants must not be read as the earlier ones: a
+    /// step that starts right after another one would then end with the user's own grant gone.
+    ending: Option<String>,
+}
+static ONE_STEP: LazyLock<tokio::sync::Mutex<OneStep>> = LazyLock::new(Default::default);
+
+/// Marks the rights on `target` as one-step before they are given.
+async fn begin_step(s: &AppState, user_id: &str, machine_id: &str, target: &str) {
+    let mut all = ONE_STEP.lock().await;
+    let key = (machine_id.to_string(), target.to_string());
+    match all.get_mut(&key) {
+        Some(lent) => lent.users += 1,
+        None => {
+            let before = current_grant(s, machine_id, target).await;
+            let _ = sqlx::query("INSERT OR REPLACE INTO one_step_rights (machine_id, target, user_id, earlier) VALUES (?, ?, ?, ?)")
+                .bind(machine_id)
+                .bind(target)
+                .bind(user_id)
+                .bind(before.as_ref().map(Value::to_string))
+                .execute(&s.db)
+                .await;
+            all.insert(key, Lent { users: 1, earlier: before, ending: None });
+        }
+    }
+}
+
+/// The step is done: the last one that used the rights takes them away again. `always`: they stay, as the user asked.
+async fn end_step(s: &AppState, user_id: &str, machine_id: &str, target: &str, always: bool) {
+    let mut all = ONE_STEP.lock().await;
+    let key = (machine_id.to_string(), target.to_string());
+    if always {
+        all.remove(&key);
+        forget_step(s, machine_id, target).await;
+        return;
+    }
+    let Some(lent) = all.get_mut(&key) else { return };
+    lent.users = lent.users.saturating_sub(1);
+    if lent.users == 0 {
+        lent.ending = take_back(s, user_id, machine_id, target, lent.earlier.clone()).await;
+        tokio::spawn(let_go(s.clone(), key, lent.ending.clone()));
+    }
+}
+
+/// Forgets a one-step right once the computer took it back, unless another step uses it again. A computer that is off
+/// does it when it is back: its jobs are kept in order.
+async fn let_go(s: AppState, key: (String, String), job: Option<String>) {
+    if let Some(id) = &job {
+        let _ = tokio::time::timeout(Duration::from_secs(120), wait_job(&s, id)).await;
+    }
+    let mut all = ONE_STEP.lock().await;
+    if all.get(&key).is_some_and(|l| l.users == 0 && l.ending == job) {
+        forget_step(&s, &key.0, &key.1).await;
+        all.remove(&key);
+    }
+}
+
+async fn forget_step(s: &AppState, machine_id: &str, target: &str) {
+    let _ = sqlx::query("DELETE FROM one_step_rights WHERE machine_id = ? AND target = ?").bind(machine_id).bind(target).execute(&s.db).await;
+}
+
+/// The server stopped during a step: its rights are taken back now. On a folder with a longer grant they would otherwise
+/// last as long as that one.
+pub async fn end_steps_after_restart(s: &AppState) {
+    let rows: Vec<(String, String, String, Option<String>)> =
+        sqlx::query_as("SELECT machine_id, target, user_id, earlier FROM one_step_rights").fetch_all(&s.db).await.unwrap_or_default();
+    for (machine_id, target, user_id, earlier) in rows {
+        take_back(s, &user_id, &machine_id, &target, earlier.and_then(|e| serde_json::from_str(&e).ok())).await;
+        forget_step(s, &machine_id, &target).await;
+    }
+}
+
+/// A grant as it counts for a job that did not get it itself: (rights, expires). Pure.
+fn standing(one_step: &OneStep, machine_id: &str, target: &str, rights: &str, expires: Option<String>) -> (Vec<String>, Option<String>) {
+    match one_step.get(&(machine_id.to_string(), target.to_string())) {
+        Some(Lent { earlier: None, .. }) => (vec![], None),
+        Some(Lent { earlier: Some(b), .. }) => (serde_json::from_value(b["rights"].clone()).unwrap_or_default(), b["expires"].as_str().map(str::to_string)),
+        None => (serde_json::from_str(rights).unwrap_or_default(), expires),
+    }
+}
+
 /// Whether the computer's current grants (the server's mirror) already allow this
 /// job, so it can run without asking.
 pub async fn covered(s: &AppState, machine_id: &str, job: &Value) -> bool {
@@ -821,13 +908,14 @@ pub async fn covered(s: &AppState, machine_id: &str, job: &Value) -> bool {
             .await
             .unwrap_or_default();
     let now = util::now();
+    let one_step = ONE_STEP.lock().await;
     rows.iter().any(|(t, r, expires)| {
         let target_ok = if target == "system" {
             t == "system"
         } else {
-            t != "system" && std::path::Path::new(&target).starts_with(t)
+            t != "system" && inside(t, &target)
         };
-        let have: Vec<String> = serde_json::from_str(r).unwrap_or_default();
+        let (have, expires) = standing(&one_step, machine_id, t, r, expires.clone());
         target_ok && rights.iter().all(|x| have.iter().any(|h| h == x)) && expires.as_deref().is_none_or(|e| now.as_str() < e)
     })
 }
@@ -937,21 +1025,21 @@ async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job:
     // restored); Always allow adds one for 24 hours.
     // Already covered by a standing grant: nothing to add or remove.
     let needed = if preapproved { None } else { tools::grant_for(job) };
-    let mut restore: Option<Option<Value>> = None;
     if let Some((target, rights)) = &needed {
         set_action(s, &id, "granting", "").await;
         changed(s, user_id);
-        let before = current_grant(s, machine_id, target).await;
+        begin_step(s, user_id, machine_id, target).await;
         let expires = if always { util::in_hours(24) } else { in_minutes(10) };
-        if !give(s, user_id, machine_id, target, rights, expires).await {
+        let given = give(s, user_id, machine_id, target, rights, expires).await;
+        if always || !given {
+            end_step(s, user_id, machine_id, target, always && given).await;
+        }
+        if !given {
             set_action(s, &id, "failed", "The computer did not confirm the grant.").await;
             changed(s, user_id);
             return "failed: the computer did not confirm the grant, so nothing was run.".into();
         }
         log_access(s, machine_id, user_id, "granted", target, if always { "always allow, 24 h" } else { "one step, 10 min" }).await;
-        if !always {
-            restore = Some(before);
-        }
     }
 
     let grant_note = if preapproved {
@@ -987,8 +1075,8 @@ async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job:
     }
 
     // A one-step grant goes away again; an earlier grant on that target comes back.
-    if let (Some(before), Some((target, _))) = (restore, &needed) {
-        take_back(s, user_id, machine_id, target, before).await;
+    if let (false, Some((target, _))) = (always, &needed) {
+        end_step(s, user_id, machine_id, target, false).await;
     }
     // IMAGE-01: the picture goes to the model as an image; the card and the stored result keep only a note.
     let mut picture = None;
@@ -1020,8 +1108,8 @@ async fn give(s: &AppState, user_id: &str, machine_id: &str, target: &str, right
     }
 }
 
-/// Takes one-step rights away again and brings back the grant that was there before.
-async fn take_back(s: &AppState, user_id: &str, machine_id: &str, target: &str, before: Option<Value>) {
+/// Takes one-step rights away again and brings back the grant that was there before. The last job for that.
+async fn take_back(s: &AppState, user_id: &str, machine_id: &str, target: &str, before: Option<Value>) -> Option<String> {
     // Update the server's copy at once: the next step must not count on a grant that is
     // being removed (a run report showed a step refused while marked "standing grant").
     let _ = sqlx::query("DELETE FROM machine_grants WHERE machine_id = ? AND target = ?")
@@ -1029,26 +1117,43 @@ async fn take_back(s: &AppState, user_id: &str, machine_id: &str, target: &str, 
         .bind(target)
         .execute(&s.db)
         .await;
-    let _ = access::queue_job(&s.db, machine_id, user_id, &json!({ "tool": "revoke_grant", "target": target }), None).await;
+    let mut last = access::queue_job(&s.db, machine_id, user_id, &json!({ "tool": "revoke_grant", "target": target }), None).await.ok();
     if let Some(g) = before {
-        let _ = access::queue_job(&s.db, machine_id, user_id, &json!({ "tool": "add_grant", "grant": g }), None).await;
+        let _ = sqlx::query("INSERT OR REPLACE INTO machine_grants (machine_id, target, rights, granted_by, granted_at, expires) VALUES (?, ?, ?, ?, ?, ?)")
+            .bind(machine_id)
+            .bind(target)
+            .bind(g["rights"].to_string())
+            .bind(g["granted_by"].as_str().unwrap_or(""))
+            .bind(g["granted_at"].as_str().unwrap_or(""))
+            .bind(g["expires"].as_str())
+            .execute(&s.db)
+            .await;
+        last = access::queue_job(&s.db, machine_id, user_id, &json!({ "tool": "add_grant", "grant": g }), None).await.ok().or(last);
     }
     log_access(s, machine_id, user_id, "revoked", target, "one step done").await;
+    last
 }
 
 /// REVIEW-01: a step the user asked for by pressing a button, so no card. Without a standing grant the rights are
 /// given for this step only; the caller made sure the user allowed that. The computer's (state, answer).
+/// It runs on its own: a page that closes halfway must not leave the rights as they are during the step.
 pub async fn by_user(s: &AppState, user_id: &str, machine_id: &str, job: &Value) -> (String, String) {
+    let (s, u, m, j) = (s.clone(), user_id.to_string(), machine_id.to_string(), job.clone());
+    tokio::spawn(async move { one_step(&s, &u, &m, &j).await }).await.unwrap_or_else(|e| ("failed".into(), e.to_string()))
+}
+
+async fn one_step(s: &AppState, user_id: &str, machine_id: &str, job: &Value) -> (String, String) {
     let mut given = None;
     if !covered(s, machine_id, job).await
         && let Some((target, rights)) = tools::grant_for(job)
     {
-        let before = current_grant(s, machine_id, &target).await;
+        begin_step(s, user_id, machine_id, &target).await;
         if !give(s, user_id, machine_id, &target, &rights, in_minutes(10)).await {
+            end_step(s, user_id, machine_id, &target, false).await;
             return ("failed".into(), "The computer did not confirm the rights, so nothing was done. Is it on?".into());
         }
         log_access(s, machine_id, user_id, "granted", &target, "one step, 10 min").await;
-        given = Some((target, before));
+        given = Some(target);
     }
     let answer = match access::queue_job(&s.db, machine_id, user_id, job, None).await {
         Ok(job_id) => {
@@ -1059,8 +1164,8 @@ pub async fn by_user(s: &AppState, user_id: &str, machine_id: &str, job: &Value)
         }
         Err(e) => ("failed".to_string(), e.to_string()),
     };
-    if let Some((target, before)) = given {
-        take_back(s, user_id, machine_id, &target, before).await;
+    if let Some(target) = given {
+        end_step(s, user_id, machine_id, &target, false).await;
     }
     answer
 }
@@ -1356,6 +1461,9 @@ fn needs_text(job: &Value) -> Option<String> {
 mod stop_tests;
 
 #[cfg(test)]
+mod one_step_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1366,6 +1474,22 @@ mod tests {
         assert_eq!(split_picture("plain text"), ("plain text".to_string(), None));
         let forged = format!("x{PICTURE_MARK}http://evil/x.png");
         assert_eq!(split_picture(&forged), (forged.clone(), None));
+    }
+
+    #[test]
+    fn rights_for_one_step_do_not_count_for_other_tasks() {
+        let of = |g: Option<Value>| OneStep::from([(("pc".to_string(), "/home/k/app".to_string()), Lent { users: 1, earlier: g, ending: None })]);
+        let given = r#"["write","shell"]"#;
+        let later = Some("2099-01-01T00:00:00Z".to_string());
+        // Without a step going on, a grant counts as it is.
+        assert_eq!(standing(&OneStep::new(), "pc", "/home/k/app", given, later.clone()), (vec!["write".into(), "shell".into()], later.clone()));
+        // During the step only what was there before counts.
+        assert_eq!(standing(&of(None), "pc", "/home/k/app", given, later.clone()).0, Vec::<String>::new());
+        let before = of(Some(json!({ "target": "/home/k/app", "rights": ["read", "write"], "expires": "2098-01-01T00:00:00Z" })));
+        assert_eq!(standing(&before, "pc", "/home/k/app", given, later.clone()), (vec!["read".into(), "write".into()], Some("2098-01-01T00:00:00Z".into())));
+        // Another folder, or another computer, is not touched by it.
+        assert_eq!(standing(&before, "pc", "/home/k/other", given, later.clone()).0.len(), 2);
+        assert_eq!(standing(&before, "laptop", "/home/k/app", given, later).0, vec!["write".to_string(), "shell".to_string()]);
     }
 
     #[test]
@@ -1384,6 +1508,10 @@ mod tests {
         assert!(!inside("/home/k/demo", "/home/k/demo2/x"));
         assert!(!inside("/home/k/demo", "/home/k/demo/../etc"));
         assert!(!inside("/home/k/demo", "names.py"));
+        assert!(inside("/", "/etc") && !inside("/", "C:\\x") && !inside("C:\\", "/x"));
+        assert!(inside("C:\\Users\\k\\app", "c:/users/k/app/src/a.py"));
+        assert!(!inside("C:\\Users\\k\\app", "C:\\Users\\k\\app2\\a.py"));
+        assert!(!inside("C:\\Users\\k\\app", "C:\\Users\\k\\app\\..\\b"));
         assert_eq!(job_paths(&json!({ "tool": "shell", "cwd": "/a", "command": "ls" })), ["/a"]);
     }
 

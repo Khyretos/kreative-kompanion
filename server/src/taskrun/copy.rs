@@ -31,7 +31,7 @@ pub fn moved(text: &str, from: &str, to: &str) -> String {
         let end = at + from.len();
         // "/home/k/app." at the end of a sentence is the folder; "/home/k/app.bak" is not.
         let after = rest[end..].trim_start_matches(['.', '!', '?']).chars().next();
-        let whole = before.is_none_or(|c| edge(c) || c == '=' || c == '(') && after.is_none_or(|c| edge(c) || c == '/' || c == ')');
+        let whole = before.is_none_or(|c| edge(c) || c == '=' || c == '(') && after.is_none_or(|c| edge(c) || matches!(c, '/' | '\\' | ')'));
         out.push_str(&rest[..at]);
         out.push_str(if whole { to } else { from });
         rest = &rest[end..];
@@ -41,7 +41,7 @@ pub fn moved(text: &str, from: &str, to: &str) -> String {
 
 /// The user's own folder, also when given the folder of a copy inside it.
 pub fn users_folder(folder: &str) -> &str {
-    folder.split_once("/.kompanion/worktrees/").map_or(folder, |(own, _)| own)
+    folder.split_once("/.kompanion/worktrees/").or_else(|| folder.split_once("\\.kompanion\\worktrees\\")).map_or(folder, |(own, _)| own)
 }
 
 /// What the runner said about the copy it made or found.

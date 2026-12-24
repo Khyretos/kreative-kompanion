@@ -205,8 +205,8 @@ pub async fn download(State(s): State<AppState>, Path(file): Path<String>) -> Re
     }
 }
 
-/// Serves the install script with the server URL injected.
-pub async fn install_script(headers: HeaderMap) -> Response {
+/// The address this server was asked at, for the install lines.
+fn own_address(headers: &HeaderMap) -> String {
     let raw = headers
         .get("x-forwarded-host")
         .or_else(|| headers.get(header::HOST))
@@ -215,8 +215,19 @@ pub async fn install_script(headers: HeaderMap) -> Response {
     let host: String = raw.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':')).take(253).collect();
     // SOLO-01: a server on this computer itself has no https; the runner allows http only there.
     let scheme = if crate::solo::local_host(&host) { "http" } else { "https" };
-    let script = include_str!("../assets/install.sh").replace("{{SERVER}}", &format!("{scheme}://{host}"));
+    format!("{scheme}://{host}")
+}
+
+/// Serves the install script with the server URL injected.
+pub async fn install_script(headers: HeaderMap) -> Response {
+    let script = include_str!("../assets/install.sh").replace("{{SERVER}}", &own_address(&headers));
     ([(header::CONTENT_TYPE, "text/x-shellscript; charset=utf-8")], script).into_response()
+}
+
+/// SOLO-01: the same for a Windows PC, run by one line in PowerShell. Plain text, so PowerShell reads it as text.
+pub async fn install_script_windows(headers: HeaderMap) -> Response {
+    let script = include_str!("../assets/install.ps1").replace("{{SERVER}}", &own_address(&headers));
+    ([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], script).into_response()
 }
 
 #[cfg(test)]
@@ -269,6 +280,16 @@ mod tests {
         assert_eq!(lin.file_name().unwrap().to_str().unwrap(), "kompanion-runner-0.6.9-x86_64-linux-musl");
         assert!(newest_runner_for(&dir, "-x86_64-macos").is_none());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_install_lines_name_this_server_and_nothing_else() {
+        let at = |host: &str| own_address(&HeaderMap::from_iter([(header::HOST, host.parse().unwrap())]));
+        assert_eq!(at("kompanion.example.com"), "https://kompanion.example.com");
+        assert_eq!(at("localhost:8080"), "http://localhost:8080");
+        assert_eq!(at("a.example\"; rm $(x)"), "https://a.examplermx", "nothing that a shell would run");
+        let ps1 = include_str!("../assets/install.ps1");
+        assert!(ps1.contains("{{SERVER}}/download/kompanion-runner.exe.sha256") && !ps1.contains("ExecutionPolicy"));
     }
 
     #[test]

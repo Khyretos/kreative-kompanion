@@ -40,6 +40,7 @@ export function firstStart(s: FirstStartState): SafeHtml {
   return html`
     <main class="connect">
       <form class="connect-card first-start" id="first-start">
+        <p class="first-step">Step 1 of 3</p>
         <h1>Pick a model</h1>
         <p class="muted">Kompanion works with models on your own computer, so what you write stays here. You can change this later in Settings.</p>
         ${body}

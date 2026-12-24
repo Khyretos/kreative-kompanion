@@ -3,7 +3,7 @@ import { $, mount } from "./core/html";
 import type { KompanionApi } from "./api/client";
 import { firstStart, type FirstStartState } from "./views/firststart";
 
-export function showFirstStart(root: HTMLElement, api: KompanionApi, done: () => void): void {
+export function showFirstStart(root: HTMLElement, api: KompanionApi, done: (picked: boolean) => void): void {
   let s: FirstStartState = { servers: null, picked: "", busy: false, error: "" };
   /** Draws, and keeps the keyboard where it was. */
   const set = (more: Partial<FirstStartState>) => {
@@ -32,7 +32,7 @@ export function showFirstStart(root: HTMLElement, api: KompanionApi, done: () =>
     set({ busy: true, error: "" });
     try {
       await api.pickFirstModel(pick);
-      done();
+      done(!!pick);
     } catch (e) { problem(e); }
   };
 
