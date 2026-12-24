@@ -12,4 +12,4 @@ cache and no Docker socket.
 
 `seccomp.json` comes from <https://github.com/moby/profiles>, file `seccomp/default.json`, commit
 `245180c51918481c0525424b3ee025d2b435d46c` (`seccomp/v0.2.4`, the one in Docker 29.9.2). Licence: Apache-2.0, see `LICENSE`.
-Only the last block is ours; `test_profile.py` checks that the rest is Docker's file, byte for byte.
+Only the last block is ours; `test_profile.py` checks that the rest is Docker's file, setting for setting.
