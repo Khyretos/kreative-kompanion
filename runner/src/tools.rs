@@ -279,7 +279,9 @@ pub fn run(grants: &Grants, tool: &Tool, now: &str) -> Outcome {
             }
 
             let (shell, flag) = if cfg!(windows) { ("cmd", "/C") } else { ("sh", "-c") };
-            crate::proc::run_cmd(shell, &[flag.to_string(), command.clone()], Some(&canonical_cwd), &[], 60)
+            // TESTS-01: a test run must not leave __pycache__ in the work: without a .gitignore it ends up in the pull request.
+            let envs = [("PYTHONDONTWRITEBYTECODE".to_string(), "1".to_string())];
+            crate::proc::run_cmd(shell, &[flag.to_string(), command.clone()], Some(&canonical_cwd), &envs, 60)
         },
         Tool::TaskTree { action, folder, name, force, after, base, label, point, body, pr } => task_tree(grants, folder, now, action == "save", |dir, programs| match action.as_str() {
             "ensure" => tree_ensure(dir, name, after),

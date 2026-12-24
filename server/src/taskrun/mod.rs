@@ -10,6 +10,7 @@ pub mod notes;
 pub mod parse;
 pub mod protect;
 pub mod restart;
+pub mod tests_ran;
 
 use axum::{Extension, Json, extract::{Path, State}, http::StatusCode};
 use serde::Deserialize;
@@ -130,6 +131,9 @@ async fn held_or_stopped(s: &AppState, r: &Run) -> bool {
     }
     false
 }
+
+/// How far a task is once its review passed but it still needs the user (core/route.ts shows the review as done from here).
+const REVIEWED: f64 = 0.95;
 
 /// The task's own chat, also when its title changed. Without one: a chat with its title that no other task has, so two
 /// tasks with the same title never talk in one chat.
@@ -285,7 +289,7 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
     let effort = b.effort.as_deref().and_then(crate::effort::Effort::parse).unwrap_or_else(|| crate::effort::Effort::parse(&task_effort).unwrap_or_default());
     let check = Some(b.check.trim().to_string()).filter(|c| !c.is_empty());
     sqlx::query(
-        "UPDATE tasks SET machine_id = ?, folder = ?, check_cmd = ?, chat_id = ?, state = 'running', progress = 0, effort = ?, reviewed_at = NULL,
+        "UPDATE tasks SET machine_id = ?, folder = ?, check_cmd = ?, chat_id = ?, state = 'running', progress = 0, effort = ?, reviewed_at = NULL, tests = NULL,
          step = 'planning', updated_at = ? WHERE id = ? AND user_id = ?",
     )
     .bind(&b.machine_id)
@@ -298,6 +302,8 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
     .bind(&u.id)
     .execute(&s.db)
     .await?;
+    // The message box of this chat shows the computer the task works on, and an answer there uses that one.
+    sqlx::query("UPDATE chats SET machine_id = ? WHERE id = ?").bind(&b.machine_id).bind(&chat_id).execute(&s.db).await?;
     let run_id = util::new_id();
     sqlx::query(
         "INSERT INTO runs (id, task_id, user_id, chat_id, machine_id, folder, check_cmd, started_at, effort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -397,7 +403,10 @@ async fn finish_with(s: &AppState, r: &Run, state: &str, step: &str, replan: boo
         crate::planner_web::spawn_replan(s.clone(), r.user_id.clone(), r.task_id.clone(), step.to_string());
     }
     let text = match state {
-        "done" => format!("Done: **{}** ({step}).{} [Open the task](#task={})", r.title, where_it_is(r), r.task_id),
+        "done" => {
+            let tests: Option<String> = sqlx::query_scalar("SELECT tests FROM tasks WHERE id = ?").bind(&r.task_id).fetch_optional(&s.db).await.ok().flatten().flatten();
+            format!("Done: **{}** ({step}).{}{} [Open the task](#task={})", r.title, tests_ran::words(tests.as_deref()), where_it_is(r), r.task_id)
+        }
         _ => format!("**{}** needs you: {step}. [Open the task](#task={})", r.title, r.task_id),
     };
     // Post first, so the notification can open the thread at this message.
@@ -407,6 +416,9 @@ async fn finish_with(s: &AppState, r: &Run, state: &str, step: &str, replan: boo
 }
 
 /// One answer from a model, without tools (plans and reviews), recorded with the run.
+/// What to do in a task after another model was chosen.
+pub(crate) const START_AGAIN: &str = "start the task again; what is done so far is kept";
+
 async fn ask_model(s: &AppState, r: &Run, role: &RoleAssignment, reason: &str, system: &str, user: &str) -> Result<String, String> {
     let Some(p) = s.provider(&role.provider_id) else {
         return Err(format!("The provider {} is not configured.", role.provider_id));
@@ -430,7 +442,7 @@ async fn ask_model(s: &AppState, r: &Run, role: &RoleAssignment, reason: &str, s
     api::log_call(s, &r.user_id, &r.chat_id, Some(&r.run_id), &role.role, role, reason, &json!({ "messages": messages }), &msg, &usage,
         started.elapsed().as_millis(), err.as_deref(), r.effort_for(role)).await;
     if let Some(e) = err {
-        return Err(e);
+        return Err(llm::for_people(&p.name, &role.role, &e, START_AGAIN));
     }
     Ok(msg["content"].as_str().unwrap_or("").to_string())
 }
@@ -601,6 +613,21 @@ async fn out_of_budget(s: &AppState, r: &Run, began: std::time::Instant) -> bool
     note(s, r, &format!("Stopping: {why}.")).await;
     finish(s, r, "needs_input", &why).await;
     true
+}
+
+/// TESTS-01: what the tests say about the files as they are now. When the task changed test files and none ran since the last
+/// change, the worker runs exactly those, with the usual rights and cards.
+async fn tests_now(s: &AppState, r: &Run) -> tests_ran::Tests {
+    let steps = tests_ran::steps_of(s, r).await;
+    let own = tests_ran::own_tests(&steps);
+    let mut now = tests_ran::since_last_change(&steps);
+    if now == tests_ran::Tests::NoneRan && !own.is_empty() {
+        progress(s, r, 0.82, "running its tests").await;
+        let _ = work(s, r, 4, tests_ran::ask(&r.folder, &own)).await;
+        now = tests_ran::since_last_change(&tests_ran::steps_of(s, r).await);
+    }
+    tests_ran::keep(s, r, now.kept()).await;
+    now
 }
 
 /// KG-03: a task is done only when its check command exits 0. A failed check goes back to the
@@ -789,6 +816,17 @@ async fn end(s: &AppState, r: &Run, state: &str, step: &str) -> Outcome {
     Outcome::Ended
 }
 
+/// Did this run try to change a test file while it may not?
+async fn refused_a_test(db: &sqlx::SqlitePool, chat_id: &str, started: &str) -> bool {
+    sqlx::query_scalar::<_, i64>("SELECT count(*) FROM pc_actions WHERE chat_id = ? AND created_at >= ? AND state = 'refused' AND result LIKE ?")
+        .bind(chat_id)
+        .bind(started)
+        .bind(format!("%{}%", pcagent::NO_TEST_CHANGES))
+        .fetch_one(db)
+        .await
+        .is_ok_and(|n| n > 0)
+}
+
 /// Fix rounds one try may use: the effort level's, capped by the scheduler budget and the rung.
 fn rounds_for(r: &Run) -> usize {
     let cap = [r.budget.and_then(|b| b.rounds), r.rung_rounds].into_iter().flatten().min();
@@ -943,6 +981,11 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             return Outcome::Ended;
         }
         progress(&s, &r, 0.85, &format!("review, round {round}")).await;
+        // TESTS-01: the task's own tests really run, and their exit code decides, not the reviewer.
+        let mut tests = tests_now(&s, &r).await;
+        if held_or_stopped(&s, &r).await {
+            return Outcome::Ended;
+        }
         let check_text = match &r.check {
             Some(cmd) => work(&s, &r, 3, format!("Run exactly this check in {} with the shell tool and report the full result: `{cmd}`", r.folder))
                 .await
@@ -958,10 +1001,11 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
         .await
         .unwrap_or_else(|_| "(no git diff)".to_string());
         let review_user = format!(
-            "Task: {}\n\n{}\n\nCheck result:\n{}\n\nEdits the steps made (from the tools themselves):\n{}\n\ngit diff in {}:\n{}",
+            "Task: {}\n\n{}\n\nCheck result:\n{}\n\nTests:\n{}\n\nEdits the steps made (from the tools themselves):\n{}\n\ngit diff in {}:\n{}",
             r.title,
             cut(&r.description, 6000),
             cut(&check_text, 6000),
+            cut(&tests.said(), 4000),
             cut(&edits_since(&s, &r, &started).await, 6000),
             r.folder,
             cut(&diff_text, 6000)
@@ -997,11 +1041,23 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
                 changed.join(", ")
             )));
         }
+        if tests.why().is_some() {
+            review.ok = false;
+            review.findings.insert(0, notes::Note::said(tests.said()));
+        }
         if review.ok
             && let Some(why) = check_gate(&s, &r, &mut review).await
         {
             note(&s, &r, &format!("Not done: {why}.")).await;
             return end(&s, &r, "needs_input", &format!("check could not run: {why}")).await;
+        }
+        // The task's own check command runs tests and failed: that is a failing test too.
+        if let (false, Some(cmd), Some(last)) = (review.ok, r.check.as_deref().filter(|c| tests_ran::is_test_command(c)), review.findings.last())
+            && tests.why().is_none()
+            && last.text.starts_with("The check command `")
+        {
+            tests = tests_ran::Tests::Failed { command: cmd.into(), names: tests_ran::failed_names(&last.text), output: String::new() };
+            tests_ran::keep(&s, &r, tests.kept()).await;
         }
         let lines: Vec<String> = review.findings.iter().map(notes::Note::line).collect();
         let _ = sqlx::query("UPDATE runs SET rounds = json_insert(rounds, '$[#]', json(?)) WHERE id = ?")
@@ -1010,7 +1066,21 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             .execute(&s.db)
             .await;
         if review.ok {
-            note(&s, &r, "Review: looks good.").await;
+            // A check command of the task itself passed; say "check" where no test program ran.
+            let known = if tests == tests_ran::Tests::NoneRan && r.check.is_some() {
+                if r.check.as_deref().is_some_and(tests_ran::is_test_command) { "passed" } else { "check" }
+            } else {
+                tests.kept()
+            };
+            tests_ran::keep(&s, &r, known).await;
+            let refused = refused_a_test(&s.db, &r.chat_id, &started).await;
+            let missing = if refused { " The task wanted to change a test file and may not, so a test can be missing. To allow it, start the task again with \"This task may change tests\" on." } else { "" };
+            note(&s, &r, &format!("Review: looks good.{}{missing}", tests_ran::words(Some(known)))).await;
+            // Nothing tested the work, and the reviewer can't make up for the test that was refused.
+            if refused && known == "none" {
+                progress(&s, &r, REVIEWED, "the task may not change tests").await; // its review passed: the route shows it
+                return end(&s, &r, "needs_input", "the task may not change tests").await;
+            }
             return end(&s, &r, "done", &format!("done after {round} round(s)")).await;
         }
         let findings = lines.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n");
@@ -1020,20 +1090,11 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
         if round == rounds {
             note(&s, &r, &format!("Still not right after {rounds} round(s); it needs you.")).await;
             // Changed tests, or a refused try at it: the impossible test is the likely cause.
-            let refused: Option<(i64,)> = sqlx::query_as(
-                "SELECT count(*) FROM pc_actions WHERE chat_id = ? AND created_at >= ? AND state = 'refused'
-                 AND result LIKE '%this task may not change tests%'",
-            )
-            .bind(&r.chat_id)
-            .bind(&started)
-            .fetch_optional(&s.db)
-            .await
-            .unwrap_or(None);
-            let tried = refused.is_some_and(|(n,)| n > 0);
+            let tried = refused_a_test(&s.db, &r.chat_id, &started).await;
             let times = if rounds == 1 { "once".to_string() } else { format!("{rounds} times") };
             let why = if changed.is_empty() && !tried { format!("review failed {times}") } else { "the task may not change tests".to_string() };
             if changed.is_empty() && !tried {
-                return Outcome::Failed(why);
+                return Outcome::Failed(tests.why().unwrap_or(why));
             }
             return end(&s, &r, "needs_input", &why).await;
         }
@@ -1061,6 +1122,21 @@ mod tests {
 
     fn role() -> RoleAssignment {
         RoleAssignment { role: "worker".into(), provider_id: "p".into(), model_id: "m".into(), effort: "auto".into() }
+    }
+
+    #[tokio::test]
+    async fn a_refused_try_to_change_a_test_is_found_at_the_end_of_the_run() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE pc_actions (chat_id TEXT, created_at TEXT, state TEXT, result TEXT)").execute(&db).await.unwrap();
+        let add = async |chat: &str, at: &str, state: &str, result: String| {
+            sqlx::query("INSERT INTO pc_actions VALUES (?, ?, ?, ?)").bind(chat).bind(at).bind(state).bind(result).execute(&db).await.unwrap();
+        };
+        add("c", "2026-01-01", "refused", pcagent::tests_refused("test_prices.py")).await; // an earlier run
+        add("other", "2026-01-03", "refused", pcagent::tests_refused("test_prices.py")).await;
+        add("c", "2026-01-03", "refused", "you said no".into()).await;
+        assert!(!refused_a_test(&db, "c", "2026-01-02").await);
+        add("c", "2026-01-03", "refused", pcagent::tests_refused("test_prices.py")).await;
+        assert!(refused_a_test(&db, "c", "2026-01-02").await);
     }
 
     #[tokio::test]

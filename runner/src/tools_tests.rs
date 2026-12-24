@@ -165,6 +165,10 @@ fn shell_needs_shell_and_reports_exit() {
     assert!(ok.ok && ok.output.contains("hi") && ok.output.ends_with("exit: 0"), "{}", ok.output);
     assert!(run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: "echo hi> made.txt".into() }, NOW).ok);
     assert!(b2.join("inside/made.txt").exists(), "the command runs in the folder that was asked");
+    // No __pycache__ in the user's work after a test run.
+    let py = if cfg!(windows) { "echo [%PYTHONDONTWRITEBYTECODE%]" } else { "echo [$PYTHONDONTWRITEBYTECODE]" };
+    let quiet = run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: py.into() }, NOW);
+    assert!(quiet.output.contains("[1]"), "{}", quiet.output);
     let bad = run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: "exit 3".into() }, NOW);
     assert!(!bad.ok && bad.output.ends_with("exit: 3"), "{}", bad.output);
     let _ = std::fs::remove_dir_all(&b);

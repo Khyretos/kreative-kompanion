@@ -88,9 +88,9 @@ test("changed lines, an empty list, and text from outside is escaped", () => {
 const task = (state: string, more: object = {}) => ({ id: "t", projectId: "p", title: "T", state, step: "", progress: 0.9, role: "worker", model: "Qwen", events: [], ...more });
 
 test("the route: a sentence, five stops, one of them current", () => {
-  const h = flat(renderRoute(task("in_review"), null));
+  const h = flat(renderRoute(task("in_review", { tests: "passed" }), null));
   assert.match(h, /^<section class="route" aria-label="Route of this task">/);
-  assert.match(h, /<p class="route-text">Planned, coded, checked, reviewed. <strong class="attn">Your turn.<\/strong><\/p>/);
+  assert.match(h, /<p class="route-text">Planned, coded, reviewed. Tests passed. <strong class="attn">Your turn.<\/strong><\/p>/);
   assert.equal(h.match(/<li class="route-stop s-done"/g)?.length, 4);
   assert.match(h, /<li class="route-stop s-you" aria-current="step">/);
   assert.equal(h.match(/aria-current/g)?.length, 1);
