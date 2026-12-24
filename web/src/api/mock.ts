@@ -405,6 +405,8 @@ const replies = [
   "Got it. I made that a task for Qwen with a small, self-contained scope. If it fails review I will write the lesson into the matching skill so the next attempt starts smarter.",
 ];
 
+/** Prompt "no credit demo": what the server writes when the model of a role refuses (llm.rs, for_people). */
+const REFUSED_REPLY = "**Claude can't answer: its credit ran out.** [Choose another model](#settings=roles) for the orchestrator role, then ask again.\n\nClaude answered 400 (the credit ran out): Your credit balance is too low to access the Anthropic API.";
 // ARTIFACTS: a reply with an HTML page and a long code block, for the side pane (prompt: "artifact demo").
 const ARTIFACT_HTML = `<!doctype html>
 <html lang="en">
@@ -1606,7 +1608,7 @@ export class MockApi implements KompanionApi {
     this.emit({ type: "message", message: structuredClone(reply) });
     afterReply?.();
 
-    const full = /artifact demo/i.test(text) ? ARTIFACT_REPLY : replies[this.replyIndex++ % replies.length];
+    const full = /artifact demo/i.test(text) ? ARTIFACT_REPLY : /no credit demo/i.test(text) ? REFUSED_REPLY : replies[this.replyIndex++ % replies.length];
     for (const word of full.split(/(?<=\s)/)) {
       await wait(35);
       reply.text += word;
