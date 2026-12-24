@@ -1,0 +1,11 @@
+{
+  "aa3a1013d0": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "4177663",
+    "path": "runner/src/tasktree/points.rs",
+    "reason": "Right. Going back now also resets the index of the copy, with a test: what was staged after the point is not in the next commit.",
+    "title": "Stale Index",
+    "verdict": "bug"
+  }
+}

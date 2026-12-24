@@ -229,6 +229,10 @@ export interface KompanionApi {
   /** Get weekly costs summary. */
   weeklyCosts(): Promise<import("./types").WeeklyCosts>;
   /** Does this folder exist on that computer, and which folders are in it (needs a read grant)? */
+  /** SOLO-01: the names of the folders in one folder of the user's computer ("" is the home folder); needs no grant. */
+  browseFolders(machineId: string, path: string): Promise<import("../views/firstwork").Folders>;
+  /** SOLO-01: this server has the program for Windows PCs. */
+  hasWindowsRunner(): Promise<boolean>;
   checkFolder(machineId: string, path: string): Promise<{ state: "ok" | "nogrant" | "missing" | "notfolder" | "noanswer"; path: string; folders?: string[]; files?: number; message?: string }>;
   listActivity(): Promise<import("../views/activity").ActivityItem[]>;
   /** What Kompanion can use right now (W3): models, computers, tools, MCP servers, indexes, skills. */

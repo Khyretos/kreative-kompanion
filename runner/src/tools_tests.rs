@@ -165,6 +165,10 @@ fn shell_needs_shell_and_reports_exit() {
     assert!(ok.ok && ok.output.contains("hi") && ok.output.ends_with("exit: 0"), "{}", ok.output);
     assert!(run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: "echo hi> made.txt".into() }, NOW).ok);
     assert!(b2.join("inside/made.txt").exists(), "the command runs in the folder that was asked");
+    // No __pycache__ in the user's work after a test run.
+    let py = if cfg!(windows) { "echo [%PYTHONDONTWRITEBYTECODE%]" } else { "echo [$PYTHONDONTWRITEBYTECODE]" };
+    let quiet = run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: py.into() }, NOW);
+    assert!(quiet.output.contains("[1]"), "{}", quiet.output);
     let bad = run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: "exit 3".into() }, NOW);
     assert!(!bad.ok && bad.output.ends_with("exit: 3"), "{}", bad.output);
     let _ = std::fs::remove_dir_all(&b);
@@ -202,4 +206,50 @@ fn a_tasks_own_copy_needs_write_and_shell_on_the_folder() {
         }
         let _ = std::fs::remove_dir_all(&b);
     }
+}
+
+/// SOLO-01: a folder is picked before anything is allowed, so this needs no grant; reading still does.
+#[test]
+fn folders_can_be_picked_before_anything_is_allowed() {
+    let d = std::env::temp_dir().join(format!("kk-pick-{}", std::process::id()));
+    std::fs::create_dir_all(d.join("app")).unwrap();
+    std::fs::write(d.join("notes.txt"), "private").unwrap();
+    let file = d.join("grants.json");
+    std::fs::write(&file, "[]").unwrap();
+    let none = Grants::load(&file).unwrap();
+    let tool: Tool = serde_json::from_value(serde_json::json!({ "tool": "browse", "path": d.to_str().unwrap() })).unwrap();
+    let out = run(&none, &tool, NOW);
+    assert!(out.ok && out.output.contains("app") && !out.output.contains("notes"), "{}", out.output);
+    let read: Tool = serde_json::from_value(serde_json::json!({ "tool": "list_dir", "path": d.to_str().unwrap() })).unwrap();
+    assert!(!run(&none, &read, NOW).ok);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// UNDO-01: with only write, the task tree does one thing: save a point.
+#[test]
+fn write_alone_saves_a_point_and_nothing_more() {
+    let (b, g) = setup(98, r#""write","shell""#);
+    let git = |args: &[&str]| assert!(std::process::Command::new("git").current_dir(b.join("inside")).args(["-c", "user.name=T", "-c", "user.email=t@example.com"]).args(args).status().unwrap().success());
+    git(&["init", "-q", "-b", "main"]);
+    git(&["add", "a.txt"]);
+    git(&["commit", "-q", "-m", "first"]);
+    let call = |g: &Grants, action: &str| run(g, &Tool::TaskTree { action: action.into(), folder: p(&b, "inside"), name: "t1".into(), force: false, after: vec![], base: String::new(), label: "Step 1".into(), point: "1".into(), body: String::new(), pr: false }, NOW);
+    assert!(call(&g, "ensure").ok);
+    let mut w = g.clone();
+    let mut only = w.list[0].clone();
+    w.list.clear();
+    only.rights = vec![Right::Write];
+    w.list.push(only);
+    for action in ["ensure", "diff", "changes", "remove", "restore", "ship", "other"] {
+        let r = call(&w, action);
+        assert!(!r.ok && r.output.starts_with("not granted"), "{action}: {}", r.output);
+    }
+    let r = call(&w, "save");
+    assert!(r.ok && r.output == "1", "{}", r.output);
+    git(&["config", "filter.x.clean", "cat"]);
+    std::fs::write(b.join("inside/.kompanion/worktrees/t1/n.txt"), "n").unwrap();
+    assert!(!call(&w, "save").ok && call(&g, "save").ok, "with a filter only the right to run commands will do");
+    w.list.clear();
+    assert!(!call(&w, "save").ok);
+    let _ = std::fs::remove_dir_all(&b);
 }

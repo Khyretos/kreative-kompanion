@@ -59,6 +59,28 @@ pub fn points(folder: &Path, name: &str) -> Result<Vec<Point>, String> {
     Ok(all.into_iter().map(|(_, p)| p).collect())
 }
 
+/// Err: git would start a program for this copy that the project's own settings name (a filter), or look into a submodule or
+/// at another server, so saving needs the right to run commands. Settings of the user or the system are the user's own.
+/// Hooks and the file monitor are off for every git command here.
+pub fn no_programs(folder: &Path, name: &str) -> Result<(), String> {
+    check_name(name)?;
+    let top = top_of(folder, name);
+    if !is_tree(folder, &top) {
+        return Ok(()); // there is nothing to save either
+    }
+    let starts = |line: &str| {
+        let (scope, key) = line.split_once('\t').unwrap_or(("", line));
+        !matches!(scope, "system" | "global" | "command") && (key.starts_with("filter.") || key.ends_with(".promisor") || key == "extensions.partialclone")
+    };
+    if git(&top, &["config", "--list", "--show-scope", "--name-only"])?.lines().any(starts) {
+        return Err("the Git settings of this project start other programs, and Kompanion may not run commands here".into());
+    }
+    if git(&top, &["ls-files", "--stage"])?.lines().any(|l| l.starts_with("160000 ")) {
+        return Err("this project has Git submodules, and Kompanion may not run commands here".into());
+    }
+    Ok(())
+}
+
 /// Saves the copy's files as they are now. None: no copy, or nothing changed since the newest point.
 pub fn save_point(folder: &Path, name: &str, label: &str) -> Result<Option<Point>, String> {
     check_name(name)?;

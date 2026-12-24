@@ -155,6 +155,7 @@ test("the work list groups by what a task needs, and a task opens with its chat 
   await expect(page.locator("#conv-head .eyebrow")).toHaveText("kk-engine");
   await expect(page.locator("#route-slot .route-stop.s-done")).toHaveCount(4);
   await expect(page.locator('#route-slot [aria-current="step"]')).toContainText("Look at the changes");
+  await expect(page.locator("#route-slot .route-stop").nth(2)).toContainText("Tests passed");
   await expect(page.locator("#right .detail-title")).toHaveText("Write unit tests for ModuleLoader");
   await expect(page.locator("#right .route"), "the route shows once").toHaveCount(0);
 
@@ -201,5 +202,23 @@ for (const scheme of ["dark", "light"] as const) {
     await page.locator("#bottom-bar button", { hasText: "Work" }).click();
     await expect(page.locator("#left h1")).toBeVisible();
     expect(await page.evaluate(() => [document.scrollingElement!.scrollWidth, document.querySelector(".shell")!.scrollLeft])).toEqual([PHONE.width, 0]);
+  });
+}
+
+// TESTS-01: the route never calls a task checked when no test ran, and a failing test needs you, by name.
+for (const [name, size] of [["desktop", undefined], ["phone", PHONE]] as const) {
+  test(`the route says what really happened with the tests (${name})`, async ({ page }) => {
+    if (size) await page.setViewportSize(size);
+    for (const [tests, words, state] of [["none", "No tests ran", "s-skip"], ["failed", "Tests failed", "s-failed"], ["passed", "Tests passed", "s-done"]]) {
+      await page.goto(`/?demo&tests=${tests}`);
+      await page.click("button.found-server");
+      if (size) await page.locator('#conv-head [data-pane="left"]').click();
+      const row = work(page, "t2");
+      if (tests === "failed") await expect(row).toContainText("loads_twice");
+      await row.click();
+      await expect(page.locator("#route-slot .route-stop").nth(2)).toHaveClass(new RegExp(state));
+      await expect(page.locator("#route-slot .route-text")).toContainText(words);
+      await expect(page.locator("#route-slot")).not.toContainText(/checked/i);
+    }
   });
 }

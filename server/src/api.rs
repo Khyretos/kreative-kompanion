@@ -608,8 +608,8 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
     let (mut cache_write, mut cache_read) = (None, None);
     let mut error: Option<String> = None;
 
-    // Try the role's model, once more after a pause, then another provider the
-    // user has assigned to a role (e.g. the worker on soucouyant). Only while
+    // Try the role's model, once more after a pause, then a local model the user has assigned to a role.
+    // Never another paid one: that would spend money the user did not ask to spend. Only while
     // nothing has been streamed yet.
     let mut candidates = vec![(role.provider_id.clone(), role.model_id.clone()), (role.provider_id.clone(), role.model_id.clone())];
     let others: Vec<(String, String)> = sqlx::query_as(
@@ -620,7 +620,8 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
     .fetch_all(&s.db)
     .await
     .unwrap_or_default();
-    candidates.extend(others);
+    candidates.extend(others.into_iter().filter(|(id, _)| s.provider(id).is_some_and(|p| p.local)));
+    let mut first_error: Option<String> = None;
     let mut used = role.model_id.clone();
     let mut used_provider = role.provider_id.clone();
     // What the effort added to the request body, for the call log (EF-01).
@@ -630,6 +631,10 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
             if !text.is_empty() || error.is_none() {
                 break;
             }
+            if attempt == 1 && error.as_deref().and_then(llm::refused).is_some() {
+                continue; // no credit or a bad key: the same model says the same again
+            }
+            first_error = first_error.or(error.clone());
             tracing::warn!(error = ?error, attempt, provider = %provider_id, "retrying the model call");
             if attempt == 1 {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
@@ -715,7 +720,10 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
         }
     }
     if error.is_none() && used != role.model_id {
-        let note = format!("\n\n_({} was busy, so `{used}` answered.)_", role.model_id);
+        let note = match first_error.as_deref().and_then(llm::refused) {
+            Some(why) => format!("\n\n_(`{}` can't answer: {why}. So `{used}` answered. {} for the {} role.)_", role.model_id, llm::CHOOSE_MODEL, role.role),
+            None => format!("\n\n_(`{}` did not answer, so `{used}` did.)_", role.model_id),
+        };
         text.push_str(&note);
         s.bus.send_many(&to, Event::MessageDelta { message_id: reply_id.clone(), chat_id: chat_id.clone(), text: note, done: false });
     }
@@ -748,11 +756,19 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
 
     if let Some(e) = &error {
         tracing::warn!(error = %e, model = %role.model_id, "model call failed");
-        let note = format!(
-            "\n\nI couldn't get an answer from `{}`: {}",
-            used,
-            e.chars().take(300).collect::<String>()
-        );
+        // The role's own model is what the user chose, so its refusal comes before what a stand-in said.
+        let first = first_error.as_deref().filter(|e| llm::refused(e).is_some());
+        let (model, provider, e) = match first {
+            Some(first) => (&role.model_id, &role.provider_id, first),
+            None => (&used, &used_provider, e.as_str()),
+        };
+        let e: String = e.chars().take(300).collect();
+        let name = s.provider(provider).map_or_else(|| provider.clone(), |p| p.name);
+        let note = if llm::refused(&e).is_some() {
+            format!("\n\n{}", llm::for_people(&name, &role.role, &e, "ask again"))
+        } else {
+            format!("\n\nI couldn't get an answer from `{model}`: {e}")
+        };
         text.push_str(&note);
         s.bus.send_many(&to, Event::MessageDelta {
             message_id: reply_id.clone(),

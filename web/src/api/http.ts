@@ -226,6 +226,10 @@ export class HttpApi implements KompanionApi {
   restoreTaskCopy(id: string, point: string, allow: boolean) { return this.request<{ needsAllow?: boolean; text?: string }>("POST", `/tasks/${encodeURIComponent(id)}/copy/restore`, { point, allow }); }
   shipTask(id: string, title: string, body: string, pr: boolean, allow: boolean) { return this.request<import("../views/changes").ShipSaid>("POST", `/tasks/${encodeURIComponent(id)}/ship`, { title, body, pr, allow }); }
   stopChat(id: string) { return this.request<void>("POST", `/chats/${encodeURIComponent(id)}/stop`); }
+  browseFolders(machineId: string, path: string) {
+    return this.request<import("../views/firstwork").Folders>("POST", `/machines/${encodeURIComponent(machineId)}/browse`, { path });
+  }
+  async hasWindowsRunner() { return (await fetch(`${this.base}/download/kompanion-runner.exe.sha256`)).ok; }
   checkFolder(machineId: string, path: string) {
     return this.request<{ state: "ok" | "nogrant" | "missing" | "notfolder" | "noanswer"; path: string; folders?: string[]; files?: number; message?: string }>("POST", `/machines/${encodeURIComponent(machineId)}/folder`, { path });
   }

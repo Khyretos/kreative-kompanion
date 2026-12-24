@@ -4,6 +4,8 @@
 /* Compact: the step and its computer on one line, the buttons on one row (Kees: no one-element rows). */
 .pc-action .pc-line { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; }
 .pc-action .pc-line .chip { margin-left: auto; }
+.pc-action > * { min-width: 0; } /* a long folder path wraps: on a phone it cut the card's right side off */
+.pc-action .pc-line strong, .pc-action > .small { min-width: 0; overflow-wrap: anywhere; }
 .pc-action .actions .btn { flex: 0 1 auto; }
 /* Headers: a dark tint of the kind colour with a coloured accent and bright text, never a light
    fill with dark text (Kees, 2026-10-05: "I like my text bright"). --kind is set inline. */

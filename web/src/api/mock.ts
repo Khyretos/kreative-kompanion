@@ -90,7 +90,7 @@ const chats: Chat[] = [
   { id: "c-nohboard", title: "Wayland input capture", projectId: "p-nohboard", updatedAt: ago(60 * 24 * 4) },
   { id: "c-blender", title: "Blender scene", updatedAt: ago(60 * 24 * 5) },
   { id: "c-sources", title: "Sourced answer", updatedAt: ago(60 * 24 * 6) },
-  { id: "c-modules", title: "Write unit tests for ModuleLoader", projectId: "p-kk", updatedAt: ago(60 * 24 * 7) },
+  { id: "c-modules", title: "Write unit tests for ModuleLoader", projectId: "p-kk", updatedAt: ago(60 * 24 * 7), machineId: "soucouyant" },
   { id: "c-loose", title: "Which local model next?", updatedAt: ago(60 * 3) },
 ];
 
@@ -191,6 +191,10 @@ const messages: Message[] = [
   },
 ];
 
+const demoTests = (): Partial<Task> => {
+  const tests = (new URLSearchParams(location.search).get("tests") ?? "passed") as Task["tests"];
+  return tests === "failed" ? { tests, state: "needs_input", progress: 0.85, step: "the test `loads_twice` fails" } : { tests };
+};
 const tasks: Task[] = [
   {
     id: "t1", projectId: "p-kk", title: "Add a --vk-validation flag and setting",
@@ -224,6 +228,8 @@ const tasks: Task[] = [
     id: "t2", projectId: "p-kk", title: "Write unit tests for ModuleLoader",
     state: "in_review", progress: 0.9, step: "11 of 11 tests pass", role: "reviewer",
     model: "DeepSeek", runner: "soucouyant (Linux)", workspace: "Container · 2 cores · 4 GB", chatId: "c-modules", branch: DEMO_BRANCH,
+    // ?demo&tests=none, failed or check: what the route says about its tests.
+    ...demoTests(),
     events: [
       { kind: "diff", at: ago(13), file: "tests/CMakeLists.txt", added: 2, removed: 1 },
       { kind: "diff", at: ago(12), file: "tests/ModuleLoaderTests.cpp", added: 118, removed: 0 },
@@ -405,6 +411,8 @@ const replies = [
   "Got it. I made that a task for Qwen with a small, self-contained scope. If it fails review I will write the lesson into the matching skill so the next attempt starts smarter.",
 ];
 
+/** Prompt "no credit demo": what the server writes when the model of a role refuses (llm.rs, for_people). */
+const REFUSED_REPLY = "**Claude can't answer: its credit ran out.** [Choose another model](#settings=roles) for the orchestrator role, then ask again.\n\nClaude answered 400 (the credit ran out): Your credit balance is too low to access the Anthropic API.";
 // ARTIFACTS: a reply with an HTML page and a long code block, for the side pane (prompt: "artifact demo").
 const ARTIFACT_HTML = `<!doctype html>
 <html lang="en">
@@ -447,6 +455,10 @@ if (typeof location !== "undefined" && new URLSearchParams(location.search).has(
   messages.push({ id: "m-shared-1", chatId: "c-shared", author: "user", at: ago(41), text: "Which plants sell best?" });
   members["p-shared"] = [{ userId: "u-me", name: "kees", role: "viewer", you: true }];
 }
+
+/** The folders of the demo computer. */
+const DEMO_FOLDERS: Record<string, string[]> = { "/": ["home"], "/home": ["kees"], "/home/kees": ["notes", "projects"], "/home/kees/projects": ["kk-engine", "kompanion"],
+  "/home/kees/projects/kk-engine": ["games", "src"], "/home/kees/projects/kompanion": ["server", "web"], "/home/kees/notes": [] };
 
 export class MockApi implements KompanionApi {
   private listeners = new Set<(ev: ServerEvent) => void>();
@@ -930,7 +942,13 @@ export class MockApi implements KompanionApi {
     return structuredClone(projectId ? tasks.filter((t) => t.projectId === projectId) : tasks);
   }
   async listProviders() { return structuredClone(providers); }
-  async listMachines() { return structuredClone(machines); }
+  async listMachines() {
+    // ?demo&first=1&pc=none: no computer is connected until the third look.
+    const pc = new URLSearchParams(location.search).get("pc"); // none: it connects after a while; never: it does not
+    if (pc === "never" || (pc === "none" && this.waited++ < 2)) return [];
+    return structuredClone(machines);
+  }
+  private waited = 0;
   async today(): Promise<DaySummary> {
     return { tasks: 41, localTokens: 2_140_000, cloudTokens: 182_000, cloudCostEur: 0.09, energyKwh: 1.4 };
   }
@@ -1424,10 +1442,17 @@ export class MockApi implements KompanionApi {
     setTimeout(() => { demoAgents = demoAgents.filter((a) => a.id !== chatId); this.emit({ type: "changed", what: "agents" }); }, 600);
   }
   /** Demo computers: /home/kees and its projects exist, everything else is missing. */
+  async browseFolders(_machineId: string, path: string) {
+    await new Promise((r) => setTimeout(r, 150));
+    const p = path.replace(/\/+$/, "") || (path ? "/" : "/home/kees");
+    if (!(p in DEMO_FOLDERS)) throw new Error("soucouyant: that folder is not there.");
+    const at = p === "/" ? "" : p;
+    return { path: p, parent: p === "/" ? null : p.slice(0, p.lastIndexOf("/")) || "/", folders: DEMO_FOLDERS[p].map((name) => ({ name, path: `${at}/${name}` })), more: false };
+  }
+  async hasWindowsRunner() { return new URLSearchParams(location.search).get("windows") !== "none"; }
   async checkFolder(_machineId: string, path: string) {
     await new Promise((r) => setTimeout(r, 150));
-    const tree: Record<string, string[]> = { "/": ["home"], "/home": ["kees"], "/home/kees": ["projects", "notes"], "/home/kees/projects": ["kk-engine", "kompanion"],
-      "/home/kees/projects/kk-engine": ["src", "games"], "/home/kees/projects/kompanion": ["server", "web"], "/home/kees/notes": [] };
+    const tree = DEMO_FOLDERS;
     const p = path.replace(/\/+$/, "") || "/";
     return p in tree ? { state: "ok" as const, path: p, folders: tree[p], files: 3 }
       : { state: "missing" as const, path: p, message: `Folder not found on soucouyant: ${p}` };
@@ -1589,7 +1614,7 @@ export class MockApi implements KompanionApi {
     this.emit({ type: "message", message: structuredClone(reply) });
     afterReply?.();
 
-    const full = /artifact demo/i.test(text) ? ARTIFACT_REPLY : replies[this.replyIndex++ % replies.length];
+    const full = /artifact demo/i.test(text) ? ARTIFACT_REPLY : /no credit demo/i.test(text) ? REFUSED_REPLY : replies[this.replyIndex++ % replies.length];
     for (const word of full.split(/(?<=\s)/)) {
       await wait(35);
       reply.text += word;

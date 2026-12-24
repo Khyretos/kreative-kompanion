@@ -308,7 +308,7 @@ pub fn summary(job: &Value) -> String {
             format!("{} {} with {}", s("action"), names.join(", "), s("manager"))
         }
         "reload" => format!("reload {}", s("what")),
-        "task_tree" => format!("Give the task its own copy of {} (git worktree and branch)", s("folder")),
+        "task_tree" => format!("Give the task its own copy of {} (git worktree and branch), with saved points to go back to", s("folder")),
         "system_info" => "Show system info".to_string(),
         super::spawn::NAME => super::spawn::summary(job),
         other => format!("Run {other}"),
@@ -361,6 +361,16 @@ pub fn runner_models(version: Option<&str>) -> bool {
     runner_at_least(version, (0, 6, 11))
 }
 
+/// SOLO-01: runners from 0.6.12 on can list the folders the user can pick from.
+pub fn runner_browses(version: Option<&str>) -> bool {
+    runner_at_least(version, (0, 6, 12))
+}
+
+/// UNDO-01: runners from 0.6.12 on save a point with only the write right.
+pub fn runner_saves_plainly(version: Option<&str>) -> bool {
+    runner_at_least(version, (0, 6, 12))
+}
+
 /// IMAGE-02: the job the computer runs. `send_image` is a `read_image` there: the picture is read
 /// on the computer, and the server puts it in the chat.
 pub fn runner_job(job: &Value) -> Value {
@@ -385,7 +395,8 @@ pub fn grant_for(job: &Value) -> Option<(String, Vec<&'static str>)> {
         "list_dir" => Some((path()?, vec!["read"])),
         "write_file" | "edit_file" => Some((parent(&path()?), vec!["write"])),
         "shell" => Some((job["cwd"].as_str().filter(|p| safe(p))?.to_string(), vec!["shell"])),
-        "task_tree" => Some((job["folder"].as_str().filter(|p| safe(p))?.to_string(), vec!["write", "shell"])),
+        // UNDO-01: a saved point is only written; the computer refuses it where git would start a program.
+        "task_tree" => Some((job["folder"].as_str().filter(|p| safe(p))?.to_string(), if job["action"] == "save" { vec!["write"] } else { vec!["write", "shell"] })),
         "service" => Some(("system".into(), vec!["services"])),
         "package" => {
             let changes = matches!(job["action"].as_str(), Some("install" | "remove"));
@@ -399,6 +410,11 @@ pub fn grant_for(job: &Value) -> Option<(String, Vec<&'static str>)> {
 
 /// The folder a path is in ("/" for top-level files).
 fn parent(path: &str) -> String {
+    if machine_stats::paths::looks_windows(path) {
+        // Rust on the server splits at "/" only. The root of a drive keeps its last mark.
+        let at = path.rfind(['\\', '/']).unwrap_or(0);
+        return path[..if path[..at].ends_with(':') { at + 1 } else { at }].to_string();
+    }
     std::path::Path::new(path).parent().map(|p| p.to_string_lossy().into_owned()).filter(|p| !p.is_empty()).unwrap_or_else(|| "/".into())
 }
 
@@ -412,7 +428,7 @@ pub fn picture_path_ok(path: &str) -> bool {
 
 /// Absolute and without `..` components.
 fn safe(path: &str) -> bool {
-    path.starts_with('/') && !path.split('/').any(|c| c == "..")
+    machine_stats::paths::folder_ok(path)
 }
 
 #[cfg(test)]
@@ -474,8 +490,16 @@ mod tests {
         let job = json!({"tool": "task_tree", "action": "ensure", "folder": "/home/k/app", "name": "x-1"});
         assert_eq!(grant_for(&job), Some(("/home/k/app".into(), vec!["write", "shell"])));
         assert_eq!(grant_for(&json!({"tool": "task_tree", "folder": "/home/k/../x"})), None);
+        assert_eq!(grant_for(&json!({"tool": "task_tree", "action": "save", "folder": "/home/k/app"})), Some(("/home/k/app".into(), vec!["write"])), "a point runs no commands");
+        assert_eq!(grant_for(&json!({"tool": "task_tree", "action": "restore", "folder": "/home/k/app"})).unwrap().1, vec!["write", "shell"]);
+        assert!(summary(&job).contains("saved points"), "the yes to the copy covers them, so the card must say so");
+        let file = |p: &str| grant_for(&json!({"tool": "read_file", "path": p})).map(|g| g.0);
+        assert_eq!(file("C:\\Users\\k\\app\\a.py").as_deref(), Some("C:\\Users\\k\\app"));
+        assert_eq!((file("C:\\a.py").as_deref(), file("C:a.py")), (Some("C:\\"), None));
         assert!(summary(&job).contains("/home/k/app"));
         assert!(to_job("task_tree", &job).is_none() && !schema().to_string().contains("task_tree"), "only the server asks for it");
+        assert!(to_job("browse", &json!({"path": "/"})).is_none() && !schema().to_string().contains("browse"), "only the user's own button asks for it");
+        assert!(!runner_browses(Some("0.6.11")) && runner_browses(Some("0.6.12")));
         assert!(!runner_copies(None) && !runner_copies(Some("0.6.5")) && runner_copies(Some("0.6.6")));
         assert!(!runner_points(Some("0.6.7")) && runner_points(Some("0.6.8")));
         assert!(!runner_ships(Some("0.6.8")) && runner_ships(Some("0.6.9")));
