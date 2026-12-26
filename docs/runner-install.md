@@ -120,6 +120,10 @@ A runner older than 0.6.0 cannot do this: rerun the one-line installer from Devi
 
 The server's own computer updates the same way: the image builds the runner of its commit into `/dist`, so after `docker compose up -d --build` Machines offers the new version there too.
 
+## Which Git
+
+A task gets its own copy of a project when Git is there. Tested with Git 2.39 (Debian 12) and newer. From 2.26 on nothing it uses is missing; before that, the saved points of a task give an error. Without Git, a task works in the folder itself.
+
 ## What it reads
 
 `/proc/stat`, `/proc/meminfo`, `/proc/uptime`, `/proc/loadavg`, the root

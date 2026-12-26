@@ -65,9 +65,11 @@ function testsState(t: Task, state: StopState): StopState {
   return t.tests === "passed" || t.tests === "check" ? "done" : "skip";
 }
 
-export function routeOf(t: Task): Stop[] {
+/** `asks`: a card of this task waits for the user. Then it is the user's turn, wherever the task is. */
+export function routeOf(t: Task, asks = false): Stop[] {
   const at = stage(t);
   return STOPS.map(({ id, label }, i) => {
+    if (asks && i === YOU && t.state === "running") return { id, label, state: "you", detail: "Answer the card" };
     const state = id === "checks" ? testsState(t, stopState(t, i, at)) : stopState(t, i, at);
     const known = id === "checks" && ["done", "failed", "skip"].includes(state) && t.tests ? TESTS[t.tests] : "";
     return { id, label, state, detail: known || stopDetail(t, id, state) };
