@@ -78,5 +78,13 @@
     "reason": "True: only core.excludesFile was read, not the file where Git looks by itself. Test: the_users_ignore_file_is_where_git_looks_for_it.",
     "title": "Global Ignores",
     "verdict": "bug"
+  },
+  "b527dc4f9adb": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: when bringing commits over failed once, the next command reset them away. Now commits that are ahead stay and come over with the next command; when the app committed meanwhile, they are kept under refs/left. Test: commits_that_could_not_be_brought_over_come_with_the_next_command.",
+    "title": "Lost Commits",
+    "verdict": "bug"
   }
 }
