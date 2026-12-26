@@ -1047,12 +1047,28 @@ async fn with_shield(s: &AppState, run_id: Option<&str>, mut job: Value) -> Valu
 }
 
 async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job: &Value, auto: bool, run_id: Option<&str>, budget: usize) -> String {
+    match run_step(s, user_id, chat_id, machine_id, job, auto, run_id).await {
+        Ok((_, _, Some(url))) => with_picture("The step ran. State: done.\nOutput:\nThe picture follows in the next message.", &url),
+        Ok((state, result, None)) => model_result(&state, &result, budget),
+        Err(why) => why,
+    }
+}
+
+/// KG-03: the check command of a task is a step like any other: without a standing grant the user gets a card first.
+/// The computer's (state, output), or why it did not run.
+pub async fn check(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, run_id: &str, folder: &str, command: &str) -> Result<(String, String), String> {
+    let job = json!({ "tool": "shell", "cwd": folder, "command": command });
+    run_step(s, user_id, chat_id, machine_id, &job, true, Some(run_id)).await.map(|(state, output, _)| (state, output))
+}
+
+/// (state, output, picture) of the step, or what to say when it did not run.
+async fn run_step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job: &Value, auto: bool, run_id: Option<&str>) -> Result<(String, String, Option<String>), String> {
 
     // Under a standing grant (tasks): no card, the step runs right away.
     let preapproved = auto && covered(s, machine_id, job).await;
     let (id, state) = match ask(s, user_id, chat_id, machine_id, job, &tools::summary(job), preapproved, run_id).await {
         Ok(x) => x,
-        Err(e) => return e,
+        Err(e) => return Err(e),
     };
     let always = state == "always";
 
@@ -1073,7 +1089,7 @@ async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job:
         if !given {
             set_action(s, &id, "failed", "The computer did not confirm the grant.").await;
             changed(s, user_id);
-            return "failed: the computer did not confirm the grant, so nothing was run.".into();
+            return Err("failed: the computer did not confirm the grant, so nothing was run.".into());
         }
         log_access(s, machine_id, user_id, "granted", target, if always { "always allow, 24 h" } else { "one step, 10 min" }).await;
     }
@@ -1126,10 +1142,7 @@ async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job:
     }
     set_action(s, &id, &state, &result).await;
     changed(s, user_id);
-    match picture {
-        Some(url) => with_picture("The step ran. State: done.\nOutput:\nThe picture follows in the next message.", &url),
-        None => model_result(&state, &result, budget),
-    }
+    Ok((state, result, picture))
 }
 
 /// Gives rights on a target on the computer; false when the computer did not confirm it.

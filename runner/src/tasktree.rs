@@ -163,8 +163,17 @@ fn text(p: &Path) -> Result<String, String> {
 /// True when `top` is a copy git knows, not just a folder with that name.
 pub(crate) fn is_tree(folder: &Path, top: &Path) -> bool {
     let Ok(want) = fs::canonicalize(top) else { return false };
-    git(folder, &["worktree", "list", "--porcelain", "-z"])
-        .is_ok_and(|out| out.split('\0').filter_map(|l| l.strip_prefix("worktree ")).any(|p| fs::canonicalize(p).is_ok_and(|p| p == want)))
+    copies(|args| git(folder, args)).iter().any(|p| fs::canonicalize(p).is_ok_and(|p| p == want))
+}
+
+/// The copies that git knows. `-z` needs Git 2.36; an older one gives a line for each, which only goes wrong for a folder
+/// with a line end in its name, and that one is then not found.
+fn copies(git: impl Fn(&[&str]) -> Result<String, String>) -> Vec<PathBuf> {
+    let (out, end) = match git(&["worktree", "list", "--porcelain", "-z"]) {
+        Ok(out) => (out, '\0'),
+        Err(_) => (git(&["worktree", "list", "--porcelain"]).unwrap_or_default(), '\n'),
+    };
+    out.split(end).filter_map(|l| l.strip_prefix("worktree ")).map(PathBuf::from).collect()
 }
 
 /// A place for an index of its own, next to the one of `top`. Whoever uses it removes it.
