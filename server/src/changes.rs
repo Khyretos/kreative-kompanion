@@ -238,9 +238,9 @@ pub async fn send(State(s): State<AppState>, Extension(u): Extension<User>, Path
         changed(&s, &u.id);
         return Ok(StatusCode::ACCEPTED);
     }
-    let last: Option<(Option<String>, String, bool, bool)> =
-        sqlx::query_as("SELECT check_cmd, protected, tests_may_change, shield FROM runs WHERE task_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1").bind(&id).fetch_optional(&s.db).await?;
-    let (check, protected, tests_may_change, shield) = last.unwrap_or((None, "[]".into(), false, true));
+    let last: Option<(Option<String>, String, bool, bool, bool)> =
+        sqlx::query_as("SELECT check_cmd, protected, tests_may_change, shield, review_unasked FROM runs WHERE task_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1").bind(&id).fetch_optional(&s.db).await?;
+    let (check, protected, tests_may_change, shield, review_unasked) = last.unwrap_or((None, "[]".into(), false, true, false));
     let body = taskrun::StartBody {
         machine_id: c.machine_id,
         folder: c.folder,
@@ -248,6 +248,7 @@ pub async fn send(State(s): State<AppState>, Extension(u): Extension<User>, Path
         protected: serde_json::from_str(&protected).unwrap_or_default(),
         tests_may_change,
         shield,
+        review_unasked,
         effort: None,
     };
     if let Err(e) = taskrun::start_task(&s, &u.id, &id, body, false).await {

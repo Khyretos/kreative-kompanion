@@ -21,6 +21,13 @@ test.describe("Task effort", () => {
     await expect(page.locator('form.task-run select[name="effort"]')).toHaveValue("auto");
   });
 
+  test("the Start form keeps commands in the copy, and asks before the reviewer reads", async ({ page }) => {
+    await card(page).click();
+    await expect(page.getByLabel("Keep commands inside the task's own copy")).toBeChecked();
+    await expect(page.getByLabel("The reviewer may read this task's changes without asking")).not.toBeChecked();
+    await expect(page.getByLabel("This task may change tests")).not.toBeChecked();
+  });
+
   test("a run shows the effort it used", async ({ page }) => {
     await card(page).click();
     const li = page.locator("#right .task-runs li");

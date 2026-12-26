@@ -277,6 +277,7 @@ pub async fn tick_project(s: &AppState, user_id: &str, project_id: &str) -> Vec<
             protected: vec![],
             tests_may_change: false,
             shield: true,
+            review_unasked: false,
             effort: None,
         };
         match taskrun::start_task(s, user_id, &task, body, true).await {

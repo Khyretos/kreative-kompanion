@@ -1,0 +1,44 @@
+{
+  "146d9da6f52e": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "Not so: the real path has to lie under the real top of the copy first (strip_prefix). For /etc/passwd that fails, and the answer is 'leads out of the task's own copy'. The .git rule only comes after that. Tests with links and .. are there. Tested in a_path_with_dots_leads_neither_out_of_a_copy_nor_to_its_git. That test also led to a stricter check: each folder on the way is now looked up on the disk.",
+    "title": "Path traversal vulnerability",
+    "verdict": "false_positive"
+  },
+  "2a632321e532": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "On purpose: only the link goes, never what it points to. That can be a folder of the user, and deleting it would be the very harm this prevents. Real folders on the way stay as they are. Tested in clearing_the_way_removes_links_and_nothing_they_lead_to.",
+    "title": "Incomplete symlink cleanup",
+    "verdict": "false_positive"
+  },
+  "3560764c14dd": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/tools.rs",
+    "reason": "It is there: the Shell arm calls shield::stays with the asked and the real folder, right after the rights are checked and before anything runs. Tested in a_command_does_not_start_behind_a_link_out_of_the_copy.",
+    "title": "Missing symlink validation in shell execution",
+    "verdict": "false_positive"
+  },
+  "846606701b31": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "30db712",
+    "path": "runner/src/tasktree.rs",
+    "reason": "Right, tried with Git 2.39.5: unknown option. The attributes of the coming commit are now read through an index of its own (read-tree, then check-attr --cached), which every Git knows.",
+    "title": "Git Compatibility",
+    "verdict": "bug"
+  },
+  "8c4e1cd87b84": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "30db712",
+    "path": "runner/src/tasktree.rs",
+    "reason": "Right, tried: such a name removed another copy with open work. The name is now checked before anything else; test a_forced_remove_with_a_strange_name_removes_nothing.",
+    "title": "Skipped Name Check",
+    "verdict": "bug"
+  }
+}

@@ -233,8 +233,8 @@ export class HttpApi implements KompanionApi {
   checkFolder(machineId: string, path: string) {
     return this.request<{ state: "ok" | "nogrant" | "missing" | "notfolder" | "noanswer"; path: string; folders?: string[]; files?: number; message?: string }>("POST", `/machines/${encodeURIComponent(machineId)}/folder`, { path });
   }
-  startTask(id: string, machineId: string, folder: string, check: string, testsMayChange = false, effort?: import("./types").Effort, shield = true) {
-    return this.request<void>("POST", `/tasks/${encodeURIComponent(id)}/start`, { machine_id: machineId, folder, check, tests_may_change: testsMayChange, effort, shield });
+  startTask(id: string, machineId: string, folder: string, check: string, testsMayChange = false, effort?: import("./types").Effort, shield = true, reviewUnasked = false) {
+    return this.request<void>("POST", `/tasks/${encodeURIComponent(id)}/start`, { machine_id: machineId, folder, check, tests_may_change: testsMayChange, effort, shield, review_unasked: reviewUnasked });
   }
   listActivity() { return this.request<import("../views/activity").ActivityItem[]>("GET", "/activity"); }
   getCapabilities() { return this.request<import("../views/capabilities").Capabilities>("GET", "/capabilities"); }

@@ -401,7 +401,7 @@ pub fn grant_for(job: &Value) -> Option<(String, Vec<&'static str>)> {
         "write_file" | "edit_file" => Some((parent(&path()?), vec!["write"])),
         "shell" => Some((job["cwd"].as_str().filter(|p| safe(p))?.to_string(), vec!["shell"])),
         // UNDO-01: a saved point is only written; the computer refuses it where git would start a program.
-        "task_tree" => Some((job["folder"].as_str().filter(|p| safe(p))?.to_string(), if job["action"] == "save" { vec!["write"] } else { vec!["write", "shell"] })),
+        "task_tree" => Some((job["folder"].as_str().filter(|p| safe(p))?.to_string(), match job["action"].as_str() { Some("save") => vec!["write"], Some("review") => vec!["read"], _ => vec!["write", "shell"] })),
         "service" => Some(("system".into(), vec!["services"])),
         "package" => {
             let changes = matches!(job["action"].as_str(), Some("install" | "remove"));
@@ -496,6 +496,7 @@ mod tests {
         assert_eq!(grant_for(&job), Some(("/home/k/app".into(), vec!["write", "shell"])));
         assert_eq!(grant_for(&json!({"tool": "task_tree", "folder": "/home/k/../x"})), None);
         assert_eq!(grant_for(&json!({"tool": "task_tree", "action": "save", "folder": "/home/k/app"})), Some(("/home/k/app".into(), vec!["write"])), "a point runs no commands");
+        assert_eq!(grant_for(&json!({"tool": "task_tree", "action": "review", "folder": "/home/k/app"})), Some(("/home/k/app".into(), vec!["read"])), "the reviewer only reads");
         assert_eq!(grant_for(&json!({"tool": "task_tree", "action": "restore", "folder": "/home/k/app"})).unwrap().1, vec!["write", "shell"]);
         assert!(summary(&job).contains("saved points"), "the yes to the copy covers them, so the card must say so");
         let file = |p: &str| grant_for(&json!({"tool": "read_file", "path": p})).map(|g| g.0);
