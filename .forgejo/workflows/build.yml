@@ -43,6 +43,10 @@ jobs:
           # test (nextest can't run them); server and runner are binaries, so
           # only machine-stats has any.
           export RUSTFLAGS="-C link-arg=-fuse-ld=mold"
+          # One job at a time in this folder: another one could empty it, or put its own test program in the place of ours.
+          exec 9>/cache/target/.in-use
+          for _ in $(seq 240); do flock -n 9 && break; sleep 5; done
+          flock -n 9 || { echo "Another job has used the build folder for 20 minutes."; exit 1; }
           # Start the target dir over when it passes 8 GB, so the cache can't fill the disk.
           [ "$(du -sm /cache/target | cut -f1)" -lt 8000 ] || rm -rf /cache/target/*
           mkdir /src && cd /src && git init -q .
@@ -134,6 +138,10 @@ jobs:
           apk add --no-cache -q git musl-dev mold cargo-nextest python3
           # mold and nextest as in the server job (the runner is a binary: no doctests).
           export RUSTFLAGS="-C link-arg=-fuse-ld=mold"
+          # One job at a time in this folder: another one could empty it, or put its own test program in the place of ours.
+          exec 9>/cache/target/.in-use
+          for _ in $(seq 240); do flock -n 9 && break; sleep 5; done
+          flock -n 9 || { echo "Another job has used the build folder for 20 minutes."; exit 1; }
           # Start the target dir over when it passes 8 GB, so the cache can't fill the disk.
           [ "$(du -sm /cache/target | cut -f1)" -lt 8000 ] || rm -rf /cache/target/*
           mkdir /src && cd /src && git init -q .
@@ -166,6 +174,10 @@ jobs:
             rust:1-bookworm sh -eu <<'BUILD'
           apt-get update -qq >/dev/null && apt-get install -y -qq git gcc-mingw-w64-x86-64 >/dev/null
           rustup target add x86_64-pc-windows-gnu >/dev/null 2>&1
+          # One job at a time in this folder: another one could empty it, or put its own test program in the place of ours.
+          exec 9>/cache/target/.in-use
+          for _ in $(seq 240); do flock -n 9 && break; sleep 5; done
+          flock -n 9 || { echo "Another job has used the build folder for 20 minutes."; exit 1; }
           # Start the target dir over when it passes 8 GB, so the cache can't fill the disk.
           [ "$(du -sm /cache/target | cut -f1)" -lt 8000 ] || rm -rf /cache/target/*
           mkdir /src && cd /src && git init -q .
