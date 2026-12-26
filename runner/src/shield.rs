@@ -115,7 +115,7 @@ fn run_by(program: &str, copy: &Copy, cwd: &Path, command: &str, envs: &[(String
     let mut done = crate::proc::run_cmd(program, &args(&shield, &["sh", "-c", "exec sh -c \"$1\"", "sh", command]), None, &[], secs);
     if let Err(e) = take_over(program, copy, &branch, &tip, &args(&at_top, &["timeout", "-k", "5", EXPORT_SECS, "sh", "-c", EXPORT, "sh", &tip, &branch, &objects])) {
         done.ok = false;
-        done.output = format!("The new commits could not be taken over into the task's branch: {e}\n{}", done.output);
+        done.output = format!("The new commits could not be taken over into the task's branch, the next command tries it again: {e}\n{}", done.output);
     }
     done
 }
@@ -161,12 +161,18 @@ impl Drop for Turn {
 /// $1 the last commit of the task's branch in the project, $2 that branch, $3 the commands' own Git folder.
 /// First what a stopped or strange command left: locks, and things that are no file where Git would wait for them forever.
 /// Then the runner may have moved the branch (a commit from the app, work of another task): the commands' own Git follows it.
-/// When it did not move, files, staged work and where HEAD is stay as they are.
+/// When it did not move, files, staged work and where HEAD is stay as they are, also when the commands' own branch is ahead:
+/// then the last commits could not be brought over, and that is tried again after this command. When both went on, the
+/// commands' commits stay under refs/left.
 /// The first time there is no list of files yet (the index): without one, Git would take every file for deleted.
 const SYNC: &str = r#"find "$3" -path "$3/objects" -prune -o -name '*.lock' -type f -exec rm -f {} +
 find "$3/refs" ! -type f ! -type d -exec rm -f {} +
 [ -f "$3/HEAD" ] && git rev-parse --git-dir >/dev/null 2>&1 || { rm -rf "$3/HEAD"; echo "ref: $2" >"$3/HEAD"; }
-[ -f "$3/index" ] && [ "$(git rev-parse -q --verify "$2^{commit}")" = "$1" ] && exit 0
+b=$(git rev-parse -q --verify "$2^{commit}")
+if [ -n "$b" ]; then
+    [ -f "$3/index" ] && git merge-base --is-ancestor "$1" "$b" && exit 0
+    git merge-base --is-ancestor "$b" "$1" || git update-ref "refs/left/$b" "$b"
+fi
 git symbolic-ref HEAD "$2" && git reset -q "$1" >/dev/null"#;
 
 /// The new commits: their last one on a line, then a pack with everything the project does not have yet.
