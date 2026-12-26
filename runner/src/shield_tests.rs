@@ -345,6 +345,55 @@ mod real {
         let now = head(&copy);
         sh(&copy, "d=$(git rev-parse --git-dir); echo rubbish > $d/HEAD");
         assert_eq!(head(&copy), now);
+        ok(&copy, "git status --porcelain");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn looking_at_another_commit_does_not_move_the_tasks_branch() {
+        let (base, copy) = start("look");
+        ok(&copy, "echo two > b.txt && git add b.txt && git commit -q -m 'Add b'");
+        let tip = head(&copy);
+        for away in ["git checkout -q main", "git checkout -q kompanion/t1 && git checkout -q HEAD~1", "git checkout -q --detach main"] {
+            ok(&copy, away);
+            assert_eq!(head(&copy), tip, "{away}");
+        }
+        ok(&copy, "git checkout -q kompanion/t1 && test -f b.txt");
+        // Work on a branch of its own on top comes along, and the next commands go on from there.
+        ok(&copy, "git checkout -q -b fix && echo three > c.txt && git add c.txt && git commit -q -m 'Add c'");
+        ok(&copy, "echo four > d.txt && git add d.txt && git commit -q -m 'Add d'");
+        assert_eq!(git(&copy.folder, &["log", "--format=%s", "main..kompanion/t1"]).unwrap(), "Add d\nAdd c\nAdd b");
+        // Going back on the branch itself is meant.
+        ok(&copy, "git checkout -q kompanion/t1 && git reset -q --hard HEAD~1");
+        assert_eq!(git(&copy.folder, &["log", "--format=%s", "main..kompanion/t1"]).unwrap(), "Add c\nAdd b");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_lock_that_a_stopped_command_left_stops_nothing() {
+        let (base, copy) = start("lock");
+        ok(&copy, "echo two > b.txt; d=$(git rev-parse --git-dir); touch $d/index.lock $d/HEAD.lock $d/refs/heads/x.lock");
+        assert!(crate::tasktree::ship::commit(&copy.folder, "t1", "From the app").unwrap());
+        assert_eq!(ok(&copy, "git log -1 --format=%s; git status --porcelain"), "From the app");
+        // While another command runs in the copy, its lock is not touched.
+        let other = Turn::take(&copy.top);
+        ok(&copy, "touch $(git rev-parse --git-dir)/index.lock");
+        assert_eq!(ok(&copy, "ls $(git rev-parse --git-dir)/index.lock | wc -l"), "1");
+        drop(other);
+        ok(&copy, "echo three > c.txt && git add c.txt && git commit -q -m 'Add c'");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_git_folder_that_makes_git_wait_does_not_hold_the_runner() {
+        let (base, copy) = start("wait");
+        let (now, begun) = (head(&copy), std::time::Instant::now());
+        let r = sh(&copy, "d=$(git rev-parse --git-dir); rm $d/HEAD; mkfifo $d/HEAD");
+        assert!(!r.ok && r.output.contains("took too long"), "{}", r.output);
+        assert!(begun.elapsed().as_secs() < 25);
+        assert_eq!(head(&copy), now);
+        ok(&copy, "echo two > b.txt && git add b.txt && git commit -q -m 'Add b'");
+        assert_ne!(head(&copy), now, "the next command works again");
         let _ = fs::remove_dir_all(&base);
     }
 
