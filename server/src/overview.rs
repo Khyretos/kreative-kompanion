@@ -177,7 +177,8 @@ pub fn parse_git(output: &str) -> Option<(String, String)> {
         return None;
     }
     
-    let remote = body_lines[0].clone();
+    // A project without a remote: Git says so on the first line, and the branch still comes.
+    let remote = if body_lines[0].starts_with("error:") { String::new() } else { body_lines[0].clone() };
     let branch = body_lines[1].clone();
     
     // Drop "user:token@" between "://" and the host (only when the '@' comes before the next '/').

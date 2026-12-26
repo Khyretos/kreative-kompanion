@@ -120,7 +120,7 @@ test("the buttons: send the comments, looks good, remove the copy", () => {
 test("loading, no rights, an error, nothing changed, too much changed", () => {
   assert.match(flat(renderChanges(view({ load: "loading", files: [] }))), /Reading the changes from the computer/);
   const allow = flat(renderChanges(view({ load: "allow", files: [] })));
-  assert.match(allow, /Kompanion has no rights on <code>\/w\/app<\/code> now\./);
+  assert.match(allow, /Kompanion runs Git in <code>\/w\/app<\/code>\. It has no right to run commands there without asking\./);
   assert.match(allow, /data-action="chg-allow"[^>]*>Allow it once<\/button>/);
   const err = flat(renderChanges(view({ load: "error", files: [], error: "The computer is off <x>" })));
   assert.match(err, /role="alert"/);

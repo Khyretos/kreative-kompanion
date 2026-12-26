@@ -167,7 +167,7 @@ function where(v: OverviewView): SafeHtml {
 
   const m = w.machine;
   const git = w.git
-    ? html`<p class="ov-git nf-ico" data-nf="${NF.branch}"><span>${w.git.remote} · ${w.git.branch}</span></p>`
+    ? html`<p class="ov-git nf-ico" data-nf="${NF.branch}"><span>${w.git.remote ? `${w.git.remote} · ${w.git.branch}` : `${w.git.branch} · only on this computer`}</span></p>`
     : w.gitState === "reading" ? html`<p class="muted">Reading the git remote…</p>`
     : w.gitState === "unknown" ? html`<p class="muted">Git remote unknown while the computer is offline.</p>` : "";
   return html`

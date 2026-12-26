@@ -38,7 +38,7 @@ licence = "MIT"
 
 [[model]]
 file = "dino_v3_vit_l.safetensors"
-licence = "DINOv3 License (Meta; commercial use allowed, not OSI; accepted by Kees 2026-10-05)"
+licence = "DINOv3 License (Meta; commercial use allowed, not an open-source licence)"
 
 [[model]]
 file = "birefnet.safetensors"

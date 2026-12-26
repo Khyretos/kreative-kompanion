@@ -85,6 +85,7 @@ fn git_output_gives_remote_and_branch_without_credentials() {
     assert_eq!(parse_git("https://git.example.com/k/app.git\nmain\nexit: 0"), Some(("https://git.example.com/k/app.git".into(), "main".into())));
     assert_eq!(parse_git(concat!("https://kees", ":s3cret", "@git.example.com/k/app.git\nmain\nexit: 0")).unwrap().0, "https://git.example.com/k/app.git");
     assert_eq!(parse_git("git@github.com:k/app.git\n\nfeature/x\nexit: 0").unwrap().1, "feature/x");
+    assert_eq!(parse_git("error: No such remote 'origin'\nmain\nexit: 0"), Some((String::new(), "main".into())), "no remote is not an error to show");
     assert_eq!(parse_git("fatal: not a git repository\nexit: 128"), None);
     assert_eq!(parse_git("https://git.example.com/k/app.git\nmain"), None, "no exit code, no answer");
 }
