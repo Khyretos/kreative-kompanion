@@ -134,6 +134,36 @@ fn the_way_is_cleared_in_the_tasks_tmp_and_in_its_home() {
     let _ = fs::remove_dir_all(&base);
 }
 
+/// The runner can't look into a folder without rights, and bubblewrap can.
+#[cfg(unix)]
+#[test]
+fn a_closed_folder_hides_no_link_and_stops_no_cleaning() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let (base, _) = start("closed");
+    let (own, far) = (base.join("own"), base.join("far"));
+    fs::create_dir_all(own.join("a/b")).unwrap();
+    fs::create_dir_all(&far).unwrap();
+    fs::write(far.join("keep"), "mine").unwrap();
+    symlink(&far, own.join("a/b/link")).unwrap();
+    symlink(&far, own.join("a/other")).unwrap();
+    let close = |mode: u32| {
+        for d in ["a/b", "a", "."] {
+            fs::set_permissions(own.join(d), fs::Permissions::from_mode(mode)).unwrap();
+        }
+    };
+    close(0);
+    let args = ["--bind", "/x", "/home/ada/a/b/link/app"].map(String::from);
+    clear_way(&own, Path::new("/home/ada"), &args).unwrap();
+    assert!(fs::symlink_metadata(own.join("a/b/link")).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound));
+    fs::write(own.join("a/b/package"), "").unwrap();
+    close(0o500);
+    remove(&own).unwrap();
+    assert!(!own.exists());
+    assert_eq!(fs::read_to_string(far.join("keep")).unwrap(), "mine");
+    assert_eq!(fs::metadata(&far).unwrap().permissions().mode() & 0o700, 0o700);
+    let _ = fs::remove_dir_all(&base);
+}
+
 #[test]
 fn without_the_shield_nothing_runs() {
     let (base, copy) = start("refused");

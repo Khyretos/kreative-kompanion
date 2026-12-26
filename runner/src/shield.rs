@@ -210,7 +210,7 @@ fn prepare(copy: &Copy, branch: &str) -> Result<Parts, String> {
         return Ok(parts);
     }
     if parts.git.exists() {
-        fs::remove_dir_all(&parts.git).map_err(|e| say(&parts.git, e))?;
+        remove(&parts.git).map_err(|e| say(&parts.git, e))?;
     }
     let text = |p: &Path| p.to_str().map(str::to_string).ok_or_else(|| "the folder name is not plain text".to_string());
     // Its commits have names of the same kind as the project's, or it could not read them.
@@ -344,16 +344,52 @@ fn clear_way(own: &Path, home: &Path, args: &[String]) -> Result<(), String> {
     for w in args.windows(3).filter(|w| w[0].starts_with("--bind") || w[0].starts_with("--ro-bind")) {
         let Ok(rest) = Path::new(&w[2]).strip_prefix(home) else { continue };
         let mut at = own.to_path_buf();
+        let say = |at: &Path, e: std::io::Error| format!("{}: {e}", at.display());
         for part in rest.components() {
+            // A folder that the task closed for everyone would hide its links from the runner, and not from bubblewrap.
+            open_up(&at).map_err(|e| say(&at, e))?;
             at.push(part);
             match fs::symlink_metadata(&at) {
-                Ok(m) if m.file_type().is_symlink() => fs::remove_file(&at).map_err(|e| format!("{}: {e}", at.display()))?,
-                Ok(_) => {}
-                Err(_) => break,
+                Ok(m) if m.is_dir() => {}
+                Ok(m) if m.file_type().is_symlink() => {
+                    fs::remove_file(&at).map_err(|e| say(&at, e))?;
+                    break;
+                }
+                Ok(_) => break, // a file: nothing is behind it
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+                Err(e) => return Err(say(&at, e)),
             }
         }
     }
     Ok(())
+}
+
+/// Gives the owner of a folder its rights back. Only for what is known to be a folder: a link would be followed.
+#[cfg(unix)]
+fn open_up(folder: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = fs::symlink_metadata(folder)?.permissions().mode();
+    if mode & 0o700 == 0o700 { Ok(()) } else { fs::set_permissions(folder, fs::Permissions::from_mode((mode & 0o7777) | 0o700)) }
+}
+
+#[cfg(not(unix))]
+fn open_up(_: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
+/// Removes a folder that a task could write in, also when folders in it are read-only (the packages of Go are).
+fn remove(folder: &Path) -> std::io::Result<()> {
+    let mut to_do = vec![folder.to_path_buf()];
+    while let Some(f) = to_do.pop() {
+        if !fs::symlink_metadata(&f).is_ok_and(|m| m.is_dir()) {
+            continue;
+        }
+        open_up(&f)?;
+        for e in fs::read_dir(&f)?.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())) {
+            to_do.push(e.path());
+        }
+    }
+    fs::remove_dir_all(folder)
 }
 
 /// Whether commands of this task ran behind the shield, also when its copy is gone since. Then its files and its branch
@@ -413,9 +449,9 @@ pub fn forget(folder: &Path, name: &str) {
     let ready = at.join("git").join(format!("{name}.ready"));
     let _ = fs::rename(ready, at.join("git").join(format!("{name}.was")));
     let _ = fs::remove_file(at.join("git").join(format!("{name}.link")));
-    let _ = fs::remove_dir_all(at.join("git").join(name));
-    let _ = fs::remove_dir_all(at.join("tmp").join(name));
-    let _ = fs::remove_dir_all(at.join("home").join(name));
+    let _ = remove(&at.join("git").join(name));
+    let _ = remove(&at.join("tmp").join(name));
+    let _ = remove(&at.join("home").join(name));
 }
 
 #[cfg(test)]
