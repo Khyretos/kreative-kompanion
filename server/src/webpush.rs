@@ -88,12 +88,27 @@ pub fn encrypt_with(as_secret: &SecretKey, salt: [u8; 16], ua_public: &[u8], aut
     Ok(body)
 }
 
-/// RFC 8292: the Authorization header for a push to `endpoint`, valid 12 hours.
-pub fn vapid_header(key: &SigningKey, endpoint: &str, subject: &str, now_unix: i64) -> anyhow::Result<String> {
+/// RFC 8292: who a push service may contact about this server's pushes: its own https address, else the
+/// sender of its mails, else nobody. Never the makers of Kompanion: they don't run this server.
+pub fn contact(public_url: Option<&str>, mail_from: &str) -> Option<String> {
+    if let Some(u) = public_url.filter(|u| u.starts_with("https://")) {
+        return Some(u.into());
+    }
+    // "Name <a@b.c>" or just the address.
+    let address = mail_from.rsplit_once('<').map_or(mail_from, |(_, a)| a.trim_end().trim_end_matches('>')).trim();
+    address.contains('@').then(|| format!("mailto:{address}"))
+}
+
+/// RFC 8292: the Authorization header for a push to `endpoint`, valid 12 hours. `sub` is optional there.
+pub fn vapid_header(key: &SigningKey, endpoint: &str, subject: Option<&str>, now_unix: i64) -> anyhow::Result<String> {
     let u = reqwest::Url::parse(endpoint)?;
     let aud = format!("{}://{}", u.scheme(), u.host_str().unwrap_or(""));
     let head = B64.encode(br#"{"typ":"JWT","alg":"ES256"}"#);
-    let claims = B64.encode(json!({ "aud": aud, "exp": now_unix + 12 * 3600, "sub": subject }).to_string());
+    let mut claims = json!({ "aud": aud, "exp": now_unix + 12 * 3600 });
+    if let Some(sub) = subject {
+        claims["sub"] = json!(sub);
+    }
+    let claims = B64.encode(claims.to_string());
     let signed = format!("{head}.{claims}");
     let sig: Signature = key.sign(signed.as_bytes());
     Ok(format!("vapid t={signed}.{}, k={}", B64.encode(sig.to_bytes()), public_b64(key)))
@@ -175,7 +190,11 @@ pub fn notify(db: SqlitePool, user_id: String, payload: String) {
             Ok(k) => k,
             Err(e) => return tracing::warn!("web push key: {e:#}"),
         };
-        let subject = crate::notify::PUBLIC_URL.get().cloned().filter(|u| u.starts_with("https://")).unwrap_or_else(|| "mailto:kompanion@kreative-kompas.com".into());
+        let mail_from = match crate::mail::from_env(&|k| std::env::var(k).ok()) {
+            Some(m) => m.from,
+            None => crate::admin::load(&db).await.map(|st| st.smtp_from).unwrap_or_default(),
+        };
+        let subject = contact(crate::notify::PUBLIC_URL.get().map(String::as_str), &mail_from);
         let client = crate::http().timeout(std::time::Duration::from_secs(10)).build().unwrap_or_default();
         for (endpoint, p256dh, auth) in subs {
             if !endpoint_allowed(&endpoint) {
@@ -188,7 +207,7 @@ pub fn notify(db: SqlitePool, user_id: String, payload: String) {
                     }
                 };
                 let body = encrypt_with(&as_secret, random::<16>(), &B64.decode(&p256dh)?, &B64.decode(&auth)?, payload.as_bytes())?;
-                let auth_header = vapid_header(&key, &endpoint, &subject, time::OffsetDateTime::now_utc().unix_timestamp())?;
+                let auth_header = vapid_header(&key, &endpoint, subject.as_deref(), time::OffsetDateTime::now_utc().unix_timestamp())?;
                 let r = client
                     .post(&endpoint)
                     .header("TTL", "86400")

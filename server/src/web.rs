@@ -12,16 +12,17 @@ pub fn html_text(html: &str) -> String {
     
     // Remove <script>...</script> and <style>...</style> blocks (case-insensitive)
     loop {
-        let lower = s.to_lowercase();
+        // ASCII lowercasing keeps byte offsets, so positions in `lower` slice `s`.
+        let lower = s.to_ascii_lowercase();
         if let Some(idx_start) = lower.find("<script") {
-            if let Some(idx_end) = s[idx_start..].to_lowercase().find("</script>") {
+            if let Some(idx_end) = lower[idx_start..].find("</script>") {
                 let end = idx_start + idx_end + "</script>".len();
                 s.replace_range(idx_start..end, "");
                 continue;
             }
         }
         if let Some(idx_start) = lower.find("<style") {
-            if let Some(idx_end) = s[idx_start..].to_lowercase().find("</style>") {
+            if let Some(idx_end) = lower[idx_start..].find("</style>") {
                 let end = idx_start + idx_end + "</style>".len();
                 s.replace_range(idx_start..end, "");
                 continue;

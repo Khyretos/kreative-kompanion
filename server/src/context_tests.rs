@@ -202,13 +202,13 @@ async fn a_long_chat_is_summarised_before_the_answer_and_the_newest_go_word_for_
     let s = state(db().await, &fake_model(Some("Summary of the start.")).await);
     // 8 messages of ~6,000 characters: only 4 fit the 24,000 budget.
     add_messages(&s.db, 8, 6_000).await;
-    let (history, x) = crate::api::history_for(&s, "u1", "c1", &role(), &["u1".to_string()], "r1").await;
+    let (history, x, _) = crate::api::history_for(&s, "u1", "c1", &role(), &["u1".to_string()], "r1").await;
     let x = x.expect("a summary was made");
     assert_eq!(x.messages, 6);
     assert_eq!(history.len(), 2);
     assert!(history[0].1.starts_with("message 6") && history[1].1.starts_with("message 7"));
     // The next answer needs no new summary: nothing fell out since.
-    let (history, y) = crate::api::history_for(&s, "u1", "c1", &role(), &["u1".to_string()], "r2").await;
+    let (history, y, _) = crate::api::history_for(&s, "u1", "c1", &role(), &["u1".to_string()], "r2").await;
     assert_eq!((history.len(), y.map(|y| y.messages)), (2, Some(6)));
     let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM calls WHERE reason = ?").bind(SUMMARY_REASON).fetch_one(&s.db).await.unwrap();
     assert_eq!(n, 1);
@@ -218,10 +218,21 @@ async fn a_long_chat_is_summarised_before_the_answer_and_the_newest_go_word_for_
 async fn when_the_summary_fails_the_newest_that_fit_still_go() {
     let s = state(db().await, &fake_model(None).await);
     add_messages(&s.db, 8, 6_000).await;
-    let (history, x) = crate::api::history_for(&s, "u1", "c1", &role(), &["u1".to_string()], "r1").await;
+    let (history, x, _) = crate::api::history_for(&s, "u1", "c1", &role(), &["u1".to_string()], "r1").await;
     assert!(x.is_none());
     assert_eq!(history.len(), 3, "three of ~6,010 characters fit 24,000");
     assert!(history[2].1.starts_with("message 7"));
+}
+
+#[tokio::test]
+async fn messages_that_cannot_be_read_are_reported() {
+    let s = state(db().await, &fake_model(None).await);
+    add_messages(&s.db, 2, 10).await;
+    let (history, _, unread) = crate::api::history_for(&s, "u1", "c1", &role(), &["u1".to_string()], "r1").await;
+    assert_eq!((history.len(), unread), (2, false));
+    sqlx::query("ALTER TABLE messages RENAME TO messages_gone").execute(&s.db).await.unwrap();
+    let (history, _, unread) = crate::api::history_for(&s, "u1", "c1", &role(), &["u1".to_string()], "r2").await;
+    assert_eq!((history.len(), unread), (0, true));
 }
 
 #[tokio::test]
@@ -229,7 +240,7 @@ async fn near_a_full_window_half_of_a_short_chat_is_summarised() {
     let s = state(db().await, &fake_model(Some("Short summary.")).await);
     add_messages(&s.db, 10, 10).await;
     log(&s, "You sent a message in this chat.", 8_500, "2026-10-24T11:00:00Z").await;
-    let (history, x) = crate::api::history_for(&s, "u1", "c1", &role(), &["u1".to_string()], "r1").await;
+    let (history, x, _) = crate::api::history_for(&s, "u1", "c1", &role(), &["u1".to_string()], "r1").await;
     assert_eq!((history.len(), x.map(|x| x.messages)), (5, Some(5)));
 }
 

@@ -66,7 +66,7 @@ test("removing a copy with open work asks first, and names what goes away", asyn
 
 test("without rights it asks once, and back leads to the task", async ({ page }) => {
   await open(page, "&changes=allow");
-  await expect(page.locator("#changes")).toContainText("Kompanion has no rights on");
+  await expect(page.locator("#changes")).toContainText("Kompanion runs Git in");
   await page.getByRole("button", { name: "Allow it once" }).click();
   await expect(page.locator("#changes .chg-file")).toHaveCount(2);
   await page.getByRole("button", { name: "Back to the task" }).click();
