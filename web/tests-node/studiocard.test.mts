@@ -12,8 +12,10 @@ const out = await build({
   logLevel: "silent",
 });
 const code = out.outputFiles[0].text;
-const { runCard } = (await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"))) as {
+const { runCard, renderStudioMake, renderStudioLibrary } = (await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"))) as {
   runCard: (r: unknown, typeLabel: string, projects: unknown[], sentTo: string[], picked?: boolean) => { toString(): string };
+  renderStudioMake: (types: undefined, form: unknown, ...rest: unknown[]) => { toString(): string };
+  renderStudioLibrary: (types: undefined, runs: undefined, projects: unknown[], sent: object, picked: string[], hidden: string[], sides: object, failedToLoad: boolean) => { toString(): string };
 };
 
 function card(files: string[]): string {
@@ -37,4 +39,14 @@ test("a 3D run without a .glb shows no 3D buttons", () => {
   assert.doesNotMatch(h, /data-action="studio-3d"/);
   assert.doesNotMatch(h, /Download \.glb/);
   assert.doesNotMatch(h, /download=/);
+});
+
+test("a Studio that could not be loaded says so and offers to try again", () => {
+  const make = (error?: string) => renderStudioMake(undefined, { type: "", size: "", count: 1, busy: false, error }, "", "", "", "", false, "", "").toString();
+  assert.match(make(), /Loading the image types/);
+  assert.match(make("Studio could not be loaded: offline"), /role="alert">Studio could not be loaded: offline<[^]*data-action="studio"/);
+  assert.doesNotMatch(make("offline"), /Loading/);
+  const results = (failed: boolean) => renderStudioLibrary(undefined, undefined, [], {}, [], [], {}, failed).toString();
+  assert.match(results(false), /Loading your results/);
+  assert.match(results(true), /could not be loaded/);
 });

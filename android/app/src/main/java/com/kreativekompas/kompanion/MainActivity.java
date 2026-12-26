@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Build.VERSION;
 import android.os.Bundle;
+import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -159,5 +160,15 @@ public final class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         CookieManager.getInstance().flush();
+    }
+
+    /** The page stops with its screen; a rebuilt screen loads its own. */
+    @Override
+    protected void onDestroy() {
+        if (web != null) {
+            ((ViewGroup) web.getParent()).removeView(web);
+            web.destroy();
+        }
+        super.onDestroy();
     }
 }

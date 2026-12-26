@@ -194,7 +194,7 @@ pub async fn run_report(s: &AppState, user_id: &str, run_id: &str) -> ApiResult<
     let protected: Vec<String> = serde_json::from_str(&protected_str).unwrap_or_default();
     let description: String = sqlx::query_scalar("SELECT description FROM tasks WHERE id = ?").bind(&task_id).fetch_one(&s.db).await.unwrap_or_default();
     let allowed = crate::taskrun::protect::named_in(&description, &protected);
-    let changed = crate::taskrun::protected_changed(s, &chat_id, &started, &protected, &allowed).await;
+    let changed = crate::taskrun::protected_changed(&s.db, &chat_id, &started, &protected, &allowed).await?;
     
     let steps = steps_where(s, "run_id", run_id).await?;
     let calls = calls_where(s, "run_id", run_id).await?;
