@@ -175,9 +175,16 @@ pub struct StartBody {
     pub protected: Vec<String>,
     #[serde(default)]
     pub tests_may_change: bool,
+    /// SHIELD-01: on, unless the user turned it off for this start.
+    #[serde(default = "shield_on")]
+    pub shield: bool,
     /// EF-01: the level to run at; None keeps the task's own.
     #[serde(default)]
     pub effort: Option<String>,
+}
+
+pub(crate) fn shield_on() -> bool {
+    true
 }
 
 struct Run {
@@ -200,6 +207,7 @@ struct Run {
     picked: crate::effort::Effort,
     protected: Vec<String>,
     tests_may_change: bool,
+    shield: bool,
     /// DOGFOOD: test files the description asks to change (protect::named_in).
     tests_allowed: Vec<String>,
     /// KG-03: the limits of a run the scheduler started (None: a run started by hand).
@@ -338,15 +346,17 @@ pub async fn start_task(s: &AppState, user_id: &str, id: &str, b: StartBody, sch
         tests_allowed,
         protected,
         tests_may_change: b.tests_may_change,
+        shield: b.shield,
         budget,
         rung_rounds: None,
         branch: None,
     };
     let _ = sqlx::query(
-        "UPDATE runs SET protected = ?, tests_may_change = ?, effort = ? WHERE id = ?",
+        "UPDATE runs SET protected = ?, tests_may_change = ?, shield = ?, effort = ? WHERE id = ?",
     )
     .bind(serde_json::to_string(&r.protected).unwrap_or_default())
     .bind(r.tests_may_change)
+    .bind(r.shield)
     .bind(r.effort.as_str())
     .bind(&r.run_id)
     .execute(&s.db)
@@ -679,6 +689,7 @@ fn where_it_is(r: &Run) -> String {
 /// "no" from the user keep the work in the folder itself, and the chat says so. Err: why it cannot go on;
 /// an error never means working in the user's own files after all.
 async fn own_copy(s: &AppState, r: &mut Run) -> Result<(), String> {
+    copy::may_start(r.shield, s.host.os(&r.machine_id).as_deref(), s.host.runner_version(&r.machine_id).as_deref(), &r.machine_name)?;
     if !pcagent::tools::runner_copies(s.host.runner_version(&r.machine_id).as_deref()) {
         note(s, r, &format!("I work in your own folder: the runner on {} is too old to give a task its own copy. Update it for that.", r.machine_name)).await;
         return Ok(());
@@ -699,17 +710,18 @@ async fn own_copy(s: &AppState, r: &mut Run) -> Result<(), String> {
     let (state, result) = pcagent::task_tree(s, &r.user_id, &r.chat_id, &r.machine_id, &r.run_id, &r.folder, &name, &after).await;
     // No answer in time is not a no: that ends below as an error, and nothing was changed.
     if state == "denied" && result.is_empty() {
-        note(s, r, "You said no to an own copy, so I work in your own folder.").await;
+        note(s, r, &format!("You said no to an own copy, so I work in your own folder.{}", copy::NO_COPY_NO_SHIELD)).await;
         return Ok(());
     }
     let Some(c) = copy::answer(&state, &result)? else {
-        note(s, r, "This folder has no git history, so I work in the folder itself.").await;
+        note(s, r, &format!("This folder has no git history, so I work in the folder itself.{}", copy::NO_COPY_NO_SHIELD)).await;
         return Ok(());
     };
     let saved = sqlx::query("UPDATE tasks SET copy_name = ?, branch = ?, base = CASE WHEN ? THEN ? ELSE COALESCE(base, ?) END WHERE id = ?").bind(&name).bind(&c.branch).bind(c.created).bind(&c.base).bind(&c.base).bind(&r.task_id).execute(&s.db).await;
     saved.map_err(|e| e.to_string())?;
     let _ = sqlx::query("UPDATE runs SET folder = ? WHERE id = ?").bind(&c.folder).bind(&r.run_id).execute(&s.db).await;
     note(s, r, &copy::started(&c)).await;
+    note(s, r, copy::shield_note(r.shield, s.host.os(&r.machine_id).as_deref())).await;
     r.enter(c);
     if let Err(why) = save_point(s, r, "Before the run").await {
         note(s, r, &format!("There are no saved points to go back to in this run: {why}.")).await;
@@ -1226,7 +1238,7 @@ mod tests {
         let r = Run {
             user_id: "u".into(), task_id: "t".into(), title: "T".into(), description: "D".into(), chat_id: "c".into(),
             machine_id: "m".into(), machine_name: "soucouyant".into(), folder: "/home/k/app".into(), check: None,
-            orchestrator: role(), worker: role(), reviewer: role(), run_id: "r".into(), effort: crate::effort::Effort::Auto, picked: crate::effort::Effort::Auto, protected: vec![], tests_may_change: false, tests_allowed: vec![], budget: None, rung_rounds: None, branch: None,
+            orchestrator: role(), worker: role(), reviewer: role(), run_id: "r".into(), effort: crate::effort::Effort::Auto, picked: crate::effort::Effort::Auto, protected: vec![], tests_may_change: false, shield: true, tests_allowed: vec![], budget: None, rung_rounds: None, branch: None,
         };
         let p = worker_prompt(&r);
         assert!(p.contains("/home/k/app") && p.contains("soucouyant") && !p.contains("own copy"));
@@ -1259,7 +1271,7 @@ mod tests {
         let mut r = Run {
             user_id: "u".into(), task_id: "t".into(), title: "T".into(), description: "D".into(), chat_id: "c".into(),
             machine_id: "m".into(), machine_name: "x".into(), folder: "/f".into(), check: None,
-            orchestrator: role(), worker: role(), reviewer: role(), run_id: "r".into(), effort: crate::effort::Effort::High, picked: crate::effort::Effort::Auto, protected: vec![], tests_may_change: false, tests_allowed: vec![], budget: None, rung_rounds: None, branch: None,
+            orchestrator: role(), worker: role(), reviewer: role(), run_id: "r".into(), effort: crate::effort::Effort::High, picked: crate::effort::Effort::Auto, protected: vec![], tests_may_change: false, shield: true, tests_allowed: vec![], budget: None, rung_rounds: None, branch: None,
         };
         let before = rounds_for(&r);
         assert!(before >= 2);

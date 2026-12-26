@@ -44,3 +44,16 @@ fn the_runners_answer_is_a_copy_none_or_an_error() {
     assert_eq!(answer("failed", " disk full "), Err("disk full".into()));
     assert!(answer("done", "?").is_err());
 }
+
+#[test]
+fn a_linux_computer_with_an_old_runner_never_starts_without_the_shield() {
+    let why = may_start(true, Some("CachyOS"), Some("0.6.12"), "my-pc").unwrap_err();
+    assert!(why.contains("my-pc") && why.contains("Update it in Devices"), "{why}");
+    assert!(may_start(true, None, None, "my-pc").is_err(), "a computer that says nothing gets no benefit of the doubt");
+    assert!(may_start(true, Some("CachyOS"), Some("0.6.13"), "my-pc").is_ok());
+    assert!(may_start(false, Some("CachyOS"), Some("0.6.12"), "my-pc").is_ok(), "the user turned it off");
+    assert!(may_start(true, Some("Windows 11"), Some("0.6.12"), "my-pc").is_ok());
+    assert!(shield_note(true, Some("CachyOS")).starts_with("The shield is on"));
+    assert!(shield_note(false, Some("CachyOS")).starts_with("You turned the shield off"));
+    assert!(shield_note(true, Some("Windows 11")).contains("on Linux only"));
+}

@@ -44,7 +44,8 @@ jobs:
           trap cleanup EXIT
           mkdir /src && cd /src && git init -q .
           git -c http.extraHeader="Authorization: token $TOKEN" fetch -q --depth 1 "$REPO_URL" "$SHA" && git checkout -q FETCH_HEAD
-          nice -n 15 docker build -q -t "$N:test" .
+          # The log only when it fails: without it nobody can see why.
+          nice -n 15 docker build --progress=plain -t "$N:test" . >/tmp/build.log 2>&1 || { tail -n 80 /tmp/build.log; exit 1; }
           docker network create "$N" >/dev/null
           docker volume create "$N" >/dev/null
           docker create --name "$N" --network "$N" --read-only --tmpfs /tmp -v "$N":/data --add-host host.docker.internal:host-gateway --cap-drop ALL --security-opt no-new-privileges:true "$N:test" >/dev/null

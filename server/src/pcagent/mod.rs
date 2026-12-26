@@ -1034,6 +1034,18 @@ async fn ask(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job: 
 
 /// One tool call: an approval card, then (if approved) a runner job. Returns the
 /// text the model gets back.
+/// SHIELD-01: the runner keeps a task's commands behind the shield unless the job says otherwise. Only the run of a
+/// task the user started without it does; the model's own words never get into this.
+async fn with_shield(s: &AppState, run_id: Option<&str>, mut job: Value) -> Value {
+    if job["tool"] == "shell" && let Some(id) = run_id {
+        let on: Option<bool> = sqlx::query_scalar("SELECT shield FROM runs WHERE id = ?").bind(id).fetch_optional(&s.db).await.unwrap_or_default();
+        if on == Some(false) {
+            job["shield"] = json!(false);
+        }
+    }
+    job
+}
+
 async fn step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, job: &Value, auto: bool, run_id: Option<&str>, budget: usize) -> String {
     match run_step(s, user_id, chat_id, machine_id, job, auto, run_id).await {
         Ok((_, _, Some(url))) => with_picture("The step ran. State: done.\nOutput:\nThe picture follows in the next message.", &url),
@@ -1095,7 +1107,7 @@ async fn run_step(s: &AppState, user_id: &str, chat_id: &str, machine_id: &str, 
     set_action(s, &id, "running", "").await;
     changed(s, user_id);
     let mut job_row: Option<String> = None;
-    let (mut state, mut result) = match access::queue_job(&s.db, machine_id, user_id, &tools::runner_job(job), None).await {
+    let (mut state, mut result) = match access::queue_job(&s.db, machine_id, user_id, &with_shield(s, run_id, tools::runner_job(job)).await, None).await {
         Ok(job_id) => {
             RUNNING_JOBS.lock().unwrap().insert(id.clone(), (machine_id.to_string(), job_id.clone()));
             if run_id.is_none() && chat_stopped(chat_id) {

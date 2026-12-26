@@ -159,17 +159,17 @@ fn list_dir_marks_folders() {
 #[test]
 fn shell_needs_shell_and_reports_exit() {
     let (b, g) = setup(5, r#""read""#);
-    assert!(!run(&g, &Tool::Shell { cwd: p(&b, "inside"), command: "echo hi".into() }, NOW).ok);
+    assert!(!run(&g, &Tool::Shell { cwd: p(&b, "inside"), command: "echo hi".into(), shield: true }, NOW).ok);
     let (b2, g2) = setup(6, r#""shell""#);
-    let ok = run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: "echo hi".into() }, NOW);
+    let ok = run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: "echo hi".into(), shield: true }, NOW);
     assert!(ok.ok && ok.output.contains("hi") && ok.output.ends_with("exit: 0"), "{}", ok.output);
-    assert!(run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: "echo hi> made.txt".into() }, NOW).ok);
+    assert!(run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: "echo hi> made.txt".into(), shield: true }, NOW).ok);
     assert!(b2.join("inside/made.txt").exists(), "the command runs in the folder that was asked");
     // No __pycache__ in the user's work after a test run.
     let py = if cfg!(windows) { "echo [%PYTHONDONTWRITEBYTECODE%]" } else { "echo [$PYTHONDONTWRITEBYTECODE]" };
-    let quiet = run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: py.into() }, NOW);
+    let quiet = run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: py.into(), shield: true }, NOW);
     assert!(quiet.output.contains("[1]"), "{}", quiet.output);
-    let bad = run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: "exit 3".into() }, NOW);
+    let bad = run(&g2, &Tool::Shell { cwd: p(&b2, "inside"), command: "exit 3".into(), shield: true }, NOW);
     assert!(!bad.ok && bad.output.ends_with("exit: 3"), "{}", bad.output);
     let _ = std::fs::remove_dir_all(&b);
     let _ = std::fs::remove_dir_all(&b2);
@@ -259,5 +259,21 @@ fn write_alone_saves_a_point_and_nothing_more() {
     assert!(mark.exists(), "then it does run");
     w.list.clear();
     assert!(!call(&w, "save").ok);
+    let _ = std::fs::remove_dir_all(&b);
+}
+
+/// A link in a task's copy that leads out of it is no place to run a command in, also where the grant would allow it.
+#[cfg(unix)]
+#[test]
+fn a_command_does_not_start_behind_a_link_out_of_the_copy() {
+    let (b, g) = setup(97, r#""shell""#);
+    let copy = b.join("inside/.kompanion/worktrees/t1");
+    std::fs::create_dir_all(&copy).unwrap();
+    std::os::unix::fs::symlink(b.join("inside/sub"), copy.join("link")).unwrap();
+    for cwd in ["inside/.kompanion/worktrees/t1/link", "inside/.kompanion/worktrees/../worktrees/t1/link", "inside/.kompanion/worktrees/t1/../../../sub"] {
+        let r = run(&g, &Tool::Shell { cwd: p(&b, cwd), command: "touch made".into(), shield: false }, NOW);
+        assert!(!r.ok && r.output.contains("leads out"), "{cwd}: {}", r.output);
+    }
+    assert!(!b.join("inside/sub/made").exists());
     let _ = std::fs::remove_dir_all(&b);
 }

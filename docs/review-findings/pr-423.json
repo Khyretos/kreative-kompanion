@@ -1,0 +1,114 @@
+{
+  "4bf54f00928c": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/tools.rs",
+    "reason": "On purpose: on by default means that a server which forgets the field can't leave a task without its shield. It only counts inside a task's own copy; a command in any other folder runs as before. The user turns it off with the box in the start card.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  },
+  "8e8966f39e75": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: after `git checkout main` the task's branch went to main. Now only commits on top of the branch, as the command left it, come along from elsewhere; otherwise the branch itself counts. A real try also found the case of a commit and a checkout in one command; that is repaired and tested too. Test: looking_at_another_commit_does_not_move_the_tasks_branch.",
+    "title": "Lost Commits",
+    "verdict": "bug"
+  },
+  "8ed3b7cd9d5f": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/tasktree.rs",
+    "reason": "The order of functions in a Rust file does not matter, and git() does not call itself: the others call it. A folder that is not there makes git fail, and that failure is given back as the error.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  },
+  "c56537a3e709": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: git reset stops on a left-over index.lock. Left-over locks are removed first, only when no other command runs in the copy, and the message no longer blames the computer. Test: a_lock_that_a_stopped_command_left_stops_nothing.",
+    "title": "Stale Lock",
+    "verdict": "bug"
+  },
+  "c938c0df467e": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: with a FIFO for HEAD, git rev-parse waits forever. The whole export has a time limit now, an end without an answer is an error, and the next command puts HEAD right. Test: a_git_folder_that_makes_git_wait_does_not_hold_the_runner.",
+    "title": "Possible Hang",
+    "verdict": "bug"
+  },
+  "d5fb8f0893e7": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: a look at a longer branch of the user took its commits into the task's branch. Now only commits that the project does not have yet come along from elsewhere. Test: a_longer_branch_of_the_user_is_only_looked_at.",
+    "title": "Branch Moves",
+    "verdict": "bug"
+  },
+  "ebcbb90e6433": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: no command could run in such a project. The commands' own Git folder now gets the object format of the project. Test: a_project_with_long_commit_names_works_too.",
+    "title": "SHA-256 Repositories",
+    "verdict": "bug"
+  },
+  "881994a88af4": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: the runner's own steps started where the command starts, so inside another repository they worked on that one. They start at the top of the copy now. Test: a_command_inside_another_repository_leaves_that_one_alone.",
+    "title": "Nested Repository",
+    "verdict": "bug"
+  },
+  "b1e0e58bc1a4": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True, though the app itself runs the commands of a task one by one. In one copy they now wait for each other, with an end to the wait. Tests: a_copy_takes_one_command_at_a_time, two_commands_at_once_wait_for_each_other.",
+    "title": "Concurrent Commands",
+    "verdict": "bug"
+  },
+  "57ae7e72a2aa": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: only core.excludesFile was read, not the file where Git looks by itself. Test: the_users_ignore_file_is_where_git_looks_for_it.",
+    "title": "Global Ignores",
+    "verdict": "bug"
+  },
+  "b527dc4f9adb": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: when bringing commits over failed once, the next command reset them away. Now commits that are ahead stay and come over with the next command; when the app committed meanwhile, they are kept under refs/left. Test: commits_that_could_not_be_brought_over_come_with_the_next_command.",
+    "title": "Lost Commits",
+    "verdict": "bug"
+  },
+  "6ed16a8f27e9": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True for a project inside /tmp: links were cleared in the task's home folder and not in its /tmp. Both are cleared now, before every command. Test: the_way_is_cleared_in_the_tasks_tmp_and_in_its_home.",
+    "title": "Link Escape",
+    "verdict": "bug"
+  },
+  "491e812f5a68": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: a folder without rights hid the link from the runner. Its owner gets the rights back first, and any other error than \"not there\" refuses the command. Test: a_closed_folder_hides_no_link_and_stops_no_cleaning.",
+    "title": "Shield Escape",
+    "verdict": "bug"
+  },
+  "90923d86ffee": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: read-only folders stayed behind. They are made writable first, and links are not followed. Same test.",
+    "title": "Incomplete Cleanup",
+    "verdict": "bug"
+  }
+}

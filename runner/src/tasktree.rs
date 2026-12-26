@@ -30,21 +30,112 @@ pub struct Changes {
     pub commits: u64,
 }
 
-/// Runs git in `dir` without the repo's own hooks: making a copy must not start a program of the repo.
-fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+/// Runs git in `dir` without the repo's own hooks: making a copy must not start a program of the repo. Nor does git look
+/// for open work inside a repo in the copy: a task can make one, with programs in its settings.
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     git_with(dir, args, None)
+}
+
+/// Newer versions of Git also run hooks that the settings name (`hook.<name>.command`), wherever `core.hooksPath` points.
+/// Each one is switched off by its name. Commands that only read start none.
+fn no_hooks(dir: &Path, args: &[&str]) -> Vec<(String, String)> {
+    const READ: &[&str] = &["config", "rev-parse", "rev-list", "for-each-ref", "ls-files", "ls-tree", "show-ref", "merge-base", "remote", "check-attr", "symbolic-ref"];
+    if args.first().is_none_or(|a| READ.contains(a)) {
+        return vec![];
+    }
+    let named = settings(dir).into_iter().filter_map(|(k, _)| Some(format!("{}.enabled", k.strip_suffix(".command").filter(|k| k.starts_with("hook."))?)));
+    let first: usize = std::env::var("GIT_CONFIG_COUNT").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
+    let mut envs = vec![];
+    for (i, k) in named.enumerate() {
+        envs.extend([(format!("GIT_CONFIG_KEY_{}", first + i), k), (format!("GIT_CONFIG_VALUE_{}", first + i), "false".into())]);
+    }
+    if !envs.is_empty() {
+        envs.push(("GIT_CONFIG_COUNT".into(), (first + envs.len() / 2).to_string()));
+    }
+    envs
+}
+
+/// All settings Git follows in `dir`: (name, value).
+fn settings(dir: &Path) -> Vec<(String, String)> {
+    let all = git(dir, &["config", "--list", "-z"]).unwrap_or_default();
+    all.split('\0').filter_map(|e| e.split_once('\n')).map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+
+/// For a copy whose commands ran behind the shield. A filter or merge driver of the user may start a program from the
+/// files next to it, and in the copy those are the task's. Err when Git would start one for the files there now, or those
+/// of the commit `coming`. Git LFS is a program of its own and may.
+pub(crate) fn no_programs_from(folder: &Path, name: &str, top: &Path, coming: Option<&str>) -> Result<(), String> {
+    if !crate::shield::used(folder, name) {
+        return Ok(());
+    }
+    let own: Vec<(String, String)> = settings(top)
+        .into_iter()
+        .filter(|(_, v)| !v.trim().is_empty() && !v.starts_with("git-lfs ") && !v.starts_with("git lfs "))
+        .filter_map(|(k, _)| {
+            let (kind, rest) = k.split_once('.')?;
+            let (driver, what) = rest.rsplit_once('.')?;
+            matches!((kind, what), ("filter", "clean" | "smudge" | "process") | ("merge", "driver")).then(|| (kind.to_string(), driver.to_string()))
+        })
+        .collect();
+    if own.is_empty() {
+        return Ok(());
+    }
+    let top = &PathBuf::from(git(top, &["rev-parse", "--show-toplevel"])?);
+    let mut names = git(top, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"])?;
+    if let Some(c) = coming {
+        names += &git(top, &["ls-tree", "-r", "-z", "--name-only", "--full-tree", c])?;
+    }
+    let mut looks = vec![with_input(top, &["check-attr", "-z", "--stdin", "filter", "merge"], names.clone(), None)?];
+    if let Some(c) = coming {
+        // Through an index of its own: `check-attr --source` needs Git 2.40, and Debian 12 has 2.39.
+        let index = spare_index(top)?;
+        let said = git_with(top, &["read-tree", c], Some(&index)).and_then(|_| with_input(top, &["check-attr", "-z", "--stdin", "--cached", "filter", "merge"], names, Some(&index)));
+        let _ = fs::remove_file(&index);
+        looks.push(said?);
+    }
+    for said in looks {
+        let words: Vec<&str> = said.split('\0').collect();
+        if let Some(w) = words.chunks_exact(3).find(|w| own.iter().any(|(kind, driver)| kind == w[1] && driver == w[2])) {
+            return Err(format!(
+                "this project's Git settings start a program for {} ({} \"{}\"), and the task could have changed what that program does, so Kompanion does not go on. The work is still in the task's own copy. If you trust it, start the task again with \"Keep commands inside the task's own copy\" off.",
+                w[0], w[1], w[2]
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A git that reads names from its input.
+fn with_input(dir: &Path, args: &[&str], input: String, index: Option<&Path>) -> Result<String, String> {
+    let mut cmd = Command::new("git");
+    if let Some(i) = index {
+        cmd.env("GIT_INDEX_FILE", plain_path(i));
+    }
+    let mut child = cmd.current_dir(plain_path(dir)).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let mut to = child.stdin.take().ok_or("no input")?;
+    let writer = std::thread::spawn(move || std::io::Write::write_all(&mut to, input.as_bytes()));
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let _ = writer.join();
+    if out.status.success() { Ok(String::from_utf8_lossy(&out.stdout).into_owned()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
+}
+
+/// The task a copy belongs to, by its path: the last three parts are `.kompanion/worktrees/<name>`.
+fn guard(top: &Path, coming: Option<&str>) -> Result<(), String> {
+    let (Some(folder), Some(name)) = (top.ancestors().nth(3), top.file_name().and_then(|n| n.to_str())) else { return Ok(()) };
+    no_programs_from(folder, name, top, coming)
 }
 
 /// Like git(), with an index of its own when asked: saving the files then leaves the copy's index alone.
 fn git_with(dir: &Path, args: &[&str], index: Option<&Path>) -> Result<String, String> {
     let mut cmd = Command::new("git");
-    cmd.current_dir(plain_path(dir)).args(["-c", if cfg!(windows) { "core.hooksPath=NUL" } else { "core.hooksPath=/dev/null" }, "-c", "core.fsmonitor=false"]).args(args);
+    cmd.current_dir(plain_path(dir)).args(["-c", if cfg!(windows) { "core.hooksPath=NUL" } else { "core.hooksPath=/dev/null" }, "-c", "core.fsmonitor=false", "-c", "diff.ignoreSubmodules=dirty"]).args(args);
     for k in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"] {
         cmd.env_remove(k);
     }
     if let Some(i) = index {
         cmd.env("GIT_INDEX_FILE", plain_path(i));
     }
+    cmd.envs(no_hooks(dir, args));
     for who in ["AUTHOR", "COMMITTER"] {
         cmd.env(format!("GIT_{who}_NAME"), "Kompanion").env(format!("GIT_{who}_EMAIL"), "kompanion@localhost");
     }
@@ -85,19 +176,39 @@ fn copies(git: impl Fn(&[&str]) -> Result<String, String>) -> Vec<PathBuf> {
     out.split(end).filter_map(|l| l.strip_prefix("worktree ")).map(PathBuf::from).collect()
 }
 
+/// A place for an index of its own, next to the one of `top`. Whoever uses it removes it.
+fn spare_index(top: &Path) -> Result<PathBuf, String> {
+    static NEXT: AtomicU32 = AtomicU32::new(0); // two looks at once must not share it
+    let own = top.join(git(top, &["rev-parse", "--git-path", "index"])?);
+    Ok(own.with_file_name(format!("kompanion-index-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))))
+}
+
 /// Gives `f` the copy's files as they are now, open work and new files included: an index of its own that
 /// matches them, and their tree. The copy's own index, files and branch stay as they are.
 fn with_files<T>(top: &Path, f: impl FnOnce(&Path, &str) -> Result<T, String>) -> Result<T, String> {
+    guard(top, None)?;
     let own = top.join(git(top, &["rev-parse", "--git-path", "index"])?);
-    static NEXT: AtomicU32 = AtomicU32::new(0); // two looks at once must not share it
-    let index = own.with_file_name(format!("kompanion-index-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let index = spare_index(top)?;
     // A copy of the index, so git does not have to read every file again.
     if own.exists() {
         fs::copy(&own, &index).map_err(|e| format!("{}: {e}", index.display()))?;
     }
-    let done = git_with(top, &["add", "--all", "--", ":/"], Some(&index)).and_then(|_| git_with(top, &["write-tree"], Some(&index))).and_then(|tree| f(&index, &tree));
+    let done = add_all(top, Some(&index), |args| git_with(top, args, Some(&index)).map(|_| ())).and_then(|_| git_with(top, &["write-tree"], Some(&index))).and_then(|tree| f(&index, &tree));
     let _ = fs::remove_file(&index);
     done
+}
+
+/// Puts all files of the copy in the index. A repository inside the copy goes in as its commit, without a look inside.
+fn add_all(top: &Path, index: Option<&Path>, run: impl Fn(&[&str]) -> Result<(), String>) -> Result<(), String> {
+    let listed = git_with(top, &["ls-files", "--stage", "-z", "--", ":/"], index)?;
+    let inside: Vec<&str> = listed.split('\0').filter(|e| e.starts_with("160000 ")).filter_map(|e| e.split_once('\t')).map(|(_, path)| path).collect();
+    let not: Vec<String> = inside.iter().map(|p| format!(":(top,exclude,literal){p}")).collect();
+    let add = ["add", "--all", "--", ":/"];
+    run(&add.into_iter().chain(not.iter().map(String::as_str)).collect::<Vec<_>>())?;
+    if inside.is_empty() {
+        return Ok(());
+    }
+    run(&["update-index", "--add", "--remove", "--replace", "--"].into_iter().chain(inside).collect::<Vec<_>>())
 }
 
 /// Saves the copy as it is now as a commit that no branch shows. Without open work it is the last commit itself.
@@ -123,6 +234,10 @@ fn start_from(folder: &Path, top: &Path, after: &[String]) -> Result<(), String>
         } else {
             continue; // done on another computer, or its branch is gone: it was merged or thrown away
         };
+        if crate::shield::used(folder, dep) {
+            crate::shield::remember(folder, top)?;
+        }
+        guard(top, Some(&from))?;
         if let Err(e) = git(top, &["merge", "--quiet", "--no-edit", "-m", &format!("Start from {dep}"), &from]) {
             let _ = git(top, &["merge", "--abort"]);
             return Err(format!("the work of {dep} does not fit with the files this task starts from: {e}"));
@@ -156,6 +271,8 @@ pub fn ensure(folder: &Path, name: &str, after: &[String]) -> Result<Option<Tree
         }
         git(folder, &["worktree", "prune"])?;
         if git(folder, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok() {
+            // Its files come from the branch, so the check looks at the user's own folder and at that branch.
+            no_programs_from(folder, name, folder, Some(&branch))?;
             git(folder, &["worktree", "add", "--quiet", &text(&top)?, &branch])?;
         } else {
             git(folder, &["worktree", "add", "--quiet", "-b", &branch, &text(&top)?, &head])?;
@@ -208,6 +325,7 @@ pub fn changes(folder: &Path, name: &str) -> Result<Option<Changes>, String> {
     if !is_tree(folder, &top) {
         return Ok(None);
     }
+    guard(&top, None)?;
     let status = git(&top, &["status", "--porcelain", "-z", "--untracked-files=all"])?;
     let mut open = Vec::new();
     let mut entries = status.split('\0').filter(|e| !e.is_empty());
@@ -278,8 +396,13 @@ fn shorten(patch: String, max: usize) -> (String, usize) {
 /// Removes the task's copy. The branch stays, so committed work is never lost; work that is not
 /// committed needs `force`, which the server sends only after the user said so.
 pub fn remove(folder: &Path, name: &str, force: bool) -> Result<String, String> {
-    let Some(c) = changes(folder, name)? else { return Err("this task has no copy here".into()) };
-    let n = c.open.len();
+    check_name(name)?; // before anything else: a name with `..` leads to another copy, and `force` does not ask
+    let n = match changes(folder, name) {
+        Ok(Some(c)) => c.open.len(),
+        Ok(None) => return Err("this task has no copy here".into()),
+        Err(_) if force => 0, // nothing has to be counted to throw it away
+        Err(e) => return Err(e),
+    };
     if n > 0 && !force {
         return Err(format!("{n} file{} with work that is not committed, so the copy stays", if n == 1 { "" } else { "s" }));
     }
@@ -292,6 +415,7 @@ pub fn remove(folder: &Path, name: &str, force: bool) -> Result<String, String> 
     args.push(&top);
     git(folder, &args)?;
     points::forget(folder, name)?;
+    crate::shield::forget(folder, name);
     Ok(format!("removed; the branch kompanion/{name} stays"))
 }
 
