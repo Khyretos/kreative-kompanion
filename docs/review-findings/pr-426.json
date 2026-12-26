@@ -1,0 +1,10 @@
+{
+  "1de129821c94": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "server/src/taskrun/gitguard.rs",
+    "reason": "True: a backslash before a backtick or $( makes it plain text for the shell, so `git commit -m` with such a message was refused for nothing. The start of a command inside quotes is now noted while reading, only when nothing escapes it. Tests: both lists in gitguard.rs, with the escaped and the real form.",
+    "title": "False Refusal",
+    "verdict": "bug"
+  }
+}
