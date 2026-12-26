@@ -85,12 +85,15 @@ pub(crate) fn no_programs_from(folder: &Path, name: &str, top: &Path, coming: Op
     if let Some(c) = coming {
         names += &git(top, &["ls-tree", "-r", "-z", "--name-only", "--full-tree", c])?;
     }
-    let from = coming.map(|c| format!("--source={c}"));
-    for source in [None, from.as_deref()].into_iter().take(1 + usize::from(from.is_some())) {
-        let mut args = vec!["check-attr", "-z", "--stdin"];
-        args.extend(source);
-        args.extend(["filter", "merge"]);
-        let said = with_input(top, &args, names.clone())?;
+    let mut looks = vec![with_input(top, &["check-attr", "-z", "--stdin", "filter", "merge"], names.clone(), None)?];
+    if let Some(c) = coming {
+        // Through an index of its own: `check-attr --source` needs Git 2.40, and Debian 12 has 2.39.
+        let index = spare_index(top)?;
+        let said = git_with(top, &["read-tree", c], Some(&index)).and_then(|_| with_input(top, &["check-attr", "-z", "--stdin", "--cached", "filter", "merge"], names, Some(&index)));
+        let _ = fs::remove_file(&index);
+        looks.push(said?);
+    }
+    for said in looks {
         let words: Vec<&str> = said.split('\0').collect();
         if let Some(w) = words.chunks_exact(3).find(|w| own.iter().any(|(kind, driver)| kind == w[1] && driver == w[2])) {
             return Err(format!(
@@ -103,8 +106,12 @@ pub(crate) fn no_programs_from(folder: &Path, name: &str, top: &Path, coming: Op
 }
 
 /// A git that reads names from its input.
-fn with_input(dir: &Path, args: &[&str], input: String) -> Result<String, String> {
-    let mut child = Command::new("git").current_dir(plain_path(dir)).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+fn with_input(dir: &Path, args: &[&str], input: String, index: Option<&Path>) -> Result<String, String> {
+    let mut cmd = Command::new("git");
+    if let Some(i) = index {
+        cmd.env("GIT_INDEX_FILE", plain_path(i));
+    }
+    let mut child = cmd.current_dir(plain_path(dir)).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
     let mut to = child.stdin.take().ok_or("no input")?;
     let writer = std::thread::spawn(move || std::io::Write::write_all(&mut to, input.as_bytes()));
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
@@ -169,13 +176,19 @@ fn copies(git: impl Fn(&[&str]) -> Result<String, String>) -> Vec<PathBuf> {
     out.split(end).filter_map(|l| l.strip_prefix("worktree ")).map(PathBuf::from).collect()
 }
 
+/// A place for an index of its own, next to the one of `top`. Whoever uses it removes it.
+fn spare_index(top: &Path) -> Result<PathBuf, String> {
+    static NEXT: AtomicU32 = AtomicU32::new(0); // two looks at once must not share it
+    let own = top.join(git(top, &["rev-parse", "--git-path", "index"])?);
+    Ok(own.with_file_name(format!("kompanion-index-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))))
+}
+
 /// Gives `f` the copy's files as they are now, open work and new files included: an index of its own that
 /// matches them, and their tree. The copy's own index, files and branch stay as they are.
 fn with_files<T>(top: &Path, f: impl FnOnce(&Path, &str) -> Result<T, String>) -> Result<T, String> {
     guard(top, None)?;
     let own = top.join(git(top, &["rev-parse", "--git-path", "index"])?);
-    static NEXT: AtomicU32 = AtomicU32::new(0); // two looks at once must not share it
-    let index = own.with_file_name(format!("kompanion-index-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let index = spare_index(top)?;
     // A copy of the index, so git does not have to read every file again.
     if own.exists() {
         fs::copy(&own, &index).map_err(|e| format!("{}: {e}", index.display()))?;
@@ -383,6 +396,7 @@ fn shorten(patch: String, max: usize) -> (String, usize) {
 /// Removes the task's copy. The branch stays, so committed work is never lost; work that is not
 /// committed needs `force`, which the server sends only after the user said so.
 pub fn remove(folder: &Path, name: &str, force: bool) -> Result<String, String> {
+    check_name(name)?; // before anything else: a name with `..` leads to another copy, and `force` does not ask
     let n = match changes(folder, name) {
         Ok(Some(c)) => c.open.len(),
         Ok(None) => return Err("this task has no copy here".into()),

@@ -237,3 +237,17 @@ fn an_older_git_finds_the_copies_too() {
     assert!(copies(older).iter().any(|p| fs::canonicalize(p).unwrap() == fs::canonicalize(&t.top).unwrap()));
     assert!(copies(|_| Err("no git".into())).is_empty());
 }
+
+/// A forced remove asks nothing, so its name must be right before Git gets it.
+#[test]
+fn a_forced_remove_with_a_strange_name_removes_nothing() {
+    let r = repo("strange");
+    let copy = ensure(&r, "t1", &[]).unwrap().unwrap();
+    sh(&r, &["worktree", "add", "-q", "-b", "mine", "other"]);
+    fs::write(r.join("other/open.txt"), "not committed").unwrap();
+    fs::write(copy.top.join("open.txt"), "not committed").unwrap();
+    for name in ["../../other", "t2/../../../other", "x/../t1", "../worktrees/t1", "T1", ""] {
+        assert_eq!(remove(&r, name, true), Err("not a valid task name".into()), "{name:?}");
+    }
+    assert!(r.join("other/open.txt").exists() && copy.top.join("open.txt").exists());
+}
