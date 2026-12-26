@@ -75,14 +75,22 @@ fn split(command: &str) -> (Vec<Vec<String>>, Vec<String>) {
             }
             '"' => {
                 let mut text = String::new();
+                // Where a command inside the quotes starts; with a backslash before it, it is only text.
+                let mut starts: Option<usize> = None;
                 while let Some(c) = chars.next() {
                     match c {
                         '"' => break,
-                        '\\' => text.extend(chars.next()),
-                        c => text.push(c),
+                        '\\' => {
+                            text.extend(chars.next());
+                            continue;
+                        }
+                        '`' => _ = starts.get_or_insert(text.len() + 1),
+                        '$' if chars.peek() == Some(&'(') => _ = starts.get_or_insert(text.len() + 2),
+                        _ => {}
                     }
+                    text.push(c);
                 }
-                if let Some(at) = text.find("$(").map(|i| i + 2).or_else(|| text.find('`').map(|i| i + 1)) {
+                if let Some(at) = starts {
                     inner.push(text[at..].to_string());
                 }
                 word.get_or_insert_default().push_str(&text);
@@ -114,6 +122,7 @@ mod tests {
             "git stash", "git stash pop", "git stash list", "cd src && git stash", "git status; git stash push -m x", "git -C /w/app stash",
             "git -c user.name=a --no-pager stash drop", "FOO=1 git stash", "sudo git stash", "timeout 10 git stash", "/usr/bin/git stash", "git.exe stash",
             "bash -c 'git stash'", "bash -lc \"cd x && git stash pop\"", "eval 'git stash'", "echo \"$(git stash)\"", "x=$(git stash create)", "echo `git stash`",
+            "echo \"`git stash`\"", "echo \"\\`x\\` `date` $(git stash pop)\"", "bash -c \"echo \\`git stash\\`\"",
             "(git stash)", "if true; then git stash; fi", "git \\\n  stash", "git \"stash\"", "git diff --quiet || git stash", "{ git stash; }",
         ] {
             assert!(uses_stash(c), "{c}");
@@ -126,6 +135,7 @@ mod tests {
             "git commit -m 'explain git stash'", "git commit -am \"no more git stash\"", "git add -A && git commit -m done", "git log --grep stash", "git show HEAD:stash",
             "grep -rn 'git stash' docs", "echo git stash", "git checkout -- a.py", "git reset --hard HEAD~1", "git switch -c x", "git diff stash.py", "python3 -m unittest",
             "ls # git stash", "cat stash", "git", "", "echo 'it", "git config --get x.stash",
+            "git commit -m \"explain \\`git stash\\`\"", "git commit -m \"what \\$(git stash) does\"", "echo \"$",
         ] {
             assert!(!uses_stash(c), "{c}");
         }
