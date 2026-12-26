@@ -363,6 +363,10 @@ mod real {
         ok(&copy, "git checkout -q -b fix && echo three > c.txt && git add c.txt && git commit -q -m 'Add c'");
         ok(&copy, "echo four > d.txt && git add d.txt && git commit -q -m 'Add d'");
         assert_eq!(git(&copy.folder, &["log", "--format=%s", "main..kompanion/t1"]).unwrap(), "Add d\nAdd c\nAdd b");
+        // A commit and the way to elsewhere in one command: the commit stays on the branch.
+        ok(&copy, "git checkout -q kompanion/t1 && git commit -q --allow-empty -m 'Add e' && git checkout -q main");
+        assert_eq!(git(&copy.folder, &["log", "-1", "--format=%s", "kompanion/t1"]).unwrap(), "Add e");
+        ok(&copy, "git checkout -q kompanion/t1 && git reset -q --hard HEAD~1");
         // Going back on the branch itself is meant.
         ok(&copy, "git checkout -q kompanion/t1 && git reset -q --hard HEAD~1");
         assert_eq!(git(&copy.folder, &["log", "--format=%s", "main..kompanion/t1"]).unwrap(), "Add c\nAdd b");

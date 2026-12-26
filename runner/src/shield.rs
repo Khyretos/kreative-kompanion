@@ -150,10 +150,11 @@ git symbolic-ref HEAD "$2" && git reset -q "$1" >/dev/null"#;
 
 /// The new commits: their last one on a line, then a pack with everything the project does not have yet.
 /// $1 and $2 as above. A command may look at another commit or branch (`git checkout main`, `git bisect`): that is no reason
-/// to move the task's branch there. Only commits on top of the branch come along from elsewhere.
+/// to move the task's branch there. Only commits on top of the branch, as the command left it, come along from elsewhere.
 const EXPORT: &str = r#"h=$(git rev-parse -q --verify 'HEAD^{commit}') || exit 0
 if [ "$(git symbolic-ref -q HEAD)" != "$2" ]; then
-    if git merge-base --is-ancestor "$1" "$h"; then git update-ref "$2" "$h"; else h=$(git rev-parse -q --verify "$2^{commit}") || exit 0; fi
+    b=$(git rev-parse -q --verify "$2^{commit}") || b=$1
+    if git merge-base --is-ancestor "$b" "$h"; then git update-ref "$2" "$h"; else h=$b; fi
 fi
 [ "$h" != "$1" ] || exit 0
 echo "$h"; printf '%s\n^%s\n' "$h" "$1" | git pack-objects -q --revs --stdout"#;
