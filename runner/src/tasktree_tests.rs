@@ -227,17 +227,6 @@ fn a_patch_that_is_too_big_loses_whole_files() {
     assert_eq!(shorten(all, 5), (String::new(), 4));
 }
 
-/// Ubuntu 22.04 has Git 2.34, which does not know `worktree list -z`: without the second try no copy was found there.
-#[test]
-fn an_older_git_finds_the_copies_too() {
-    let r = repo("older");
-    let t = ensure(&r, "t1", &[]).unwrap().unwrap();
-    let older = |args: &[&str]| if args.contains(&"-z") { Err("error: unknown switch `z'".to_string()) } else { git(&r, args) };
-    assert_eq!(copies(older), copies(|args| git(&r, args)));
-    assert!(copies(older).iter().any(|p| fs::canonicalize(p).unwrap() == fs::canonicalize(&t.top).unwrap()));
-    assert!(copies(|_| Err("no git".into())).is_empty());
-}
-
 /// A forced remove asks nothing, so its name must be right before Git gets it.
 #[test]
 fn a_forced_remove_with_a_strange_name_removes_nothing() {
@@ -250,4 +239,15 @@ fn a_forced_remove_with_a_strange_name_removes_nothing() {
         assert_eq!(remove(&r, name, true), Err("not a valid task name".into()), "{name:?}");
     }
     assert!(r.join("other/open.txt").exists() && copy.top.join("open.txt").exists());
+}
+
+/// Ubuntu 22.04 has Git 2.34, which does not know `worktree list -z`: without the second try no copy was found there.
+#[test]
+fn an_older_git_finds_the_copies_too() {
+    let r = repo("older");
+    let t = ensure(&r, "t1", &[]).unwrap().unwrap();
+    let older = |args: &[&str]| if args.contains(&"-z") { Err("error: unknown switch `z'".to_string()) } else { git(&r, args) };
+    assert_eq!(copies(older), copies(|args| git(&r, args)));
+    assert!(copies(older).iter().any(|p| fs::canonicalize(p).unwrap() == fs::canonicalize(&t.top).unwrap()));
+    assert!(copies(|_| Err("no git".into())).is_empty());
 }

@@ -10,6 +10,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 
 use crate::tasktree::{git, is_tree};
 use crate::tools::Outcome;
@@ -88,36 +89,77 @@ fn run_by(program: &str, copy: &Copy, cwd: &Path, command: &str, envs: &[(String
     if let Err(e) = clear_way(&parts.home, Path::new(&home), &shield) {
         return refuse(e);
     }
-    let args = |script: &str, more: &[&str]| -> Vec<String> {
-        let mut a = shield.clone();
-        a.extend(["sh", "-c", script, "sh"].iter().chain(more).map(|s| s.to_string()));
-        a
-    };
-    let sync = crate::proc::run_cmd(program, &args(SYNC, &[&tip]), None, &[], 60);
+    let args = |inside: &[&str]| -> Vec<String> { shield.iter().cloned().chain(inside.iter().map(|s| s.to_string())).collect() };
+    let own_git = parts.git.display().to_string();
+    let turn = Turn::take(&copy.top);
+    let sync = crate::proc::run_cmd(program, &args(&["sh", "-c", SYNC, "sh", &tip, &branch, &own_git, if turn.alone { "alone" } else { "" }]), None, &[], 60);
     if !sync.ok {
         let why = sync.output.trim_end_matches("exit: 1").trim();
         return refuse(if sync.output.starts_with("could not start") {
             "It needs the program bubblewrap (bwrap): install it on this computer, or start the task again with \"Keep commands inside the task's own copy\" off.".into()
+        } else if !sync.output.contains("bwrap: ") {
+            format!("Git could not get the task's copy ready for it. What it said: {why}")
         } else {
             format!("This computer may not allow it; start the task again with \"Keep commands inside the task's own copy\" off if you want to go on without. What it said: {why}")
         });
     }
-    let mut done = crate::proc::run_cmd(program, &args("exec sh -c \"$1\"", &[command]), None, &[], secs);
-    if let Err(e) = take_over(program, copy, &branch, &tip, &args(EXPORT, &[&tip])) {
+    let mut done = crate::proc::run_cmd(program, &args(&["sh", "-c", "exec sh -c \"$1\"", "sh", command]), None, &[], secs);
+    if let Err(e) = take_over(program, copy, &branch, &tip, &args(&["timeout", "-k", "5", EXPORT_SECS, "sh", "-c", EXPORT, "sh", &tip, &branch])) {
         done.ok = false;
         done.output = format!("The new commits could not be taken over into the task's branch: {e}\n{}", done.output);
     }
     done
 }
 
-/// The runner moves the branch too (a commit from the app, work of another task): the commands' own Git follows it.
-/// Files and staged work stay as they are when it did not move.
+/// The commands that run in a copy right now. A lock file of Git is only left over when nothing else runs there.
+static BUSY: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+struct Turn {
+    top: PathBuf,
+    alone: bool,
+}
+
+impl Turn {
+    fn take(top: &Path) -> Turn {
+        let mut busy = BUSY.lock().unwrap_or_else(|e| e.into_inner());
+        let alone = !busy.iter().any(|b| b == top);
+        busy.push(top.to_path_buf());
+        Turn { top: top.to_path_buf(), alone }
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let mut busy = BUSY.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(i) = busy.iter().position(|b| *b == self.top) {
+            busy.swap_remove(i);
+        }
+    }
+}
+
+/// $1 the last commit of the task's branch in the project, $2 that branch, $3 the commands' own Git folder.
+/// First what a stopped or strange command left: locks, and things that are no file where Git would wait for them forever.
+/// Then the runner may have moved the branch (a commit from the app, work of another task): the commands' own Git follows it.
+/// When it did not move, files, staged work and where HEAD is stay as they are.
 /// The first time there is no list of files yet (the index): without one, Git would take every file for deleted.
-const SYNC: &str = r#"[ -f "$(git rev-parse --git-path index)" ] && [ "$(git rev-parse -q --verify HEAD)" = "$1" ] || git reset -q "$1" >/dev/null"#;
+const SYNC: &str = r#"[ "$4" = alone ] && find "$3" -path "$3/objects" -prune -o -name '*.lock' -type f -exec rm -f {} +
+find "$3/refs" ! -type f ! -type d -exec rm -f {} +
+[ -f "$3/HEAD" ] && git rev-parse --git-dir >/dev/null 2>&1 || { rm -rf "$3/HEAD"; echo "ref: $2" >"$3/HEAD"; }
+[ -f "$3/index" ] && [ "$(git rev-parse -q --verify "$2^{commit}")" = "$1" ] && exit 0
+git symbolic-ref HEAD "$2" && git reset -q "$1" >/dev/null"#;
 
 /// The new commits: their last one on a line, then a pack with everything the project does not have yet.
-const EXPORT: &str = r#"h=$(git rev-parse -q --verify 'HEAD^{commit}') && [ "$h" != "$1" ] || exit 0
-echo "$h"; printf '%s\n^%s\n' "$h" "$1" | timeout 120 git pack-objects -q --revs --stdout"#;
+/// $1 and $2 as above. A command may look at another commit or branch (`git checkout main`, `git bisect`): that is no reason
+/// to move the task's branch there. Only commits on top of the branch come along from elsewhere.
+const EXPORT: &str = r#"h=$(git rev-parse -q --verify 'HEAD^{commit}') || exit 0
+if [ "$(git symbolic-ref -q HEAD)" != "$2" ]; then
+    if git merge-base --is-ancestor "$1" "$h"; then git update-ref "$2" "$h"; else h=$(git rev-parse -q --verify "$2^{commit}") || exit 0; fi
+fi
+[ "$h" != "$1" ] || exit 0
+echo "$h"; printf '%s\n^%s\n' "$h" "$1" | git pack-objects -q --revs --stdout"#;
+
+/// The task can make its Git folder so that Git waits forever.
+const EXPORT_SECS: &str = if cfg!(test) { "5" } else { "120" };
 
 /// Makes what the first command of a copy needs. `<name>.ready` stands where no task can write: after it, the runner
 /// leaves the task's Git folder alone.
@@ -290,8 +332,10 @@ fn take_over(program: &str, copy: &Copy, branch: &str, tip: &str, export: &[Stri
     let read = (&mut out).take(80).read_until(b'\n', &mut first).map_err(|e| e.to_string());
     let new = String::from_utf8_lossy(&first).trim().to_string();
     if read? == 0 {
-        let _ = child.wait();
-        return Ok(());
+        return match child.wait() {
+            Ok(s) if s.success() => Ok(()),
+            _ => Err("Git in the task's copy failed or took too long".into()),
+        };
     }
     let stored = if [40, 64].contains(&new.len()) && new.bytes().all(|b| b.is_ascii_hexdigit()) { store(&copy.folder, &mut out) } else { Err("the answer is no commit".into()) };
     drop(out);
