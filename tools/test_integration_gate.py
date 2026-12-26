@@ -214,6 +214,29 @@ class ConfiguredChecks(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("boom", buf.getvalue())
 
+    def test_due_only_says_whether_and_runs_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            make_repo(tmp)
+            merge_commit(tmp, 1, "[A-1] one")
+            for every, more, said in (
+                (1, [], "due=true"),
+                (9, [], "due=false"),
+                (9, ["--force"], "due=true"),
+            ):
+                cfg = {
+                    "every": every,
+                    "checks": [{"name": "build", "cmd": "touch ran; exit 3"}],
+                }
+                with open(os.path.join(tmp, "gate.json"), "w") as f:
+                    json.dump(cfg, f)
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    code = g.main(
+                        ["--repo", tmp, "--config", "gate.json", "--due", *more]
+                    )
+                self.assertEqual((code, buf.getvalue()), (0, said + "\n"))
+            self.assertFalse(os.path.exists(os.path.join(tmp, "ran")))
+
 
 if __name__ == "__main__":
     unittest.main()

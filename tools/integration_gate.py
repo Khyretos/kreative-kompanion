@@ -186,12 +186,21 @@ def main(argv=None):
     ap.add_argument("--tag", default="gate-ok")
     ap.add_argument("--task-out", default="gate-task.json")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument(
+        "--due",
+        action="store_true",
+        help="only say whether the gate is due (due=true or due=false)",
+    )
     a = ap.parse_args(argv)
     cfg = load(os.path.join(a.repo, a.config), {"every": 5, "checks": []})
     if not cfg["checks"]:
         print("no checks configured")
         return 0
-    if not a.force and not due(a.repo, a.tag, cfg.get("every", 5)):
+    is_due = a.force or due(a.repo, a.tag, cfg.get("every", 5))
+    if a.due:
+        print(f"due={'true' if is_due else 'false'}")
+        return 0
+    if not is_due:
         print(
             f"not due: {len(merges_since(a.repo, a.tag))} of {cfg.get('every', 5)} merges"
         )
