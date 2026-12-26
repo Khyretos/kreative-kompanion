@@ -226,3 +226,17 @@ fn a_patch_that_is_too_big_loses_whole_files() {
     assert_eq!(shorten(all.clone(), file(0).len() * 2 + 5), (file(0) + &file(1), 2));
     assert_eq!(shorten(all, 5), (String::new(), 4));
 }
+
+/// A forced remove asks nothing, so its name must be right before Git gets it.
+#[test]
+fn a_forced_remove_with_a_strange_name_removes_nothing() {
+    let r = repo("strange");
+    let copy = ensure(&r, "t1", &[]).unwrap().unwrap();
+    sh(&r, &["worktree", "add", "-q", "-b", "mine", "other"]);
+    fs::write(r.join("other/open.txt"), "not committed").unwrap();
+    fs::write(copy.top.join("open.txt"), "not committed").unwrap();
+    for name in ["../../other", "t2/../../../other", "x/../t1", "../worktrees/t1", "T1", ""] {
+        assert_eq!(remove(&r, name, true), Err("not a valid task name".into()), "{name:?}");
+    }
+    assert!(r.join("other/open.txt").exists() && copy.top.join("open.txt").exists());
+}

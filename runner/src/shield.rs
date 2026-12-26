@@ -30,16 +30,25 @@ pub fn copy_of(path: &Path) -> Option<Copy> {
     Some(Copy { name: parts[i + 2].as_os_str().to_str()?.to_string(), top: parts[..i + 3].iter().collect(), folder })
 }
 
-/// For the tools that work on files: a path in a copy must not lead out of it through a link, nor to its `.git`.
-/// `real` is where the path leads.
+/// For the tools that work on files: a path in a copy must not lead out of it through a link, nor to its `.git`, nor
+/// may any path lead to the shield's own files. `real` is where the path leads. Every folder on the way is looked up on
+/// the disk, because `..` in the words of a path can hide that it goes through a copy.
 pub fn stays(asked: &Path, real: &Path) -> Result<(), String> {
-    let Some(copy) = copy_of(asked) else { return Ok(()) };
-    let top = fs::canonicalize(&copy.top).map_err(|e| format!("{}: {e}", copy.top.display()))?;
-    match real.strip_prefix(&top) {
-        Ok(rest) if rest.components().next().is_none_or(|c| !c.as_os_str().eq_ignore_ascii_case(".git")) => Ok(()),
-        Ok(_) => Err("the .git of a task's copy is not a file to work on".into()),
-        Err(_) => Err(format!("{} leads out of the task's own copy", asked.display())),
+    let is = |c: Option<&Component>, name: &str| c.is_some_and(|c| c.as_os_str().eq_ignore_ascii_case(name));
+    let parts: Vec<Component> = real.components().collect();
+    if let Some(i) = parts.iter().position(|c| is(Some(c), ".kompanion"))
+        && (is(parts.get(i + 1), "git") || is(parts.get(i + 1), "worktrees") && is(parts.get(i + 3), ".git"))
+    {
+        return Err("the .git of a task's copy is not a file to work on".into());
     }
+    for on_the_way in asked.ancestors() {
+        if let Some(copy) = fs::canonicalize(on_the_way).ok().and_then(|p| copy_of(&p))
+            && !real.starts_with(&copy.top)
+        {
+            return Err(format!("{} leads out of the task's own copy", asked.display()));
+        }
+    }
+    Ok(())
 }
 
 /// What the shield is made of, all of it in the project's `.kompanion`, which Git does not show.
