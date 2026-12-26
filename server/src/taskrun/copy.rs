@@ -77,6 +77,17 @@ pub fn started(c: &Copy) -> String {
     text
 }
 
+/// The changes in the computer's answer for the reviewer.
+pub fn changes_in(answer: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(answer).ok()?;
+    let patch = v["patch"].as_str()?;
+    Some(match (patch.is_empty(), v["cut"].as_u64().unwrap_or(0)) {
+        (true, 0) => "(no changes)".into(),
+        (_, 0) => patch.into(),
+        (_, n) => format!("{patch}\n({n} more changed files are too big to show)"),
+    })
+}
+
 /// A computer that did not say what it is counts as Linux: then the shield is asked for, not skipped.
 fn linux(os: Option<&str>) -> bool {
     os.is_none_or(|o| !o.starts_with("Windows") && !o.starts_with("macOS"))

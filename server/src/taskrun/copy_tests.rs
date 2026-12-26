@@ -57,3 +57,11 @@ fn a_linux_computer_with_an_old_runner_never_starts_without_the_shield() {
     assert!(shield_note(false, Some("CachyOS")).starts_with("You turned the shield off"));
     assert!(shield_note(true, Some("Windows 11")).contains("on Linux only"));
 }
+
+#[test]
+fn the_reviewer_gets_the_changes_and_hears_what_is_missing() {
+    assert_eq!(changes_in(r#"{"patch":"+a","cut":0}"#).as_deref(), Some("+a"));
+    assert_eq!(changes_in(r#"{"patch":"","cut":0}"#).as_deref(), Some("(no changes)"));
+    assert!(changes_in(r#"{"patch":"+a","cut":2}"#).unwrap().contains("2 more changed files"));
+    assert_eq!(changes_in("none"), None);
+}

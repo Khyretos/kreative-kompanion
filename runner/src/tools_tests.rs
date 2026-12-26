@@ -262,6 +262,51 @@ fn write_alone_saves_a_point_and_nothing_more() {
     let _ = std::fs::remove_dir_all(&b);
 }
 
+/// With only read, the task tree does one thing: show the changes to the reviewer, without starting a program.
+#[test]
+fn read_alone_shows_the_changes_and_nothing_more() {
+    let (b, g) = setup(99, r#""write","shell""#);
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git").current_dir(b.join("inside")).args(["-c", "user.name=T", "-c", "user.email=t@example.com"]).args(args).output().unwrap();
+        assert!(out.status.success(), "{args:?}");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["add", "a.txt"]);
+    git(&["commit", "-q", "-m", "first"]);
+    let base = git(&["rev-parse", "HEAD"]);
+    let call = |g: &Grants, action: &str| run(g, &Tool::TaskTree { action: action.into(), folder: p(&b, "inside"), name: "t1".into(), force: false, after: vec![], base: base.clone(), label: "x".into(), point: "1".into(), body: String::new(), pr: false }, NOW);
+    assert!(call(&g, "ensure").ok);
+    let copy = b.join("inside/.kompanion/worktrees/t1");
+    std::fs::write(copy.join("n.txt"), "new file\n").unwrap();
+    let mut r = g.clone();
+    let mut only = r.list[0].clone();
+    r.list.clear();
+    only.rights = vec![Right::Read];
+    r.list.push(only);
+    for action in ["ensure", "diff", "changes", "remove", "restore", "ship", "save", "other"] {
+        let a = call(&r, action);
+        assert!(!a.ok && a.output.starts_with("not granted"), "{action}: {}", a.output);
+    }
+    let a = call(&r, "review");
+    assert!(a.ok && a.output.contains("+new file"), "{}", a.output);
+    assert_eq!(git(&["-C", copy.to_str().unwrap(), "status", "--porcelain"]), "?? n.txt", "nothing was staged or committed");
+    // A program in the project's own settings is not started for it: no filter, no external diff, no text conversion.
+    let mark = b.join("ran");
+    let trap = format!("touch '{}'; cat", mark.display().to_string().replace('\\', "/"));
+    git(&["config", "diff.external", &trap]);
+    git(&["config", "diff.x.textconv", &trap]);
+    std::fs::write(copy.join(".gitattributes"), "* diff=x\n").unwrap();
+    assert!(call(&r, "review").ok);
+    assert!(!mark.exists());
+    git(&["config", "filter.x.clean", &trap]);
+    std::fs::write(copy.join(".gitattributes"), "* filter=x\n").unwrap();
+    let a = call(&r, "review");
+    assert!(!a.ok && a.output.contains("start other programs"), "{}", a.output);
+    assert!(!mark.exists());
+    let _ = std::fs::remove_dir_all(&b);
+}
+
 /// A link in a task's copy that leads out of it is no place to run a command in, also where the grant would allow it.
 #[cfg(unix)]
 #[test]
