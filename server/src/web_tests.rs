@@ -9,6 +9,13 @@ fn html_becomes_readable_text() {
 }
 
 #[test]
+fn letters_that_change_length_in_lower_case_do_not_move_the_cut() {
+    assert_eq!(html_text("<p>İstanbul</p><SCRIPT>x</SCRIPT><p>güzel</p>"), "İstanbul güzel");
+    let many = "İ".repeat(32);
+    assert_eq!(html_text(&format!("{many}<style>é</style><script></script>")), many);
+}
+
+#[test]
 fn private_addresses_are_recognised() {
     for a in ["127.0.0.1", "10.1.2.3", "172.20.0.5", "192.168.1.20", "169.254.1.1", "0.0.0.0", "::1", "fd00::1", "fe80::1"] {
         assert!(is_private(a.parse().unwrap()), "{a}");

@@ -586,16 +586,16 @@ fn cut(text: &str, max: usize) -> String {
 
 /// The protected files (tests, the check's own files) the steps in this chat edited or wrote since `since`.
 /// Shell steps count by the files their command writes (RUN-01); files the task asks to change don't count.
-pub(crate) async fn protected_changed(s: &AppState, chat_id: &str, since: &str, protected: &[String], allowed: &[String]) -> Vec<String> {
+/// An error means nobody looked, so it must never count as "nothing was changed".
+pub(crate) async fn protected_changed(db: &sqlx::SqlitePool, chat_id: &str, since: &str, protected: &[String], allowed: &[String]) -> sqlx::Result<Vec<String>> {
     let rows: Vec<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT json_extract(tool, '$.tool'), json_extract(tool, '$.path'), json_extract(tool, '$.command') FROM pc_actions
          WHERE chat_id = ? AND created_at >= ? AND state = 'done' AND json_extract(tool, '$.tool') IN ('edit_file', 'write_file', 'shell')",
     )
     .bind(chat_id)
     .bind(since)
-    .fetch_all(&s.db)
-    .await
-    .unwrap_or_default();
+    .fetch_all(db)
+    .await?;
     let mut out: Vec<String> = Vec::new();
     for (tool, path, command) in rows {
         let paths = if tool.as_deref() == Some("shell") { protect::shell_writes(command.as_deref().unwrap_or("")) } else { path.into_iter().collect() };
@@ -605,7 +605,7 @@ pub(crate) async fn protected_changed(s: &AppState, chat_id: &str, since: &str, 
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// The file changes the steps of this run made, from the edit/write results themselves
@@ -1112,7 +1112,15 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             }
         };
         // A changed test can't pass review, whatever the reviewer said (RUN-01).
-        let changed = if r.tests_may_change { vec![] } else { protected_changed(&s, &r.chat_id, &started, &r.protected, &r.tests_allowed).await };
+        let changed = if r.tests_may_change { Ok(vec![]) } else { protected_changed(&s.db, &r.chat_id, &started, &r.protected, &r.tests_allowed).await };
+        let changed = match changed {
+            Ok(files) => files,
+            Err(e) => {
+                tracing::warn!(error = %e, run = %r.run_id, "the changed test files could not be read");
+                note(&s, &r, "Not done: I could not check whether test files were changed. Try again.").await;
+                return end(&s, &r, "needs_input", "test files not checked").await;
+            }
+        };
         if !changed.is_empty() {
             review.ok = false;
             review.findings.push(notes::Note::said(format!(
@@ -1219,6 +1227,17 @@ mod tests {
         assert!(!refused_a_test(&db, "c", "2026-01-02").await);
         add("c", "2026-01-03", "refused", pcagent::tests_refused("test_prices.py")).await;
         assert!(refused_a_test(&db, "c", "2026-01-02").await);
+    }
+
+    #[tokio::test]
+    async fn changed_tests_that_cannot_be_read_are_an_error_not_none() {
+        let db = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
+        let protected = ["test_prices.py".to_string()];
+        assert!(protected_changed(&db, "c", "2026-01-02", &protected, &[]).await.is_err());
+        sqlx::query("CREATE TABLE pc_actions (chat_id TEXT, created_at TEXT, state TEXT, tool TEXT)").execute(&db).await.unwrap();
+        assert!(protected_changed(&db, "c", "2026-01-02", &protected, &[]).await.unwrap().is_empty());
+        sqlx::query("INSERT INTO pc_actions VALUES ('c', '2026-01-03', 'done', '{\"tool\":\"edit_file\",\"path\":\"test_prices.py\"}')").execute(&db).await.unwrap();
+        assert_eq!(protected_changed(&db, "c", "2026-01-02", &protected, &[]).await.unwrap(), protected);
     }
 
     #[tokio::test]

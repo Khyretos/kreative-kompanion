@@ -438,7 +438,7 @@ function render(s: AppState, prev: AppState): void {
       ${pageHead("Studio", "Describe it, pick a type and a size; Kompanion picks the GPU.")}
       <div id="studio-make"></div><div id="studio-lib"></div></div>`);
     if (changed(s, prev, ["studioTypes", "studioForm", "section"]) || firstRender) mount($("#studio-make"), renderStudioMake(s.studioTypes, s.studioForm, studioPrompt, studioLyrics, studioSeconds, studioRating, s.isAdult, studioFace?.name ?? "", studioFaceWeight, studioNegative, studioHelmet));
-    if (changed(s, prev, ["studioTypes", "studioRuns", "section", "projects", "studioSent", "studioPicked", "studioHidden"]) || firstRender) mount($("#studio-lib"), renderStudioLibrary(s.studioTypes, s.studioRuns, s.projects, s.studioSent, s.studioPicked, s.studioHidden, studioSides));
+    if (changed(s, prev, ["studioTypes", "studioRuns", "section", "projects", "studioSent", "studioPicked", "studioHidden"]) || (!s.studioRuns && changed(s, prev, ["studioForm"])) || firstRender) mount($("#studio-lib"), renderStudioLibrary(s.studioTypes, s.studioRuns, s.projects, s.studioSent, s.studioPicked, s.studioHidden, studioSides, !!s.studioForm.error));
   }
 
   if (changed(s, prev, ["chats", "projects", "tasks", "activeChatId", "activeProjectId", "expandedProjects",
@@ -1211,8 +1211,13 @@ function wire(shell: HTMLElement): void {
     capabilities: () => store.set({ section: "capabilities", pane: "main", chatMenuId: undefined }),
     // STU-01: the Studio section; the first type and its first size are picked.
     studio: async () => {
-      store.set({ section: "studio", pane: "main", chatMenuId: undefined });
-      const [types, runs] = await Promise.all([api.studioTypes(), api.studioMine()]);
+      store.set({ section: "studio", pane: "main", chatMenuId: undefined, studioForm: { ...store.get().studioForm, error: undefined } });
+      const loaded = await Promise.all([api.studioTypes(), api.studioMine()]).catch((e: unknown) => {
+        store.set({ studioForm: { ...store.get().studioForm, error: `Studio could not be loaded: ${e instanceof Error ? e.message : String(e)}` } });
+        return undefined;
+      });
+      if (!loaded) return;
+      const [types, runs] = loaded;
       const f = store.get().studioForm;
       const t = types.find((x) => x.name === f.type) ?? types[0];
       store.set({ studioTypes: types, studioRuns: runs, studioForm: { ...f, type: t?.name ?? "", size: t?.sizes.includes(f.size) ? f.size : (t?.sizes[0] ?? "square") } });

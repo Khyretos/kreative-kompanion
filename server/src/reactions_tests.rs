@@ -101,13 +101,13 @@ async fn the_model_gets_the_reactions_with_the_message_they_were_given_to() {
     react(&s, "u1", "c1", "m3", "🚀").await.unwrap();
     react(&s, "u1", "c1", "m3", "👍").await.unwrap();
     let role = crate::api::RoleAssignment { role: "orchestrator".into(), provider_id: "x".into(), model_id: "y".into(), effort: "auto".into() };
-    let (history, _) = crate::api::history_for(&s, "u1", "c1", &role, &["u1".to_string()], "r1").await;
+    let (history, _, _) = crate::api::history_for(&s, "u1", "c1", &role, &["u1".to_string()], "r1").await;
     let texts: Vec<&str> = history.iter().map(|h| h.1.as_str()).collect();
     assert_eq!(texts, ["hi", "Here is the plan.\n\n[Reactions: 🚀 from kees; 👍 from kees]"], "only the reacted-to message has a note");
     // Taken back, it is gone from what the model gets.
     react(&s, "u1", "c1", "m3", "🚀").await.unwrap();
     react(&s, "u1", "c1", "m3", "👍").await.unwrap();
-    let (history, _) = crate::api::history_for(&s, "u1", "c1", &role, &["u1".to_string()], "r2").await;
+    let (history, _, _) = crate::api::history_for(&s, "u1", "c1", &role, &["u1".to_string()], "r2").await;
     assert_eq!(history[1].1, "Here is the plan.");
 }
 
