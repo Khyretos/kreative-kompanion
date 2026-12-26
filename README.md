@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/branding/banner.png" alt="Kreative Kompanion: your AI, your machines" width="100%">
+  <img src="docs/branding/banner.png" alt="Kreative Kompanion: Talk to your AI companion, and it does the work." width="100%">
 </p>
 
 # Kreative Kompanion
@@ -28,7 +28,7 @@ A self-hosted, FOSS companion. You talk to one orchestrator per project; tasks r
 | On a phone | |
 
 Screens other than sign-in show demo data. `docs/screenshots/shoot.mjs` takes them again (see the comment at its top).
-The banner source is `docs/branding/banner.html`; `docs/branding/render-banner.mjs` renders it.
+The older banner with the screenshots is `docs/branding/banner-screens.png`. Its source is `docs/branding/banner.html`; `docs/branding/render-banner.mjs` renders it.
 
 ## What works today
 
