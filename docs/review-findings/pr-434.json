@@ -1,0 +1,11 @@
+{
+  "b706b3274584": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/fresh_install_when.sh (DONE)",
+    "path": ".forgejo/workflows/fresh-install.yml",
+    "reason": "True. A commit that this check passed before is not built again, and an edit waits for a running build instead of stopping it. Test: test_a_new_description_builds_nothing_twice.",
+    "title": "Repeated Builds",
+    "verdict": "bug"
+  }
+}

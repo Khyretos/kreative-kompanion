@@ -50,8 +50,21 @@ class Repo:
         self.git("checkout", "-q", "work")
         self.git("merge", "-q", "--no-edit", "main")
 
-    def ask(self, draft="false", title="A change", event="pull_request", main="main"):
-        env = {**os.environ, "EVENT": event, "DRAFT": draft, "TITLE": title}
+    def ask(
+        self,
+        draft="false",
+        title="A change",
+        event="pull_request",
+        main="main",
+        done="",
+    ):
+        env = {
+            **os.environ,
+            "EVENT": event,
+            "DRAFT": draft,
+            "TITLE": title,
+            "DONE": done,
+        }
         r = subprocess.run(
             ["sh", WHEN, main, "server", "web"],
             cwd=self.folder,
@@ -83,7 +96,15 @@ class ChecksOnce(unittest.TestCase):
         self.assertEqual(self.repo.ask(), "build")
         self.assertEqual(self.repo.ask(title="Wipe the old files"), "build")
 
+    def test_a_new_description_builds_nothing_twice(self):
+        self.repo.commit("server/a.rs", "two")
+        self.assertEqual(self.repo.ask(done="true"), "nothing")
+        for done in ("false", "", "null"):
+            self.assertEqual(self.repo.ask(done=done), "build")
+            self.assertEqual(self.repo.ask(draft="true", done=done), "failed")
+
     def test_main_always_builds(self):
+        self.assertEqual(self.repo.ask(event="push", title="", done="true"), "build")
         self.assertEqual(self.repo.ask(event="push", title=""), "build")
 
     def test_the_whole_pull_request_counts_and_not_one_push(self):

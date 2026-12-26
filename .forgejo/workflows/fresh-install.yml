@@ -19,10 +19,11 @@ on:
       - main
     types: [opened, reopened, synchronize, edited]
 
-# Only the newest answer counts: one from when it was still a draft must not come after it.
+# One at a time, so an answer from when it was still a draft can't come after a newer one. A push stops the build of the
+# commit before it; an edit waits for the build that runs, and then finds its answer.
 concurrency:
   group: fresh-install-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event.action != 'edited' }}
 
 jobs:
   fresh-install:
@@ -31,6 +32,7 @@ jobs:
     env:
       TOKEN: ${{ github.token }}
       REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+      API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
       SHA: ${{ github.sha }}
       RUN: ${{ github.run_number }}
       EVENT: ${{ github.event_name }}
@@ -40,14 +42,17 @@ jobs:
       - name: Build and start with no config at all
         run: |
           set -eu
-          apk add --no-cache -q git curl
+          apk add --no-cache -q git curl jq
           mkdir /src && cd /src && git init -q .
           # Without the files of older commits: only their names are compared.
           git -c http.extraHeader="Authorization: token $TOKEN" fetch -q --filter=blob:none "$REPO_URL" "$SHA" +main:refs/remotes/origin/main
           git remote add origin "$REPO_URL" && git config http.extraHeader "Authorization: token $TOKEN" && git config remote.origin.promisor true && git config remote.origin.partialclonefilter blob:none
           git checkout -q "$SHA"
+          # "edited" is also a new description. No answer from Forgejo means that it builds.
+          DONE=$(curl -sf -H "Authorization: token $TOKEN" "$API/statuses/$SHA?limit=50" | jq 'any(.[]; .context == "fresh-install / fresh-install (pull_request)" and .status == "success")') || DONE=""
+          export DONE
           WHEN=$(sh tools/fresh_install_when.sh origin/main Dockerfile docker-compose.yml server web runner machine-stats .forgejo/workflows/fresh-install.yml tools/fresh_install_when.sh tools/own_changes.sh)
-          [ "$WHEN" = build ] || { echo "nothing in this pull request changes a fresh install"; exit 0; }
+          [ "$WHEN" = build ] || { echo "nothing in this pull request changes a fresh install, or this commit was built already"; exit 0; }
           N="kk-fresh-$RUN"
           # Always clean up: container, network, volume and image, also when a check fails.
           cleanup() { docker rm -f "$N" >/dev/null 2>&1 || true; docker network rm "$N" >/dev/null 2>&1 || true; docker volume rm "$N" >/dev/null 2>&1 || true; docker image rm "$N:test" >/dev/null 2>&1 || true; }
