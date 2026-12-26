@@ -234,11 +234,14 @@ mod tests {
         std::os::unix::fs::symlink("/dev/dri/renderD128", root.join("1234/fd/6")).unwrap();
         let mut r = EngineReader::default();
         write(1_000_000_000);
+        let begin = std::time::Instant::now();
         assert!(r.read(&root).values().all(|u| u.engines.is_empty()));
         std::thread::sleep(std::time::Duration::from_millis(100));
         write(1_050_000_000); // +50 ms of gfx time
         let gfx = r.read(&root)["0000:03:00.0"].engines[0].1;
-        assert!((0.1..0.9).contains(&gfx), "{gfx}");
+        // At most half of the time, and on a busy computer the pause is longer. Counted twice it would be near 1.
+        let least = 0.05 / begin.elapsed().as_secs_f64();
+        assert!((least * 0.99..0.51).contains(&gfx), "{gfx}, at least {least}");
         let _ = fs::remove_dir_all(&root);
     }
 

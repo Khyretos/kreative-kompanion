@@ -14,7 +14,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # When the gate is not due, the job "gate" shows as skipped: a green "gate" always means that everything was tested.
+  due:
+    runs-on: linux-docker
+    timeout-minutes: 10
+    outputs:
+      due: ${{ steps.ask.outputs.due }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Fetch the gate tag
+        run: git fetch origin 'refs/tags/gate-ok:refs/tags/gate-ok' || true
+      - name: Is it due?
+        id: ask
+        run: |
+          python3 tools/integration_gate.py --due ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }} > due.txt
+          cat due.txt
+          cat due.txt >> "$GITHUB_OUTPUT"
+
   gate:
+    needs: due
+    if: needs.due.outputs.due == 'true'
     runs-on: linux-docker
     timeout-minutes: 60
     # The bare runner image has no web/node_modules and no cargo: the web check runs npm ci itself and the
