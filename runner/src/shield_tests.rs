@@ -45,6 +45,51 @@ fn a_path_in_a_copy_stays_in_it() {
     let _ = fs::remove_dir_all(&base);
 }
 
+/// `..` in the words of a path: it can lead out of the copy, and it can hide that the path leads into one.
+#[test]
+fn a_path_with_dots_leads_neither_out_of_a_copy_nor_to_its_git() {
+    let (base, copy) = start("dots");
+    crate::tasktree::ensure(&copy.folder, "t2", &[]).unwrap().unwrap();
+    fs::create_dir_all(copy.folder.join(".kompanion/git/t1")).unwrap();
+    let look = |asked: PathBuf| stays(&asked, &fs::canonicalize(&asked).unwrap());
+    let trees = copy.folder.join(".kompanion/worktrees");
+    assert!(look(copy.top.join("../../../../login")).unwrap_err().contains("leads out"), "a way out");
+    assert!(look(copy.top.join("../t2/a.txt")).unwrap_err().contains("leads out"), "another task");
+    for hidden in [trees.join("../worktrees/t1/.git"), copy.folder.join(".kompanion/git/../worktrees/t1/.git"), copy.top.join("../t1/.git")] {
+        assert!(look(hidden.clone()).unwrap_err().contains(".git"), "{}", hidden.display());
+    }
+    assert!(look(copy.folder.join(".kompanion/git/t1")).is_err(), "the shield's own files");
+    assert_eq!(look(trees.join("../worktrees/t1/a.txt")), Ok(()));
+    assert_eq!(look(copy.folder.join("a.txt")), Ok(()));
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&base, copy.top.join("up")).unwrap();
+        assert!(look(trees.join("../worktrees/t1/up/login")).unwrap_err().contains("leads out"), "a link behind the dots");
+    }
+    let _ = fs::remove_dir_all(&base);
+}
+
+/// The link goes, what it leads to stays: that can be a folder of the user.
+#[cfg(unix)]
+#[test]
+fn clearing_the_way_removes_links_and_nothing_they_lead_to() {
+    let (base, _) = start("clear");
+    let (own, far) = (base.join("own"), base.join("far"));
+    fs::create_dir_all(own.join("real/deep")).unwrap();
+    fs::create_dir_all(far.join("app")).unwrap();
+    fs::write(far.join("app/keep"), "mine").unwrap();
+    fs::write(own.join("real/deep/keep"), "task").unwrap();
+    std::os::unix::fs::symlink(&far, own.join("link")).unwrap();
+    std::os::unix::fs::symlink(&far, own.join("real/link")).unwrap();
+    let bind = |to: &str| ["--bind".to_string(), "/x".to_string(), format!("/home/ada/{to}")];
+    let args: Vec<String> = ["link/app", "real/link/app", "real/deep"].into_iter().flat_map(bind).collect();
+    clear_way(&own, Path::new("/home/ada"), &args).unwrap();
+    assert!(fs::symlink_metadata(own.join("link")).is_err() && fs::symlink_metadata(own.join("real/link")).is_err());
+    assert_eq!(fs::read_to_string(far.join("app/keep")).unwrap(), "mine");
+    assert_eq!(fs::read_to_string(own.join("real/deep/keep")).unwrap(), "task");
+    let _ = fs::remove_dir_all(&base);
+}
+
 #[test]
 fn without_the_shield_nothing_runs() {
     let (base, copy) = start("refused");

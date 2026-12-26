@@ -261,3 +261,19 @@ fn write_alone_saves_a_point_and_nothing_more() {
     assert!(!call(&w, "save").ok);
     let _ = std::fs::remove_dir_all(&b);
 }
+
+/// A link in a task's copy that leads out of it is no place to run a command in, also where the grant would allow it.
+#[cfg(unix)]
+#[test]
+fn a_command_does_not_start_behind_a_link_out_of_the_copy() {
+    let (b, g) = setup(97, r#""shell""#);
+    let copy = b.join("inside/.kompanion/worktrees/t1");
+    std::fs::create_dir_all(&copy).unwrap();
+    std::os::unix::fs::symlink(b.join("inside/sub"), copy.join("link")).unwrap();
+    for cwd in ["inside/.kompanion/worktrees/t1/link", "inside/.kompanion/worktrees/../worktrees/t1/link", "inside/.kompanion/worktrees/t1/../../../sub"] {
+        let r = run(&g, &Tool::Shell { cwd: p(&b, cwd), command: "touch made".into(), shield: false }, NOW);
+        assert!(!r.ok && r.output.contains("leads out"), "{cwd}: {}", r.output);
+    }
+    assert!(!b.join("inside/sub/made").exists());
+    let _ = std::fs::remove_dir_all(&b);
+}
