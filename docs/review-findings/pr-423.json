@@ -11,7 +11,7 @@
     "by": "kompanion",
     "checked": true,
     "path": "runner/src/shield.rs",
-    "reason": "True: after `git checkout main` the task's branch went to main. Now only commits on top of the branch come along from elsewhere; otherwise the branch itself counts. Test: looking_at_another_commit_does_not_move_the_tasks_branch.",
+    "reason": "True: after `git checkout main` the task's branch went to main. Now only commits on top of the branch, as the command left it, come along from elsewhere; otherwise the branch itself counts. A real try also found the case of a commit and a checkout in one command; that is repaired and tested too. Test: looking_at_another_commit_does_not_move_the_tasks_branch.",
     "title": "Lost Commits",
     "verdict": "bug"
   },
