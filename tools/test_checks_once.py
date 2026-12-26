@@ -152,6 +152,9 @@ class ChecksOnce(unittest.TestCase):
         self.assertLess(
             flow.index("fresh_install_when.sh origin/main"), flow.index("docker build")
         )
+        self.assertLess(
+            flow.index("--unset http.extraHeader"), flow.index("docker build")
+        )
 
 
 if __name__ == "__main__":

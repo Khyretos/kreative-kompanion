@@ -7,5 +7,13 @@
     "reason": "True. A commit that this check passed before is not built again, and an edit waits for a running build instead of stopping it. Test: test_a_new_description_builds_nothing_twice.",
     "title": "Repeated Builds",
     "verdict": "bug"
+  },
+  "e6aa2a35feb3": {
+    "by": "kompanion",
+    "checked": true,
+    "path": ".forgejo/workflows/fresh-install.yml",
+    "reason": "No build step could read it: .dockerignore leaves .git out, and the Dockerfile copies named folders only. The setting is removed before the build all the same; checked in tools/test_checks_once.py.",
+    "title": "Token in build context",
+    "verdict": "false_positive"
   }
 }
