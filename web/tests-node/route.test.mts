@@ -94,3 +94,17 @@ test("TESTS-01: it never says checked when no test ran, and says what happened",
   assert.equal(routeOf(task("needs_input", "the test `test_x` fails", 0.85, { tests: "failed" }))[4].detail, "Look at the failing test");
   assert.deepEqual(seen(null, "running", "running its tests", 0.82), ["now", "", "Planned, coded. Now: Tests."]);
 });
+
+test("while a card waits it is the user's turn, and the tests keep quiet until they had their chance", () => {
+  const t = task("running", "running the check", 0.82, { tests: "none", branch: "b" });
+  const asked = routeOf(t, true);
+  assert.equal(asked.map((s: { state: string }) => s.state).join(" "), "done done now todo you");
+  assert.equal(asked[4].detail, "Answer the card");
+  assert.equal(asked[2].detail, "");
+  assert.equal(routeText(asked), "Planned, coded. Your turn.");
+  // After the answer the task goes on by itself; a card in the first step asks just as well.
+  assert.equal(states(t), "done done now todo todo");
+  assert.equal(routeText(routeOf(task("running", "Step 1/2: x", 0.1), true)), "Planned. Your turn.");
+  // A task that ended keeps its own words.
+  assert.equal(routeOf(task("needs_input", "check could not run", 0.85, { branch: "b" }), true)[4].detail, "Look at the changes");
+});

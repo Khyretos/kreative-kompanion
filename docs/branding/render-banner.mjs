@@ -1,4 +1,4 @@
-// Renders banner.html to banner.png (1983x793, same size as the kk-engine and 3dco-plus banners).
+// Renders banner.html to banner-screens.png (1983x793, same size as the kk-engine and 3dco-plus banners).
 // Run from web/ so Playwright resolves: node ../docs/branding/render-banner.mjs
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
@@ -10,5 +10,5 @@ const page = await browser.newPage({ viewport: { width: 1983, height: 793 } });
 await page.goto("file://" + join(here, "banner.html"));
 await page.evaluate(() => document.fonts.ready);
 await page.waitForTimeout(500);
-await page.screenshot({ path: join(here, "banner.png") });
+await page.screenshot({ path: join(here, "banner-screens.png") });
 await browser.close();

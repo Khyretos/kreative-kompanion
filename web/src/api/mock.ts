@@ -22,6 +22,8 @@ const actions: PcAction[] = [];
 let demoAgents: import("./client").AgentInfo[] = typeof location !== "undefined" && new URLSearchParams(location.search).has("agents") ? [
   { kind: "chat", id: "c-kk", chatId: "c-kk", title: "Debug tooling and tests", project: "kk-engine", machine: "soucouyant", since: new Date(Date.now() - 95_000).toISOString(), state: "working", step: "Run `cargo test --lib 2>&1 | tail -20`", queued: true },
   { kind: "task", id: "t-demo", chatId: "c-kompanion", title: "Add the Agents tab", project: "Kreative Kompanion", machine: "soucouyant", since: new Date(Date.now() - 600_000).toISOString(), state: "approval", step: "Edit web/src/main.ts", queued: false },
+  // ?agents=card: a card of a running task waits for you.
+  ...(new URLSearchParams(location.search).get("agents") === "card" ? [{ kind: "task" as const, id: "t1", chatId: null, title: "Add a --vk-validation flag and setting", project: "kk-engine", machine: "soucouyant", since: new Date(Date.now() - 20_000).toISOString(), state: "approval" as const, step: "Run `make test`", queued: false }] : []),
   // ?agents=stuck: one more whose Stop never finishes, to see what a card that keeps "stopping" offers.
   ...(new URLSearchParams(location.search).get("agents") === "stuck" ? [{ kind: "task" as const, id: "t-stuck", chatId: null, title: "A task that does not end", project: "Kreative Kompanion", machine: null, since: new Date(Date.now() - 60_000).toISOString(), state: "working" as const, step: null, queued: false }] : []),
 ] : [];

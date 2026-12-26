@@ -269,7 +269,7 @@ function detail(t: Task, s: AppState): SafeHtml {
       <span class="eyebrow">${project?.name ?? ""}${t.source?.startsWith("windshift:")
         ? html` · <span class="chip" title="Changes here are written to Windshift">Windshift ${t.source.slice(10)}</span>` : ""}</span>
       <h2 class="detail-title">${t.title}</h2>
-      ${s.section === "chat" && t.chatId && t.chatId === s.activeChatId ? "" : renderRoute(t, s.taskCosts?.taskId === t.id ? s.taskCosts.cost : null)}
+      ${s.section === "chat" && t.chatId && t.chatId === s.activeChatId ? "" : renderRoute(t, s.taskCosts?.taskId === t.id ? s.taskCosts.cost : null, s.agents)}
       ${treeLinks(t, s.tasks.filter((x) => x.projectId === t.projectId))}
       <div class="task-actions">
         <button class="btn small" data-action="edit-task" data-id="${t.id}">${icon("edit")} Edit</button>
