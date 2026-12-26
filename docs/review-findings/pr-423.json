@@ -94,5 +94,21 @@
     "reason": "True for a project inside /tmp: links were cleared in the task's home folder and not in its /tmp. Both are cleared now, before every command. Test: the_way_is_cleared_in_the_tasks_tmp_and_in_its_home.",
     "title": "Link Escape",
     "verdict": "bug"
+  },
+  "491e812f5a68": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: a folder without rights hid the link from the runner. Its owner gets the rights back first, and any other error than \"not there\" refuses the command. Test: a_closed_folder_hides_no_link_and_stops_no_cleaning.",
+    "title": "Shield Escape",
+    "verdict": "bug"
+  },
+  "90923d86ffee": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: read-only folders stayed behind. They are made writable first, and links are not followed. Same test.",
+    "title": "Incomplete Cleanup",
+    "verdict": "bug"
   }
 }
