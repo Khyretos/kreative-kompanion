@@ -86,5 +86,13 @@
     "reason": "True: when bringing commits over failed once, the next command reset them away. Now commits that are ahead stay and come over with the next command; when the app committed meanwhile, they are kept under refs/left. Test: commits_that_could_not_be_brought_over_come_with_the_next_command.",
     "title": "Lost Commits",
     "verdict": "bug"
+  },
+  "6ed16a8f27e9": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True for a project inside /tmp: links were cleared in the task's home folder and not in its /tmp. Both are cleared now, before every command. Test: the_way_is_cleared_in_the_tasks_tmp_and_in_its_home.",
+    "title": "Link Escape",
+    "verdict": "bug"
   }
 }
