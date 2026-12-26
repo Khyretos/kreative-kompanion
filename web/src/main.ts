@@ -468,9 +468,9 @@ function render(s: AppState, prev: AppState): void {
     }
   }
   // LOOK-01: the route of the task this chat belongs to.
-  if (changed(s, prev, ["tasks", "activeChatId", "taskCosts"])) {
+  if (changed(s, prev, ["tasks", "activeChatId", "taskCosts", "agents"])) {
     const own = taskOfChat(s.tasks, s.activeChatId);
-    const line = own ? renderRoute(own, s.taskCosts?.taskId === own.id ? s.taskCosts.cost : null) : h``;
+    const line = own ? renderRoute(own, s.taskCosts?.taskId === own.id ? s.taskCosts.cost : null, s.agents) : h``;
     if (line.value !== lastRoute) { lastRoute = line.value; mount($("#route-slot"), line); }
   }
   if (s.editingTitle && !prev.editingTitle) {
@@ -532,7 +532,7 @@ function render(s: AppState, prev: AppState): void {
   }
   lastPcKey = pcKey;
   const rightKeys: (keyof AppState)[] = s.rightTab === "tasks"
-    ? ["rightTab", "section", "tasks", "projects", "openTaskId", "editingTaskId", "taskScope", "activeProjectId", "activeChatId", "chats", "projectAssets", "devSettings", "assetPick", "runCheck", "taskRuns", "taskCosts", "taskFilter", "collapsedGroups", "machines", "showArchived", "overviews", "overviewEditing", "overviewMore", "overviewActivityAll", "overviewPreview", "overviewOpen", "overviewOpen", "memberError", "paneProjectId"]
+    ? ["rightTab", "section", "tasks", "projects", "openTaskId", "editingTaskId", "taskScope", "activeProjectId", "activeChatId", "chats", "projectAssets", "devSettings", "assetPick", "runCheck", "taskRuns", "taskCosts", "taskFilter", "collapsedGroups", "machines", "showArchived", "overviews", "overviewEditing", "overviewMore", "overviewActivityAll", "overviewPreview", "overviewOpen", "overviewOpen", "memberError", "paneProjectId", "agents"]
     : s.rightTab === "activity" ? ["rightTab", "activity", "activityFilter", "weeklyCosts"]
     : s.rightTab === "facts" ? ["rightTab", "facts", "factsKey", "factsQuery", "editingFactId", "factsHidden", "projects", "activeChatId", "paneProjectId"]
     : ["rightTab", "agents", "tasks"];

@@ -47,6 +47,9 @@ export const taskOfChat = (tasks: readonly Task[], chatId: string | null | undef
 
 export const toReview = (t: Task): boolean => t.state === "in_review" || (t.state === "done" && !!t.branch && !t.reviewedAt);
 
+/** A card of this task waits for the user. */
+export const asksYou = (t: Task, agents: readonly AgentInfo[]): boolean => agents.some((a) => a.kind === "task" && a.id === t.id && a.state === "approval");
+
 export function workList(tasks: readonly Task[], projects: readonly Project[], agents: readonly AgentInfo[], showArchived: boolean, now = Date.now()): WorkList {
   const byProject = new Map(projects.map((p) => [p.id, p]));
   const asking = new Map(agents.filter((a) => a.kind === "task" && a.state === "approval").map((a) => [a.id, a]));
