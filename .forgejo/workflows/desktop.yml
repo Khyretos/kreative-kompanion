@@ -23,6 +23,11 @@ jobs:
           apt-get update -qq
           apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file curl >/dev/null
           curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal -q
+      - name: Test the desktop app
+        working-directory: desktop/src-tauri
+        run: |
+          . "$HOME/.cargo/env"
+          cargo test --locked
       - name: Build the AppImage and the .deb
         working-directory: desktop
         run: |
