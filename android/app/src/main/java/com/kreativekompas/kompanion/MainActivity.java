@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
             permissions = new Permissions(this, server);
             setUpWebView();
             if (state == null) {
-                web.loadUrl(startUrl(getIntent()));
+                web.loadUrl(askedUrl(getIntent(), server + "/"));
             } else {
                 web.restoreState(state);
             }
@@ -76,35 +76,19 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * The page a notification asked for, else the server's start page.
+     * The page a notification asked for, when it is on the server.
      *
-     * @param intent the intent that started the activity, or null
-     * @return a URL on the server
+     * @param intent the intent that started or reached the activity, or null
+     * @param otherwise what to return when it asked for no such page
+     * @return a URL on the server, or the other value
      */
-    private String startUrl(final Intent intent) {
-        final String asked = askedUrl(intent);
-        final String url;
-        if (asked == null) {
-            url = server + "/";
-        } else {
-            url = asked;
-        }
-        return url;
-    }
-
-    /**
-     * The URL in a notification's intent, when it is on the server.
-     *
-     * @param intent an intent, or null
-     * @return the URL, or null
-     */
-    private String askedUrl(final Intent intent) {
+    private String askedUrl(final Intent intent, final String otherwise) {
         String url = null;
         if (intent != null) {
             url = intent.getStringExtra("url");
         }
-        if (url != null && !url.startsWith(server + "/")) {
-            url = null;
+        if (url == null || !url.startsWith(server + "/")) {
+            url = otherwise;
         }
         return url;
     }
@@ -120,7 +104,7 @@ public final class MainActivity extends Activity {
     protected void onNewIntent(final Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        final String url = askedUrl(intent);
+        final String url = askedUrl(intent, null);
         if (url != null) {
             web.loadUrl(url);
         }
