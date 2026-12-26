@@ -1,5 +1,5 @@
 # Apps 1: the Kreative Kompanion desktop app (Tauri 2) as an AppImage and a .deb.
-# Runs only when desktop/ changes; the files are attached to the run (Artifacts).
+# Runs only when desktop/ changes, and stops early when only main's changes came in; the files are attached to the run (Artifacts).
 name: desktop
 on:
   push:
@@ -18,23 +18,36 @@ jobs:
       image: node:26-bookworm
     steps:
       - uses: https://code.forgejo.org/actions/checkout@v7
+        with:
+          fetch-depth: 0 # to compare with main
+      - name: Does the pull request itself change the desktop app?
+        id: own
+        run: |
+          own=0
+          if [ "${{ github.event_name }}" = pull_request ]; then sh tools/own_changes.sh origin/main desktop .forgejo/workflows/desktop.yml || own=$?; fi
+          # 2 is "could not tell": then it runs.
+          if [ "$own" -eq 1 ]; then echo "Only changes of main came in: they were checked there."; else echo "build=yes" >> "$GITHUB_OUTPUT"; fi
       - name: Build tools (WebKitGTK, Rust)
+        if: steps.own.outputs.build == 'yes'
         run: |
           apt-get update -qq
           apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file curl >/dev/null
           curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal -q
       - name: Test the desktop app
+        if: steps.own.outputs.build == 'yes'
         working-directory: desktop/src-tauri
         run: |
           . "$HOME/.cargo/env"
           cargo test --locked
       - name: Build the AppImage and the .deb
+        if: steps.own.outputs.build == 'yes'
         working-directory: desktop
         run: |
           . "$HOME/.cargo/env"
           npx --yes @tauri-apps/cli@2 build --ci
           ls -l src-tauri/target/release/bundle/appimage src-tauri/target/release/bundle/deb
       - uses: https://code.forgejo.org/forgejo/upload-artifact@v5
+        if: steps.own.outputs.build == 'yes'
         with:
           name: kreative-kompanion-desktop-linux
           path: |
