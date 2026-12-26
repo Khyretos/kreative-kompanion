@@ -351,6 +351,11 @@ pub fn runner_ships(version: Option<&str>) -> bool {
     runner_at_least(version, (0, 6, 9))
 }
 
+/// SHIELD-01: runners from 0.6.13 on keep a task's commands inside its copy on Linux.
+pub fn runner_shields(version: Option<&str>) -> bool {
+    runner_at_least(version, (0, 6, 13))
+}
+
 /// MCP-ADD: runners from 0.6.10 on can run the MCP servers the user allowed there.
 pub fn runner_programs(version: Option<&str>) -> bool {
     runner_at_least(version, (0, 6, 10))

@@ -7,6 +7,10 @@ pub fn edit_file(grants: &Grants, path: &str, old: &str, new: &str, now: &str) -
         return no("no such file");
     };
 
+    if let Err(why) = crate::shield::stays(Path::new(path), &file) {
+        return no(why);
+    }
+
     if !file.is_file() {
         return no("not a file");
     }

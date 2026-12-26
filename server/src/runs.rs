@@ -203,6 +203,7 @@ pub async fn run_report(s: &AppState, user_id: &str, run_id: &str) -> ApiResult<
     
     let summary_val = summary(&steps, &calls, &rounds.as_array().map(|v| v.as_slice()).unwrap_or(&[]), &status);
     
+    let shield: bool = sqlx::query_scalar("SELECT shield FROM runs WHERE id = ?").bind(run_id).fetch_one(&s.db).await.unwrap_or(true);
     let ladder: String = sqlx::query_scalar("SELECT ladder FROM runs WHERE id = ?")
         .bind(&run_id)
         .fetch_one(&s.db)
@@ -226,6 +227,7 @@ pub async fn run_report(s: &AppState, user_id: &str, run_id: &str) -> ApiResult<
         "steps": steps,
         "modelCalls": calls,
         "testsMayChange": tests_may_change,
+        "shield": shield,
         "effort": effort,
         "effortPicked": effort_picked,
         "protected": protected,

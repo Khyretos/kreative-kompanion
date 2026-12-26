@@ -13,6 +13,7 @@
 
 mod grants;
 mod browse;
+mod shield;
 mod tasktree;
 mod pullreq;
 mod programs;

@@ -374,7 +374,7 @@ dependencies = [
 
 [[package]]
 name = "kompanion-runner"
-version = "0.6.12"
+version = "0.6.13"
 dependencies = [
  "libc",
  "machine-stats",

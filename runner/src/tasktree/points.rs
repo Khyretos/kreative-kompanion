@@ -1,6 +1,6 @@
 //! UNDO-01: saved points of a task's copy: its files as they were, as commits under `refs/kompanion/<name>/<number>`.
 //! No branch shows them and a push does not send them.
-use super::{check_name, git, git_with, is_tree, top_of, with_files};
+use super::{check_name, git, git_with, guard, is_tree, top_of, with_files};
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -106,6 +106,7 @@ pub fn restore(folder: &Path, name: &str, id: &str) -> Result<String, String> {
         .find(|p| p.id == id)
         .ok_or("that saved point is gone")?;
     let target = tree_of(folder, name, &point.id)?;
+    guard(&top, Some(&place(name, &point.id)))?;
     with_files(&top, |index, tree| {
         let msg = format!("Before going back to: {}", point.label);
         keep(folder, name, &top, tree, &msg)?;

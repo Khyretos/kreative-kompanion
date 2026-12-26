@@ -77,6 +77,33 @@ pub fn started(c: &Copy) -> String {
     text
 }
 
+/// A computer that did not say what it is counts as Linux: then the shield is asked for, not skipped.
+fn linux(os: Option<&str>) -> bool {
+    os.is_none_or(|o| !o.starts_with("Windows") && !o.starts_with("macOS"))
+}
+
+/// SHIELD-01: an older runner would run the commands without the shield and not say so, so the task does not start.
+pub fn may_start(shield: bool, os: Option<&str>, version: Option<&str>, machine: &str) -> Result<(), String> {
+    if !shield || !linux(os) || crate::pcagent::tools::runner_shields(version) {
+        return Ok(());
+    }
+    Err(format!("the runner on {machine} is too old for the shield. Update it in Devices, or start the task again with \"Keep commands inside the task's own copy\" off."))
+}
+
+/// For a task that works in the user's own folder.
+pub const NO_COPY_NO_SHIELD: &str = " The shield needs an own copy, so commands can also reach your other files and logins.";
+
+/// What the commands of a task in its own copy can reach.
+pub fn shield_note(shield: bool, os: Option<&str>) -> &'static str {
+    if !linux(os) {
+        "The shield for commands works on Linux only: here a command can also reach your other files and logins."
+    } else if shield {
+        "The shield is on: commands can write only in this copy, and can't see your other files or logins."
+    } else {
+        "You turned the shield off: commands can also reach your other files and logins."
+    }
+}
+
 #[cfg(test)]
 #[path = "copy_tests.rs"]
 mod tests;

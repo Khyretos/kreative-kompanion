@@ -20,16 +20,16 @@ pub enum After {
 /// Marks every run left running as interrupted and decides, per task, whether it starts again.
 /// `hour_ago` is the same timestamp format as the runs' (util::now()).
 pub async fn interrupted(db: &SqlitePool, now: &str, hour_ago: &str) -> Vec<After> {
-    type Row = (String, String, String, String, String, String, Option<String>, String, bool, Option<String>);
+    type Row = (String, String, String, String, String, String, Option<String>, String, bool, bool, Option<String>);
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT id, task_id, user_id, chat_id, machine_id, folder, check_cmd, protected, tests_may_change, effort
+        "SELECT id, task_id, user_id, chat_id, machine_id, folder, check_cmd, protected, tests_may_change, shield, effort
          FROM runs WHERE status = 'running'",
     )
     .fetch_all(db)
     .await
     .unwrap_or_default();
     let mut out = Vec::new();
-    for (run_id, task_id, user_id, chat_id, machine_id, folder, check, protected, tests_may_change, effort) in rows {
+    for (run_id, task_id, user_id, chat_id, machine_id, folder, check, protected, tests_may_change, shield, effort) in rows {
         let _ = sqlx::query("UPDATE runs SET status = 'interrupted', step = 'the server restarted', ended_at = ? WHERE id = ?")
             .bind(now)
             .bind(&run_id)
@@ -61,7 +61,7 @@ pub async fn interrupted(db: &SqlitePool, now: &str, hour_ago: &str) -> Vec<Afte
             .ok()
             .and_then(|v| serde_json::from_value(v).ok())
             .unwrap_or_default();
-        let body = StartBody { machine_id, folder, check: check.unwrap_or_default(), protected, tests_may_change, effort };
+        let body = StartBody { machine_id, folder, check: check.unwrap_or_default(), protected, tests_may_change, shield, effort };
         out.push(After::Again { user_id, task_id, chat_id, body });
     }
     out
@@ -125,8 +125,8 @@ mod tests {
             "INSERT INTO chats (id, project_id, title, updated_at, user_id) VALUES ('c1','p1','Task: build','2026','u1')",
             "INSERT INTO machines (id, user_id, name, token_hash, created_at) VALUES ('m1','u1','soucouyant','h','2026')",
             "INSERT INTO tasks (id, project_id, title, state, position, updated_at, user_id) VALUES ('t1','p1','Build it','running',1,'2026','u1'), ('t2','p1','On the board','running',2,'2026','u1')",
-            "INSERT INTO runs (id, task_id, user_id, chat_id, machine_id, folder, check_cmd, started_at, status, protected, tests_may_change, effort)
-             VALUES ('r1','t1','u1','c1','m1','/home/kees/kk-engine','cargo test','2026-10-25T02:30:00Z','running','[\"tests/\"]',1,'high')",
+            "INSERT INTO runs (id, task_id, user_id, chat_id, machine_id, folder, check_cmd, started_at, status, protected, tests_may_change, shield, effort)
+             VALUES ('r1','t1','u1','c1','m1','/home/kees/kk-engine','cargo test','2026-10-25T02:30:00Z','running','[\"tests/\"]',1,0,'high')",
         ] {
             sqlx::query(q).execute(&db).await.unwrap();
         }
@@ -144,7 +144,7 @@ mod tests {
         assert_eq!(after, vec![After::Again {
             user_id: "u1".into(), task_id: "t1".into(), chat_id: "c1".into(),
             body: StartBody { machine_id: "m1".into(), folder: "/home/kees/kk-engine".into(), check: "cargo test".into(),
-                protected: vec!["tests/".into()], tests_may_change: true, effort: Some("high".into()) },
+                protected: vec!["tests/".into()], tests_may_change: true, shield: false, effort: Some("high".into()) },
         }]);
         let (status, ended): (String, Option<String>) = sqlx::query_as("SELECT status, ended_at FROM runs WHERE id = 'r1'").fetch_one(&db).await.unwrap();
         assert_eq!((status.as_str(), ended.as_deref()), ("interrupted", Some("2026-10-25T03:00:00Z")));
