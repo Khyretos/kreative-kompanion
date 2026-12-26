@@ -5,6 +5,7 @@
 //! task needs the user. Everything shows in the task's own chat.
 //! (Claude rewrote the loop after two failed model drafts; parse.rs is the model's.)
 pub mod copy;
+pub mod gitguard;
 pub mod ladder;
 pub mod notes;
 pub mod parse;
@@ -131,6 +132,9 @@ async fn held_or_stopped(s: &AppState, r: &Run) -> bool {
     }
     false
 }
+
+/// Where the user lifts the block on tests.
+const ALLOW_TESTS: &str = "To allow it, start the task again with \"This task may change tests\" on.";
 
 /// How far a task is once its review passed but it still needs the user (core/route.ts shows the review as done from here).
 const REVIEWED: f64 = 0.95;
@@ -966,6 +970,10 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
                     note(&s, &r, &format!("Step {} used all its tool calls; the check decides.", i + 1)).await;
                     continue;
                 }
+                if pcagent::kept_trying_tests(&why) {
+                    note(&s, &r, &format!("Step {} stopped early: {why}. The work so far is kept.", i + 1)).await;
+                    continue;
+                }
                 note(&s, &r, &format!("Step {} stopped: {why}", i + 1)).await;
                 return Outcome::Failed(format!("step {} needs you", i + 1));
             }
@@ -1081,7 +1089,7 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             };
             tests_ran::keep(&s, &r, known).await;
             let refused = refused_a_test(&s.db, &r.chat_id, &started).await;
-            let missing = if refused { " The task wanted to change a test file and may not, so a test can be missing. To allow it, start the task again with \"This task may change tests\" on." } else { "" };
+            let missing = if refused { format!(" The task wanted to change a test file and may not, so a test can be missing. {ALLOW_TESTS}") } else { String::new() };
             note(&s, &r, &format!("Review: looks good.{}{missing}", tests_ran::words(Some(known)))).await;
             // Nothing tested the work, and the reviewer can't make up for the test that was refused.
             if refused && known == "none" {
@@ -1095,9 +1103,10 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
         crate::thread::post_run(&s, &r.run_id, &format!("**{}**, review round {round}: {} finding(s). [Open the task](#task={})", r.title, review.findings.len(), r.task_id)).await;
         propose_lessons(&s, &r, &lines, &used).await;
         if round == rounds {
-            note(&s, &r, &format!("Still not right after {rounds} round(s); it needs you.")).await;
             // Changed tests, or a refused try at it: the impossible test is the likely cause.
             let tried = refused_a_test(&s.db, &r.chat_id, &started).await;
+            let why_tests = if tried { format!(" The task wanted to change a test file and may not. {ALLOW_TESTS}") } else { String::new() };
+            note(&s, &r, &format!("Still not right after {rounds} round(s); it needs you.{why_tests}")).await;
             let times = if rounds == 1 { "once".to_string() } else { format!("{rounds} times") };
             let why = if changed.is_empty() && !tried { format!("review failed {times}") } else { "the task may not change tests".to_string() };
             if changed.is_empty() && !tried {
@@ -1113,6 +1122,10 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             Err(why) => {
                 if pcagent::hit_step_limit(&why) {
                     note(&s, &r, &format!("Fix {round} used all its tool calls; checking again.")).await;
+                    continue;
+                }
+                if pcagent::kept_trying_tests(&why) {
+                    note(&s, &r, &format!("Fix {round} stopped early: {why}. The work so far is kept; checking again.")).await;
                     continue;
                 }
                 note(&s, &r, &format!("The fix stopped: {why}")).await;
