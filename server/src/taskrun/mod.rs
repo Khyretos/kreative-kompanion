@@ -669,6 +669,12 @@ async fn run_check(s: &AppState, r: &Run) -> Option<Verdict> {
     })
 }
 
+/// Where a round starts. With a check still to come the task is at its tests: at the review, the route would say
+/// "No tests ran" while the user is asked whether they may.
+fn round_starts(has_check: bool, review_step: &str) -> (f64, &str) {
+    if has_check { (0.82, "collecting the changes for the check") } else { (0.85, review_step) }
+}
+
 /// What the reviewer reads about the check.
 fn check_said(cmd: Option<&str>, checked: Option<&Verdict>) -> String {
     let cmd = cmd.unwrap_or_default();
@@ -1039,7 +1045,9 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
         if held_or_stopped(&s, &r).await || out_of_budget(&s, &r, began).await {
             return Outcome::Ended;
         }
-        progress(&s, &r, 0.85, &format!("review, round {round}")).await;
+        let review_step = format!("review, round {round}");
+        let (at, step) = round_starts(r.check.is_some(), &review_step);
+        progress(&s, &r, at, step).await;
         // TESTS-01: the task's own tests really run, and their exit code decides, not the reviewer.
         let mut tests = tests_now(&s, &r).await;
         if held_or_stopped(&s, &r).await {
@@ -1056,7 +1064,13 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             .await
             .unwrap_or_else(|_| "(no git diff)".to_string()),
         };
+        if r.check.is_some() {
+            progress(&s, &r, 0.82, "running the check").await;
+        }
         let checked = run_check(&s, &r).await;
+        if checked.is_some() {
+            progress(&s, &r, 0.85, &review_step).await;
+        }
         if held_or_stopped(&s, &r).await {
             return Outcome::Ended;
         }
@@ -1251,6 +1265,13 @@ mod tests {
         assert_eq!(said(None), "(no check command)");
         assert_eq!(said(Some(&check_verdict("done", "ok\nexit: 0"))), "The check command `make test` passed.");
         assert_eq!(said(Some(&check_verdict("done", "1 failed\nexit: 1"))), "The check command `make test` failed:\n1 failed\nexit: 1");
+    }
+
+    #[test]
+    fn a_round_with_a_check_starts_at_the_tests_and_one_without_at_the_review() {
+        assert_eq!(round_starts(false, "review, round 1"), (0.85, "review, round 1"));
+        let (at, step) = round_starts(true, "review, round 1");
+        assert!((0.8..0.85).contains(&at) && !step.starts_with("review"), "the route calls 0.8 to 0.85 the tests");
     }
 
     #[test]

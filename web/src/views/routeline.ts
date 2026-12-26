@@ -1,12 +1,14 @@
 // LOOK-01: the route of a task as a line with five stops.
 import { html, type SafeHtml } from "../core/html";
 import { routeOf, routeText, type Stop } from "../core/route";
-import { toReview } from "../core/worklist";
+import { asksYou, toReview } from "../core/worklist";
+import type { AgentInfo } from "../api/client";
 import type { CostLine, Task } from "../api/types";
 import { icon } from "./icons";
 
-export function renderRoute(t: Task, cost: CostLine | null): SafeHtml {
-  const stops = routeOf(t);
+export function renderRoute(t: Task, cost: CostLine | null, agents: readonly AgentInfo[]): SafeHtml {
+  const stops = routeOf(t, asksYou(t, agents));
+  const here = stops.find((s) => s.state === "you") ?? stops.find((s) => s.state === "now");
   const text = routeText(stops);
 
   const sentence = text.endsWith("Your turn.")
@@ -23,7 +25,7 @@ export function renderRoute(t: Task, cost: CostLine | null): SafeHtml {
   };
 
   const stopItem = (s: Stop) => {
-    if (s.state === "now" || s.state === "you") {
+    if (s === here) {
       return html`<li class="route-stop s-${s.state}" aria-current="step">
         <span class="route-dot">${sign(s)}</span>
         <span class="route-name">${s.label}</span>

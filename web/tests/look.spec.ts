@@ -222,3 +222,21 @@ for (const [name, size] of [["desktop", undefined], ["phone", PHONE]] as const) 
     }
   });
 }
+
+// KG-03: a card that waits is the user's turn, also while the task is at its tests or its review.
+for (const [name, size] of [["desktop", undefined], ["phone", PHONE]] as const) {
+  test(`the route says that a card waits for you (${name})`, async ({ page }) => {
+    if (size) await page.setViewportSize(size);
+    await page.goto("/?demo&agents=card");
+    await page.click("button.found-server");
+    if (size) await page.locator('#conv-head [data-pane="left"]').click();
+    await expect(page.locator("#left .work-group", { has: page.locator(".section-head", { hasText: "Needs you" }) }).locator('.work-row[data-id="t1"]')).toBeVisible();
+    await work(page, "t1").click();
+    const route = page.locator(".route:visible");
+    await expect(route.locator(".route-stop").nth(4)).toHaveClass(/s-you/);
+    await expect(route.locator(".route-text .attn")).toHaveText("Your turn.");
+    await expect(route.locator('[aria-current="step"]')).toHaveCount(1);
+    await expect(route.locator('[aria-current="step"]')).toContainText("Answer the card");
+    await expect(route).not.toContainText("No tests ran");
+  });
+}
