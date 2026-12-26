@@ -90,7 +90,7 @@ fn run_by(program: &str, copy: &Copy, cwd: &Path, command: &str, envs: &[(String
         return refuse(e);
     }
     let args = |inside: &[&str]| -> Vec<String> { shield.iter().cloned().chain(inside.iter().map(|s| s.to_string())).collect() };
-    let own_git = parts.git.display().to_string();
+    let (own_git, objects) = (parts.git.display().to_string(), parts.objects[0].display().to_string());
     let turn = Turn::take(&copy.top);
     let sync = crate::proc::run_cmd(program, &args(&["sh", "-c", SYNC, "sh", &tip, &branch, &own_git, if turn.alone { "alone" } else { "" }]), None, &[], 60);
     if !sync.ok {
@@ -104,7 +104,7 @@ fn run_by(program: &str, copy: &Copy, cwd: &Path, command: &str, envs: &[(String
         });
     }
     let mut done = crate::proc::run_cmd(program, &args(&["sh", "-c", "exec sh -c \"$1\"", "sh", command]), None, &[], secs);
-    if let Err(e) = take_over(program, copy, &branch, &tip, &args(&["timeout", "-k", "5", EXPORT_SECS, "sh", "-c", EXPORT, "sh", &tip, &branch])) {
+    if let Err(e) = take_over(program, copy, &branch, &tip, &args(&["timeout", "-k", "5", EXPORT_SECS, "sh", "-c", EXPORT, "sh", &tip, &branch, &objects])) {
         done.ok = false;
         done.output = format!("The new commits could not be taken over into the task's branch: {e}\n{}", done.output);
     }
@@ -149,12 +149,13 @@ find "$3/refs" ! -type f ! -type d -exec rm -f {} +
 git symbolic-ref HEAD "$2" && git reset -q "$1" >/dev/null"#;
 
 /// The new commits: their last one on a line, then a pack with everything the project does not have yet.
-/// $1 and $2 as above. A command may look at another commit or branch (`git checkout main`, `git bisect`): that is no reason
-/// to move the task's branch there. Only commits on top of the branch, as the command left it, come along from elsewhere.
+/// $1 and $2 as above, $3 the project's objects. A command may look at another commit or branch (`git checkout main`, `git bisect`): that is no reason
+/// to move the task's branch there. Only new commits on top of the branch, as the command left it, come along from elsewhere:
+/// a commit that the project has already was only looked at.
 const EXPORT: &str = r#"h=$(git rev-parse -q --verify 'HEAD^{commit}') || exit 0
 if [ "$(git symbolic-ref -q HEAD)" != "$2" ]; then
     b=$(git rev-parse -q --verify "$2^{commit}") || b=$1
-    if git merge-base --is-ancestor "$b" "$h"; then git update-ref "$2" "$h"; else h=$b; fi
+    if ! GIT_OBJECT_DIRECTORY="$3" git cat-file -e "$h" 2>/dev/null && git merge-base --is-ancestor "$b" "$h"; then git update-ref "$2" "$h"; else h=$b; fi
 fi
 [ "$h" != "$1" ] || exit 0
 echo "$h"; printf '%s\n^%s\n' "$h" "$1" | git pack-objects -q --revs --stdout"#;
@@ -185,7 +186,9 @@ fn prepare(copy: &Copy, branch: &str) -> Result<Parts, String> {
         fs::remove_dir_all(&parts.git).map_err(|e| say(&parts.git, e))?;
     }
     let text = |p: &Path| p.to_str().map(str::to_string).ok_or_else(|| "the folder name is not plain text".to_string());
-    git(&copy.folder, &["init", "-q", "--bare", "--template=", &text(&parts.git)?])?;
+    // Its commits have names of the same kind as the project's, or it could not read them.
+    let kind = format!("--object-format={}", git(&copy.folder, &["rev-parse", "--show-object-format"])?);
+    git(&copy.folder, &["init", "-q", "--bare", "--template=", &kind, &text(&parts.git)?])?;
     let own = |rel: &str, body: String| {
         let p = parts.git.join(rel);
         p.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::write(&p, body)).map_err(|e| say(&p, e))

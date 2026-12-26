@@ -38,5 +38,21 @@
     "reason": "True: with a FIFO for HEAD, git rev-parse waits forever. The whole export has a time limit now, an end without an answer is an error, and the next command puts HEAD right. Test: a_git_folder_that_makes_git_wait_does_not_hold_the_runner.",
     "title": "Possible Hang",
     "verdict": "bug"
+  },
+  "d5fb8f0893e7": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: a look at a longer branch of the user took its commits into the task's branch. Now only commits that the project does not have yet come along from elsewhere. Test: a_longer_branch_of_the_user_is_only_looked_at.",
+    "title": "Branch Moves",
+    "verdict": "bug"
+  },
+  "ebcbb90e6433": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: no command could run in such a project. The commands' own Git folder now gets the object format of the project. Test: a_project_with_long_commit_names_works_too.",
+    "title": "SHA-256 Repositories",
+    "verdict": "bug"
   }
 }
