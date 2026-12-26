@@ -26,6 +26,7 @@
   "846606701b31": {
     "by": "kompanion",
     "checked": true,
+    "fixed": "30db712",
     "path": "runner/src/tasktree.rs",
     "reason": "Right, tried with Git 2.39.5: unknown option. The attributes of the coming commit are now read through an index of its own (read-tree, then check-attr --cached), which every Git knows.",
     "title": "Git Compatibility",
@@ -34,6 +35,7 @@
   "8c4e1cd87b84": {
     "by": "kompanion",
     "checked": true,
+    "fixed": "30db712",
     "path": "runner/src/tasktree.rs",
     "reason": "Right, tried: such a name removed another copy with open work. The name is now checked before anything else; test a_forced_remove_with_a_strange_name_removes_nothing.",
     "title": "Skipped Name Check",
