@@ -86,6 +86,11 @@ fn git_output_gives_remote_and_branch_without_credentials() {
     assert_eq!(parse_git(concat!("https://kees", ":s3cret", "@git.example.com/k/app.git\nmain\nexit: 0")).unwrap().0, "https://git.example.com/k/app.git");
     assert_eq!(parse_git("git@github.com:k/app.git\n\nfeature/x\nexit: 0").unwrap().1, "feature/x");
     assert_eq!(parse_git("error: No such remote 'origin'\nmain\nexit: 0"), Some((String::new(), "main".into())), "no remote is not an error to show");
+    let listed = concat!("upstream\thttps://kees", ":s3cret", "@git.example.com/k/app.git (fetch) [blob:none]\nupstream\thttps://git.example.com/k/app.git (push)\n");
+    let app = Some(("https://git.example.com/k/app.git".to_string(), "main".to_string()));
+    assert_eq!(parse_git(&format!("error: No such remote 'origin'\n{listed}main\nexit: 0")), app, "a remote with another name is a remote");
+    assert_eq!(parse_git(&format!("https://git.example.com/k/app.git\n{listed}main\nexit: 0")), app);
+    assert_eq!(parse_git(&format!("https://git.example.com/k/app.git\n{listed}exit: 0")), None, "no branch: a remote is not taken for one");
     assert_eq!(parse_git("fatal: not a git repository\nexit: 128"), None);
     assert_eq!(parse_git("https://git.example.com/k/app.git\nmain"), None, "no exit code, no answer");
 }
@@ -210,7 +215,7 @@ async fn an_online_computer_shows_the_cached_git_and_starts_a_fresh_read_when_st
     }
     let tool: Value = serde_json::from_str(&tool.expect("a git job was queued")).unwrap();
     assert_eq!((tool["tool"].as_str(), tool["cwd"].as_str()), (Some("shell"), Some("/home/k/shop")));
-    assert_eq!(tool["command"], "git remote get-url origin; git branch --show-current");
+    assert_eq!(tool["command"], "git remote get-url origin; git remote -v; git branch --show-current");
 }
 
 #[tokio::test]

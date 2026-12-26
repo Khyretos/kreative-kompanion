@@ -1,0 +1,11 @@
+{
+  "9c4b3fce3ba0": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "server/src/overview.rs (git remote -v)",
+    "path": "web/src/views/overview.ts",
+    "reason": "True. The server now asks for every remote, so \"only on this computer\" shows only when there is none. Test: git_output_gives_remote_and_branch_without_credentials.",
+    "title": "Misleading Text",
+    "verdict": "bug"
+  }
+}
