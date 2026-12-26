@@ -8,6 +8,7 @@ export interface StudioRun { id: string; type: string; gpu: string; prompt: stri
 export interface StudioForm { type: string; size: string; count: 1 | 4; busy: boolean; error?: string }
 
 export function renderStudioMake(types: StudioType[] | undefined, form: StudioForm, prompt: string, lyrics: string, seconds: string, rating: string, adult: boolean, faceName: string, faceWeight: string, negative = "", helmet = ""): SafeHtml {
+  if (!types && form.error) return html`<p class="error small" role="alert">${form.error}</p><button type="button" class="btn small" data-action="studio">Try again</button>`;
   if (!types) return html`<p class="muted">Loading the image types…</p>`;
   const chosen = types.find((t) => t.name === form.type) ?? types[0];
   const audio = chosen?.audio;
@@ -44,7 +45,8 @@ export function renderStudioLibrary(
   sent: Record<string, string[]>,
   picked: string[] = [],
   hidden: string[] = [],
-  sides: Record<string, "on" | "off"> = {}
+  sides: Record<string, "on" | "off"> = {},
+  failedToLoad = false
 ): SafeHtml {
   const label = (name: string) => types?.find((t) => t.name === name)?.label ?? name;
   const shown = runs?.filter((r) => !hidden.includes(r.id));
@@ -57,7 +59,7 @@ export function renderStudioLibrary(
       : "";
   const list =
     shown === undefined
-      ? html`<p class="muted small">Loading your results…</p>`
+      ? html`<p class="muted small">${failedToLoad ? "Your results could not be loaded." : "Loading your results…"}</p>`
       : shown.length === 0
         ? html`<p class="muted small">Nothing yet. What you make appears here as soon as it is ready.</p>`
         : html`<ul class="studio-runs">

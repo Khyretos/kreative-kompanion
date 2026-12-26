@@ -478,7 +478,7 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
     // Conversation so far, oldest first. The prompt stays bounded (the newest messages that fit
     // ~24,000 characters; long chats otherwise grow until the GPU runs out of memory), and what no
     // longer fits is summarised instead of dropped (CTX-01).
-    let (history, summary) = history_for(&s, &user_id, &chat_id, &role, &to, &reply_id).await;
+    let (history, summary, unread) = history_for(&s, &user_id, &chat_id, &role, &to, &reply_id).await;
     // OVR-01: the Overseer gets its own prompt with a fresh scan of all the user's projects.
     let overseer_on = crate::overseer::chat_on(&s.db, &chat_id).await;
     let overseer = if overseer_on {
@@ -576,6 +576,10 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
     // CHAT-04: the date and where Kompanion is installed, on every request.
     convo[0].content.push_str(&format!("\n\n{}", crate::chat_tools::when_where(time::OffsetDateTime::now_utc(), s.config.machine_name.as_deref(), s.config.location.as_deref(), web.is_some())));
     let mut used_lines = String::new();
+    if unread {
+        used_lines.push_str(UNREAD_HISTORY);
+        s.bus.send_many(&to, Event::MessageDelta { message_id: reply_id.clone(), chat_id: chat_id.clone(), text: UNREAD_HISTORY.into(), done: false });
+    }
     let mut all_uses: Vec<crate::chat_tools::ToolUse> = Vec::new();
     // CHAT-09: when some attached file was not shown in full, the model reads the rest in parts with tools (the owner's
     // answers only). Without that, the tool round is skipped: it costs a model call.
@@ -824,16 +828,21 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
     crate::context::announce(&s, &chat_id).await;
 }
 
+/// Above an answer that had to go without the chat so far.
+const UNREAD_HISTORY: &str = "*I could not read the earlier messages of this chat, so this answer does not use them.*\n\n";
+
 /// CTX-01: the messages that go to the model word for word (author, text; oldest first) and the
 /// summary of the ones before them. Messages that fell out are summarised first (a short note shows
 /// while that runs); if the summary fails, the newest messages that fit still go, as before.
-pub(crate) async fn history_for(s: &AppState, user_id: &str, chat_id: &str, role: &RoleAssignment, to: &[String], reply_id: &str) -> (Vec<(String, String)>, Option<crate::context::Summary>) {
+/// The last value is true when the messages could not be read: the answer then says so.
+pub(crate) async fn history_for(s: &AppState, user_id: &str, chat_id: &str, role: &RoleAssignment, to: &[String], reply_id: &str) -> (Vec<(String, String)>, Option<crate::context::Summary>, bool) {
     let mut summary = crate::context::summary(&s.db, chat_id).await.ok().flatten();
+    let mut unread = false;
     let rows = match crate::context::after_summary(&s.db, chat_id, summary.as_ref(), 400).await {
         Ok(rows) => rows,
         Err(e) => {
-            // The answer then goes without earlier messages; say so in the log instead of hiding it.
             tracing::warn!(error = %e, chat = %chat_id, "chat history could not be read");
+            unread = true;
             Vec::new()
         }
     };
@@ -867,7 +876,7 @@ pub(crate) async fn history_for(s: &AppState, user_id: &str, chat_id: &str, role
         .iter()
         .map(|r| (r.1.clone(), notes.get(&r.0).map_or_else(|| r.2.clone(), |n| crate::reactions::with_note(&r.2, n))))
         .collect();
-    (history, summary)
+    (history, summary, unread)
 }
 
 // ---- Models and roles ----

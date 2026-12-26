@@ -598,8 +598,11 @@ export class MockApi implements KompanionApi {
   async deleteProvider(pid: string) {
     const used = roles.filter((r) => r.providerId === pid).map((r) => r.role);
     if (used.length) throw new Error(`Roles still use it (${used.join(", ")}): pick another model for them first.`);
-    demoCustom.splice(demoCustom.findIndex((x) => x.id === pid), 1);
-    providers.splice(providers.findIndex((x) => x.id === pid), 1);
+    // An unknown id removes nothing (splice(-1, 1) would take the last one).
+    for (const list of [demoCustom, providers]) {
+      const i = list.findIndex((x) => x.id === pid);
+      if (i >= 0) list.splice(i, 1);
+    }
   }
   // MCP-ADD: the demo's own servers. A command is asked back once, as the server does.
   private mcpTools(m: import("./types").McpServer) { return /browser|playwright/i.test(`${m.name} ${m.command}`) ? ["browser_open", "browser_click", "browser_read"] : ["search", "read"]; }
