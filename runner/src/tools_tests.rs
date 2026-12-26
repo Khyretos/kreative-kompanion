@@ -246,9 +246,17 @@ fn write_alone_saves_a_point_and_nothing_more() {
     }
     let r = call(&w, "save");
     assert!(r.ok && r.output == "1", "{}", r.output);
-    git(&["config", "filter.x.clean", "cat"]);
-    std::fs::write(b.join("inside/.kompanion/worktrees/t1/n.txt"), "n").unwrap();
-    assert!(!call(&w, "save").ok && call(&g, "save").ok, "with a filter only the right to run commands will do");
+    // The filter leaves a mark when git starts it, so the test sees that it did not, and that it could have.
+    let mark = b.join("filter-ran");
+    git(&["config", "filter.x.clean", &format!("touch '{}'; cat", mark.display().to_string().replace('\\', "/"))]);
+    let copy = b.join("inside/.kompanion/worktrees/t1");
+    std::fs::write(copy.join(".gitattributes"), "* filter=x\n").unwrap();
+    std::fs::write(copy.join("n.txt"), "n").unwrap();
+    let r = call(&w, "save");
+    assert!(!r.ok && r.output.contains("start other programs"), "{}", r.output);
+    assert!(!mark.exists(), "refused before git could start it");
+    assert!(call(&g, "save").ok, "with a filter only the right to run commands will do");
+    assert!(mark.exists(), "then it does run");
     w.list.clear();
     assert!(!call(&w, "save").ok);
     let _ = std::fs::remove_dir_all(&b);

@@ -8,7 +8,7 @@ async fn state() -> AppState {
     sqlx::migrate!().run(&db).await.unwrap();
     for q in [
         "INSERT INTO users (id, name, password_hash, created_at) VALUES ('u1','a','x','2026')",
-        "INSERT INTO machines (id, user_id, name, token_hash, created_at) VALUES ('m1','u1','desk','h','2026'), ('m2','u1','laptop','h2','2026'), ('m3','u1','mini','h3','2026'), ('m4','u1','tower','h4','2026')",
+        "INSERT INTO machines (id, user_id, name, token_hash, created_at) VALUES ('m1','u1','desk','h','2026'), ('m2','u1','laptop','h2','2026'), ('m3','u1','mini','h3','2026'), ('m4','u1','tower','h4','2026'), ('m5','u1','box','h5','2026')",
     ] {
         sqlx::query(q).execute(&db).await.unwrap();
     }
@@ -73,6 +73,38 @@ async fn two_steps_at_once_keep_no_rights_alive() {
     assert!(jobs(&s, "m2").await.is_empty(), "the other step still needs them");
     end_step(&s, "u1", "m2", FOLDER, false).await;
     assert_eq!(jobs(&s, "m2").await[1]["grant"]["rights"], json!(["read"]), "not what the first step had");
+}
+
+/// Many steps begin and end at the same moment while one goes on: its rights stay until it ends, and are taken back once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn many_steps_at_the_same_moment_never_take_the_rights_of_one_that_goes_on() {
+    let s = state().await;
+    grant(&s, "m5", r#"["read"]"#).await;
+    begin_step(&s, "u1", "m5", FOLDER).await;
+    grant(&s, "m5", r#"["read","shell"]"#).await;
+    let start = std::sync::Arc::new(tokio::sync::Barrier::new(40));
+    let steps: Vec<_> = (0..40)
+        .map(|_| {
+            let (s, start) = (s.clone(), start.clone());
+            tokio::spawn(async move {
+                start.wait().await;
+                for _ in 0..10 {
+                    begin_step(&s, "u1", "m5", FOLDER).await;
+                    tokio::task::yield_now().await;
+                    end_step(&s, "u1", "m5", FOLDER, false).await;
+                }
+            })
+        })
+        .collect();
+    for step in steps {
+        step.await.unwrap();
+    }
+    let key = ("m5".to_string(), FOLDER.to_string());
+    assert_eq!(ONE_STEP.lock().await.get(&key).map(|l| l.users), Some(1), "only the one that goes on");
+    assert!(jobs(&s, "m5").await.is_empty(), "nothing was taken back while it goes on");
+    end_step(&s, "u1", "m5", FOLDER, false).await;
+    let back = jobs(&s, "m5").await;
+    assert_eq!((back.len(), back[0]["tool"].as_str(), &back[1]["grant"]["rights"]), (2, Some("revoke_grant"), &json!(["read"])));
 }
 
 /// A computer that does every rights job and ends the step itself with `state` and `answer`.

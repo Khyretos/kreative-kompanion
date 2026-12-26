@@ -1,0 +1,26 @@
+{
+  "15a92bc93db8": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "server/src/pcagent/mod.rs",
+    "reason": "Not possible: begin_step and end_step both hold the ONE_STEP lock while they change the counter. Tested with 40 steps that begin and end at the same moment, ten times each, while one goes on: it keeps its rights.",
+    "title": "Logic Error",
+    "verdict": "false_positive"
+  },
+  "2844abeeb483": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/tasktree/points.rs",
+    "reason": "The error does stop it: tools.rs calls save_point only through and_then after no_programs. Tested with a filter that leaves a mark: without the right to run commands nothing is saved and the mark is not there.",
+    "title": "Security Concern",
+    "verdict": "false_positive"
+  },
+  "5b4f4c690b79": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "server/src/pcagent/mod.rs",
+    "reason": "It compares whole path parts. Tested with paths just outside a task's copy on both systems: the user's folder, a copy whose name begins the same, .. parts, other capitals, another drive.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  }
+}

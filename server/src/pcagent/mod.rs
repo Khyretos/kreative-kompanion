@@ -93,6 +93,16 @@ pub fn hit_step_limit(err: &str) -> bool {
     err.starts_with(STEP_LIMIT)
 }
 
+/// How many answers may try to change a protected test before the step ends: a model that keeps looking for a way round
+/// it never finishes by itself.
+const MAX_TEST_TRIES: usize = 3;
+const TEST_TRIES: &str = "it tried";
+
+/// Whether an `Agent::run` error means it kept trying to change a test it may not change (its other work is there).
+pub fn kept_trying_tests(err: &str) -> bool {
+    err.starts_with(TEST_TRIES) && err.contains("change a test file")
+}
+
 /// Stops a running step of `user_id`: the runner kills the command and its children
 /// (runner 0.4.4 and newer). Ok(false) when the step isn't running.
 pub async fn stop_action(s: &AppState, user_id: &str, action_id: &str) -> ApiResult<bool> {
@@ -581,6 +591,7 @@ impl Agent {
         let attach = crate::attach_read::Budget::new(crate::context_windows::window_for(s, &p.id, &model_id), true);
         // Answers in a row that hit the output limit before their tool call was complete.
         let mut cut_offs = 0;
+        let mut test_tries = 0;
         // DOGFOOD: an answer that only announced its next step ("Now I'll find the folder.") gets one nudge.
         let mut nudged = false;
         // Paths a read found missing during this answer (see the write_file guardrail).
@@ -661,6 +672,7 @@ impl Agent {
             messages.push(msg.clone());
             // IMAGE-01: pictures read in this round; tool results are text, so they follow as one user message.
             let mut pictures: Vec<(String, String)> = Vec::new();
+            let mut tried_a_test = false;
             for call in &calls {
                 // Stop pressed while the model was answering (or during an earlier call of this
                 // answer): don't start another step.
@@ -730,12 +742,18 @@ impl Agent {
                             && self.protect.as_ref().is_some_and(|x| crate::taskrun::protect::guarded(job["path"].as_str().unwrap_or(""), x, &self.tests_allowed)) =>
                     {
                         let path = job["path"].as_str().unwrap_or("");
+                        tried_a_test = true;
                         refuse(s, &self.user_id, &self.chat_id, &self.machine_id, &job, self.run_id.as_deref(), &tests_refused(path)).await
                     }
                     // RUN-01: the shell is no way round it (cat >> test_x.py, sed -i, cp, rm…).
                     Some(job) if self.shell_writes_tests(&job).is_some() => {
                         let path = self.shell_writes_tests(&job).unwrap_or_default();
+                        tried_a_test = true;
                         refuse(s, &self.user_id, &self.chat_id, &self.machine_id, &job, self.run_id.as_deref(), &tests_refused(&path)).await
+                    }
+                    // TREE-01: the copy shares git's stash with the user's own folder.
+                    Some(job) if job["tool"] == "shell" && self.in_own_copy() && crate::taskrun::gitguard::uses_stash(job["command"].as_str().unwrap_or("")) => {
+                        refuse(s, &self.user_id, &self.chat_id, &self.machine_id, &job, self.run_id.as_deref(), crate::taskrun::gitguard::NO_STASH).await
                     }
                     // IMAGE-02: a picture needs a full path; the clear answer comes before anything is asked of the user.
                     Some(job) if matches!(job["tool"].as_str(), Some("read_image" | "send_image")) && !tools::picture_path_ok(job["path"].as_str().unwrap_or("")) => {
@@ -781,6 +799,11 @@ impl Agent {
                 if was_stopped {
                     return Err("stopped by you".into());
                 }
+            }
+            // Counted per answer: one that writes three test files has not read the refusal yet.
+            test_tries += usize::from(tried_a_test);
+            if test_tries >= MAX_TEST_TRIES {
+                return Err(format!("{TEST_TRIES} {MAX_TEST_TRIES} times to change a test file, and this task may not"));
             }
             for (path, url) in pictures {
                 let m = llm::ChatMessage { role: "user".into(), content: format!("The picture from read_image {path}:"), images: vec![url] };
@@ -1217,6 +1240,11 @@ fn split_picture(answer: &str) -> (String, Option<String>) {
 /// Refuse a job because it violates a rule (e.g., editing a test file).
 /// Inserts a pc_actions row with state 'refused' and returns the reason.
 impl Agent {
+    /// Whether this task works in its own copy of the project, not in the user's folder itself.
+    fn in_own_copy(&self) -> bool {
+        self.folder.as_deref().is_some_and(|f| crate::taskrun::copy::users_folder(f) != f)
+    }
+
     /// RUN-01: the protected test file a shell job would write, if any.
     fn shell_writes_tests(&self, job: &Value) -> Option<String> {
         let protect = self.protect.as_ref()?;
@@ -1481,6 +1509,9 @@ mod stop_tests;
 mod one_step_tests;
 
 #[cfg(test)]
+mod test_tries_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1527,6 +1558,22 @@ mod tests {
         assert!(!inside("/home/k/demo", "names.py"));
         assert!(inside("/", "/etc") && !inside("/", "C:\\x") && !inside("C:\\", "/x"));
         assert!(inside("C:\\Users\\k\\app", "c:/users/k/app/src/a.py"));
+        // A task's own copy lies inside the user's folder: nothing of that folder itself is inside the copy.
+        let copy = "/w/app/.kompanion/worktrees/t-1";
+        for p in ["", "/", "//src/a.py", "/./a.py", "/..a.py"] {
+            assert!(inside(copy, &format!("{copy}{p}")), "{p}");
+        }
+        for p in ["/w/app", "/w/app/a.py", "/w/app/.kompanion/worktrees", "/w/app/.kompanion/worktrees/t-10/a.py", "/W/app/.kompanion/worktrees/t-1/a.py", "~/a.py", ""] {
+            assert!(!inside(copy, p), "{p}");
+        }
+        for p in ["/../../../a.py", "\\..\\..\\a.py", "/src/../../t-2/a.py", "/.."] {
+            assert!(!inside(copy, &format!("{copy}{p}")), "{p}");
+        }
+        let copy = "C:\\w\\app\\.kompanion\\worktrees\\t-1";
+        assert!(inside(copy, "\\\\?\\C:\\w\\app\\.kompanion\\worktrees\\t-1\\a.py"));
+        for p in ["C:\\w\\app\\a.py", "c:/w/app/.kompanion/worktrees/t-10/a.py", "C:/w/app/.kompanion/worktrees/t-1/../t-2/a.py", "\\\\?\\C:\\w\\app\\a.py", "D:\\w\\app\\.kompanion\\worktrees\\t-1\\a.py", "\\w\\app\\.kompanion\\worktrees\\t-1"] {
+            assert!(!inside(copy, p), "{p}");
+        }
         assert!(!inside("C:\\Users\\k\\app", "C:\\Users\\k\\app2\\a.py"));
         assert!(!inside("C:\\Users\\k\\app", "C:\\Users\\k\\app\\..\\b"));
         assert_eq!(job_paths(&json!({ "tool": "shell", "cwd": "/a", "command": "ls" })), ["/a"]);
