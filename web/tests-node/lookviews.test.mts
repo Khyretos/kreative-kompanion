@@ -88,7 +88,7 @@ test("changed lines, an empty list, and text from outside is escaped", () => {
 const task = (state: string, more: object = {}) => ({ id: "t", projectId: "p", title: "T", state, step: "", progress: 0.9, role: "worker", model: "Qwen", events: [], ...more });
 
 test("the route: a sentence, five stops, one of them current", () => {
-  const h = flat(renderRoute(task("in_review", { tests: "passed" }), null));
+  const h = flat(renderRoute(task("in_review", { tests: "passed" }), null, []));
   assert.match(h, /^<section class="route" aria-label="Route of this task">/);
   assert.match(h, /<p class="route-text">Planned, coded, reviewed. Tests passed. <strong class="attn">Your turn.<\/strong><\/p>/);
   assert.equal(h.match(/<li class="route-stop s-done"/g)?.length, 4);
@@ -96,14 +96,20 @@ test("the route: a sentence, five stops, one of them current", () => {
   assert.equal(h.match(/aria-current/g)?.length, 1);
   assert.match(h, /<span class="route-name">You<\/span><span class="route-detail">Look and merge<\/span>/);
   assert.ok(!h.includes("route-cost"));
-  const running = flat(renderRoute(task("running", { step: "Step 1/2: x", progress: 0.1 }), null));
+  const running = flat(renderRoute(task("running", { step: "Step 1/2: x", progress: 0.1 }), null, []));
   assert.match(running, /<li class="route-stop s-now" aria-current="step">/);
   assert.ok(!running.includes("attn"));
   assert.match(running, /<p class="route-text">Planned. Now: Code.<\/p>/);
+  // A card of this very task waits: one current stop, and it is yours.
+  const asks = (id: string) => flat(renderRoute(task("running", { step: "Step 1/2: x", progress: 0.1 }), null, [{ kind: "task", id, state: "approval" }]));
+  const own = asks(task("running").id);
+  assert.match(own, /<li class="route-stop s-you" aria-current="step">.*Answer the card/);
+  assert.equal(own.match(/aria-current/g)?.length, 1);
+  assert.equal(asks("another task"), running);
 });
 
 test("the token split shows only when it is known", () => {
   const cost = { coder: { jobs: 1, output: 41000, prompt: 0, gpu_seconds: 1, lines: 1 }, claude: { answers: 1, output: 6000, input: 0, cache_read: 0, cache_write: 0 }, output_share_coder: 0.87 };
-  assert.match(flat(renderRoute(task("done"), cost)), /<p class="route-cost">41k tokens on your own card, 6k in the cloud<\/p>/);
-  assert.ok(!flat(renderRoute(task("done"), { ...cost, coder: { ...cost.coder, output: 0 }, claude: { ...cost.claude, output: 0 } })).includes("route-cost"));
+  assert.match(flat(renderRoute(task("done"), cost, [])), /<p class="route-cost">41k tokens on your own card, 6k in the cloud<\/p>/);
+  assert.ok(!flat(renderRoute(task("done"), { ...cost, coder: { ...cost.coder, output: 0 }, claude: { ...cost.claude, output: 0 } }, [])).includes("route-cost"));
 });
