@@ -113,6 +113,27 @@ fn clearing_the_way_removes_links_and_nothing_they_lead_to() {
     let _ = fs::remove_dir_all(&base);
 }
 
+/// A project, or the home folder itself, can be in /tmp too.
+#[cfg(unix)]
+#[test]
+fn the_way_is_cleared_in_the_tasks_tmp_and_in_its_home() {
+    let (base, _) = start("ways");
+    let (tmp, home, far) = (base.join("tmp"), base.join("home"), base.join("far"));
+    for d in [&tmp, &home, &far] {
+        fs::create_dir_all(d).unwrap();
+    }
+    for link in [tmp.join("work"), tmp.join("ada"), home.join("work")] {
+        std::os::unix::fs::symlink(&far, link).unwrap();
+    }
+    let args: Vec<String> = ["/tmp/work/app", "/tmp/ada", "/home/ada/work/app"].into_iter().flat_map(|to| ["--ro-bind".to_string(), "/x".to_string(), to.to_string()]).collect();
+    clear_ways(&tmp, &home, Path::new("/home/ada"), &args).unwrap();
+    for link in [tmp.join("work"), tmp.join("ada"), home.join("work")] {
+        assert!(fs::symlink_metadata(&link).is_err(), "{}", link.display());
+    }
+    assert!(far.is_dir());
+    let _ = fs::remove_dir_all(&base);
+}
+
 #[test]
 fn without_the_shield_nothing_runs() {
     let (base, copy) = start("refused");

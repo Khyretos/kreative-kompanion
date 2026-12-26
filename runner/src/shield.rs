@@ -96,7 +96,7 @@ fn run_by(program: &str, copy: &Copy, cwd: &Path, command: &str, envs: &[(String
     let shield = shield_args(&parts, copy, cwd, envs, &path, &home);
     // The runner's own steps start at the top of the copy: another repository inside it is not theirs.
     let at_top = shield_args(&parts, copy, &copy.top, &[], &path, &home);
-    if let Err(e) = clear_way(&parts.home, Path::new(&home), &shield) {
+    if let Err(e) = clear_ways(&parts.tmp, &parts.home, Path::new(&home), &shield) {
         return refuse(e);
     }
     let args = |shield: &[String], inside: &[&str]| -> Vec<String> { shield.iter().cloned().chain(inside.iter().map(|s| s.to_string())).collect() };
@@ -332,7 +332,13 @@ fn shield_args(parts: &Parts, copy: &Copy, cwd: &Path, envs: &[(String, String)]
     a
 }
 
-/// Folders are shown inside the task's home folder, and bubblewrap makes the places for them before the wall is closed.
+/// The two folders that a task may change and that stay for its next command, wherever folders are shown inside them.
+fn clear_ways(tmp: &Path, own_home: &Path, home: &Path, args: &[String]) -> Result<(), String> {
+    clear_way(tmp, Path::new("/tmp"), args)?;
+    clear_way(own_home, home, args)
+}
+
+/// Folders are shown inside the task's home folder and its /tmp, and bubblewrap makes the places for them before the wall is closed.
 /// A link that a task left on the way there could lead it to the user's files, so links on those ways go first.
 fn clear_way(own: &Path, home: &Path, args: &[String]) -> Result<(), String> {
     for w in args.windows(3).filter(|w| w[0].starts_with("--bind") || w[0].starts_with("--ro-bind")) {
