@@ -11,6 +11,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 use crate::tasktree::{git, is_tree};
 use crate::tools::Outcome;
@@ -75,6 +77,11 @@ pub fn run(copy: &Copy, cwd: &Path, command: &str, envs: &[(String, String)], se
 
 fn run_by(program: &str, copy: &Copy, cwd: &Path, command: &str, envs: &[(String, String)], secs: u64) -> Outcome {
     let refuse = |why: String| Outcome { ok: false, output: format!("{NOT_RUN}. {why}") };
+    // Before anything is read: the command before this one may still bring its commits over.
+    let _turn = match Turn::take(&copy.top, TURN) {
+        Ok(t) => t,
+        Err(e) => return refuse(e),
+    };
     if !is_tree(&copy.folder, &copy.top) {
         return refuse(format!("{} is not the copy of a task any more.", copy.top.display()));
     }
@@ -85,14 +92,16 @@ fn run_by(program: &str, copy: &Copy, cwd: &Path, command: &str, envs: &[(String
         Err(e) => return refuse(e),
     };
     let home = crate::platform::home_dir();
-    let shield = shield_args(&parts, copy, cwd, envs, &std::env::var("PATH").unwrap_or_default(), &home);
+    let path = std::env::var("PATH").unwrap_or_default();
+    let shield = shield_args(&parts, copy, cwd, envs, &path, &home);
+    // The runner's own steps start at the top of the copy: another repository inside it is not theirs.
+    let at_top = shield_args(&parts, copy, &copy.top, &[], &path, &home);
     if let Err(e) = clear_way(&parts.home, Path::new(&home), &shield) {
         return refuse(e);
     }
-    let args = |inside: &[&str]| -> Vec<String> { shield.iter().cloned().chain(inside.iter().map(|s| s.to_string())).collect() };
+    let args = |shield: &[String], inside: &[&str]| -> Vec<String> { shield.iter().cloned().chain(inside.iter().map(|s| s.to_string())).collect() };
     let (own_git, objects) = (parts.git.display().to_string(), parts.objects[0].display().to_string());
-    let turn = Turn::take(&copy.top);
-    let sync = crate::proc::run_cmd(program, &args(&["sh", "-c", SYNC, "sh", &tip, &branch, &own_git, if turn.alone { "alone" } else { "" }]), None, &[], 60);
+    let sync = crate::proc::run_cmd(program, &args(&at_top, &["sh", "-c", SYNC, "sh", &tip, &branch, &own_git]), None, &[], 60);
     if !sync.ok {
         let why = sync.output.trim_end_matches("exit: 1").trim();
         return refuse(if sync.output.starts_with("could not start") {
@@ -103,37 +112,49 @@ fn run_by(program: &str, copy: &Copy, cwd: &Path, command: &str, envs: &[(String
             format!("This computer may not allow it; start the task again with \"Keep commands inside the task's own copy\" off if you want to go on without. What it said: {why}")
         });
     }
-    let mut done = crate::proc::run_cmd(program, &args(&["sh", "-c", "exec sh -c \"$1\"", "sh", command]), None, &[], secs);
-    if let Err(e) = take_over(program, copy, &branch, &tip, &args(&["timeout", "-k", "5", EXPORT_SECS, "sh", "-c", EXPORT, "sh", &tip, &branch, &objects])) {
+    let mut done = crate::proc::run_cmd(program, &args(&shield, &["sh", "-c", "exec sh -c \"$1\"", "sh", command]), None, &[], secs);
+    if let Err(e) = take_over(program, copy, &branch, &tip, &args(&at_top, &["timeout", "-k", "5", EXPORT_SECS, "sh", "-c", EXPORT, "sh", &tip, &branch, &objects])) {
         done.ok = false;
         done.output = format!("The new commits could not be taken over into the task's branch: {e}\n{}", done.output);
     }
     done
 }
 
-/// The commands that run in a copy right now. A lock file of Git is only left over when nothing else runs there.
+/// The copies where a command runs right now. One at a time in each: they share one Git folder, and a second one would put
+/// back what the first has not brought over yet. A lock file of Git that is there at the start is left over.
 static BUSY: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
-struct Turn {
-    top: PathBuf,
-    alone: bool,
-}
+/// Longer than one command and the steps around it take.
+const TURN: Duration = Duration::from_secs(300);
+
+struct Turn(PathBuf);
 
 impl Turn {
-    fn take(top: &Path) -> Turn {
-        let mut busy = BUSY.lock().unwrap_or_else(|e| e.into_inner());
-        let alone = !busy.iter().any(|b| b == top);
-        busy.push(top.to_path_buf());
-        Turn { top: top.to_path_buf(), alone }
+    fn take(top: &Path, wait: Duration) -> Result<Turn, String> {
+        let begun = Instant::now();
+        let stop = crate::proc::STOP.with(|s| s.borrow().clone());
+        loop {
+            {
+                let mut busy = BUSY.lock().unwrap_or_else(|e| e.into_inner());
+                if !busy.iter().any(|b| b == top) {
+                    busy.push(top.to_path_buf());
+                    return Ok(Turn(top.to_path_buf()));
+                }
+            }
+            if stop.as_ref().is_some_and(|f| f.load(Ordering::Relaxed)) {
+                return Err("It was stopped by you before it began.".into());
+            }
+            if begun.elapsed() > wait {
+                return Err("Another command of this task still runs. Try again when it is done.".into());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }
 
 impl Drop for Turn {
     fn drop(&mut self) {
-        let mut busy = BUSY.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(i) = busy.iter().position(|b| *b == self.top) {
-            busy.swap_remove(i);
-        }
+        BUSY.lock().unwrap_or_else(|e| e.into_inner()).retain(|b| *b != self.0);
     }
 }
 
@@ -142,7 +163,7 @@ impl Drop for Turn {
 /// Then the runner may have moved the branch (a commit from the app, work of another task): the commands' own Git follows it.
 /// When it did not move, files, staged work and where HEAD is stay as they are.
 /// The first time there is no list of files yet (the index): without one, Git would take every file for deleted.
-const SYNC: &str = r#"[ "$4" = alone ] && find "$3" -path "$3/objects" -prune -o -name '*.lock' -type f -exec rm -f {} +
+const SYNC: &str = r#"find "$3" -path "$3/objects" -prune -o -name '*.lock' -type f -exec rm -f {} +
 find "$3/refs" ! -type f ! -type d -exec rm -f {} +
 [ -f "$3/HEAD" ] && git rev-parse --git-dir >/dev/null 2>&1 || { rm -rf "$3/HEAD"; echo "ref: $2" >"$3/HEAD"; }
 [ -f "$3/index" ] && [ "$(git rev-parse -q --verify "$2^{commit}")" = "$1" ] && exit 0
@@ -205,8 +226,9 @@ fn prepare(copy: &Copy, branch: &str) -> Result<Parts, String> {
         own("shallow", cut)?;
     }
     let mut hidden = String::new();
-    let users = git(&copy.folder, &["config", "--type=path", "--get", "core.excludesFile"]).unwrap_or_default();
-    for p in [copy.folder.join(git(&copy.folder, &["rev-parse", "--git-path", "info/exclude"])?), PathBuf::from(users)] {
+    let named = git(&copy.folder, &["config", "--type=path", "--get", "core.excludesFile"]).unwrap_or_default();
+    let users = users_ignores(&named, std::env::var("XDG_CONFIG_HOME").ok().as_deref(), &crate::platform::home_dir());
+    for p in [copy.folder.join(git(&copy.folder, &["rev-parse", "--git-path", "info/exclude"])?), users] {
         hidden += &fs::read_to_string(p).map(|t| t + "\n").unwrap_or_default();
     }
     own("info/exclude", hidden)?;
@@ -221,6 +243,15 @@ fn prepare(copy: &Copy, branch: &str) -> Result<Parts, String> {
     fs::write(&parts.link, format!("gitdir: {}\n", text(&parts.git)?)).map_err(|e| say(&parts.link, e))?;
     fs::write(&ready, "").map_err(|e| say(&ready, e))?;
     Ok(parts)
+}
+
+/// The user's own list of files to ignore: the one the settings name, or else where Git looks by itself.
+fn users_ignores(named: &str, xdg: Option<&str>, home: &str) -> PathBuf {
+    match (named, xdg.filter(|x| !x.is_empty())) {
+        ("", Some(x)) => Path::new(x).join("git/ignore"),
+        ("", None) => Path::new(home).join(".config/git/ignore"),
+        (named, _) => PathBuf::from(named),
+    }
 }
 
 fn harmless(key: &str) -> bool {

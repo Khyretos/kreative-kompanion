@@ -73,6 +73,25 @@ fn a_path_with_dots_leads_neither_out_of_a_copy_nor_to_its_git() {
     let _ = fs::remove_dir_all(&base);
 }
 
+#[test]
+fn the_users_ignore_file_is_where_git_looks_for_it() {
+    assert_eq!(users_ignores("/home/ada/mine", Some("/x"), "/home/ada"), Path::new("/home/ada/mine"));
+    assert_eq!(users_ignores("", Some("/x"), "/home/ada"), Path::new("/x/git/ignore"));
+    assert_eq!(users_ignores("", None, "/home/ada"), Path::new("/home/ada/.config/git/ignore"));
+    assert_eq!(users_ignores("", Some(""), "/home/ada"), Path::new("/home/ada/.config/git/ignore"));
+}
+
+/// One command at a time in a copy; other copies go on, and a wait has an end.
+#[test]
+fn a_copy_takes_one_command_at_a_time() {
+    let (a, b, soon) = (Path::new("/nowhere/a"), Path::new("/nowhere/b"), Duration::from_millis(1));
+    let first = Turn::take(a, soon).unwrap();
+    assert!(Turn::take(a, soon).is_err_and(|e| e.contains("still runs")));
+    assert!(Turn::take(b, soon).is_ok());
+    drop(first);
+    assert!(Turn::take(a, soon).is_ok());
+}
+
 /// The link goes, what it leads to stays: that can be a folder of the user.
 #[cfg(unix)]
 #[test]
@@ -409,12 +428,36 @@ mod real {
         ok(&copy, "echo two > b.txt; d=$(git rev-parse --git-dir); touch $d/index.lock $d/HEAD.lock $d/refs/heads/x.lock");
         assert!(crate::tasktree::ship::commit(&copy.folder, "t1", "From the app").unwrap());
         assert_eq!(ok(&copy, "git log -1 --format=%s; git status --porcelain"), "From the app");
-        // While another command runs in the copy, its lock is not touched.
-        let other = Turn::take(&copy.top);
-        ok(&copy, "touch $(git rev-parse --git-dir)/index.lock");
-        assert_eq!(ok(&copy, "ls $(git rev-parse --git-dir)/index.lock | wc -l"), "1");
-        drop(other);
         ok(&copy, "echo three > c.txt && git add c.txt && git commit -q -m 'Add c'");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn two_commands_at_once_wait_for_each_other() {
+        let (base, copy) = start("two");
+        let first = copy.clone();
+        let one = std::thread::spawn(move || sh(&first, "echo two > b.txt && git add b.txt && git commit -q -m 'Add b' && touch begun && sleep 2"));
+        for _ in 0..200 {
+            if copy.top.join("begun").exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        ok(&copy, "echo three > c.txt && git add c.txt && git commit -q -m 'Add c'");
+        let one = one.join().unwrap();
+        assert!(one.ok, "{}", one.output);
+        assert_eq!(git(&copy.folder, &["log", "--format=%s", "main..kompanion/t1"]).unwrap(), "Add c\nAdd b");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_command_inside_another_repository_leaves_that_one_alone() {
+        let (base, copy) = start("inner");
+        ok(&copy, "git init -q -b own inner && cd inner && git -c user.name=T -c user.email=t@example.com commit -q --allow-empty -m Inner");
+        let inner = run(&copy, &copy.top.join("inner"), "cd .. && echo two > b.txt && git add b.txt && git commit -q -m 'Add b'", &[], 30);
+        assert!(inner.ok, "{}", inner.output);
+        assert_eq!(git(&copy.folder, &["log", "--format=%s", "main..kompanion/t1"]).unwrap(), "Add b");
+        assert_eq!(ok(&copy, "cd inner && git log --format=%s own && git symbolic-ref HEAD"), "Inner\nrefs/heads/own");
         let _ = fs::remove_dir_all(&base);
     }
 

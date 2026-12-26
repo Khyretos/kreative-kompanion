@@ -54,5 +54,29 @@
     "reason": "True: no command could run in such a project. The commands' own Git folder now gets the object format of the project. Test: a_project_with_long_commit_names_works_too.",
     "title": "SHA-256 Repositories",
     "verdict": "bug"
+  },
+  "881994a88af4": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: the runner's own steps started where the command starts, so inside another repository they worked on that one. They start at the top of the copy now. Test: a_command_inside_another_repository_leaves_that_one_alone.",
+    "title": "Nested Repository",
+    "verdict": "bug"
+  },
+  "b1e0e58bc1a4": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True, though the app itself runs the commands of a task one by one. In one copy they now wait for each other, with an end to the wait. Tests: a_copy_takes_one_command_at_a_time, two_commands_at_once_wait_for_each_other.",
+    "title": "Concurrent Commands",
+    "verdict": "bug"
+  },
+  "57ae7e72a2aa": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: only core.excludesFile was read, not the file where Git looks by itself. Test: the_users_ignore_file_is_where_git_looks_for_it.",
+    "title": "Global Ignores",
+    "verdict": "bug"
   }
 }
