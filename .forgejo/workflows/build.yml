@@ -28,7 +28,7 @@ jobs:
       REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       SHA: ${{ github.sha }}
     steps:
-      - name: Test the shared stats crate and the server
+      - name: Test the shared stats crate, the GPU role program and the server
         run: |
           docker run -i --rm --name "kompanion-ci-server-${{ github.run_number }}" \
             --label kk.ci.repo=${{ github.repository }} --label kk.ci.run=${{ github.run_number }} --label kk.ci.job=server \
@@ -48,6 +48,7 @@ jobs:
           mkdir /src && cd /src && git init -q .
           git -c http.extraHeader="Authorization: token $TOKEN" fetch -q --depth 1 "$REPO_URL" "$SHA" && git checkout -q FETCH_HEAD
           (cd machine-stats && cargo nextest run && cargo test --doc)
+          (cd gpu-role && cargo nextest run --locked)
           (cd server && cargo nextest run --locked)
           BUILD
 
@@ -60,11 +61,16 @@ jobs:
       - uses: https://code.forgejo.org/actions/checkout@v7
       - name: Skill headers and loader
         run: |
+          # Pillow: without it two tests of the anatomy check skip themselves.
+          apt-get update -qq && apt-get install -y -qq python3-pil >/dev/null
+          python3 -c 'import PIL'
           python3 tools/skills/index.py --check
           python3 -m unittest tools/skills/test_load.py
+          python3 -m unittest tools/skills/test_privacy_check.py
           python3 -m unittest tools/qwen/test_review_findings.py
           python3 -m unittest tools/qwen/test_reachable.py
           python3 -m unittest tools/shield-test/test_profile.py
+          python3 -m unittest tools/qwen/test_check_loop.py
           python3 -m unittest tools/test_lint_gate.py
           python3 -m unittest tools/test_anatomy_check.py
       - name: No kill program in Rust code (RUNNER-WIN, procps kill -1)
