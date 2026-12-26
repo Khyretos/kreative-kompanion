@@ -1,42 +1,42 @@
 {
- "4bf54f00928c": {
-  "by": "kompanion",
-  "checked": true,
-  "path": "runner/src/tools.rs",
-  "reason": "On purpose: on by default means that a server which forgets the field can't leave a task without its shield. It only counts inside a task's own copy; a command in any other folder runs as before. The user turns it off with the box in the start card.",
-  "title": "Possible Issue",
-  "verdict": "false_positive"
- },
- "8e8966f39e75": {
-  "by": "kompanion",
-  "checked": true,
-  "path": "runner/src/shield.rs",
-  "reason": "True: after `git checkout main` the task's branch went to main. Now only commits on top of the branch come along from elsewhere; otherwise the branch itself counts. Test: looking_at_another_commit_does_not_move_the_tasks_branch.",
-  "title": "Lost Commits",
-  "verdict": "bug"
- },
- "8ed3b7cd9d5f": {
-  "by": "kompanion",
-  "checked": true,
-  "path": "runner/src/tasktree.rs",
-  "reason": "The order of functions in a Rust file does not matter, and git() does not call itself: the others call it. A folder that is not there makes git fail, and that failure is given back as the error.",
-  "title": "Possible Issue",
-  "verdict": "false_positive"
- },
- "c56537a3e709": {
-  "by": "kompanion",
-  "checked": true,
-  "path": "runner/src/shield.rs",
-  "reason": "True: git reset stops on a left-over index.lock. Left-over locks are removed first, only when no other command runs in the copy, and the message no longer blames the computer. Test: a_lock_that_a_stopped_command_left_stops_nothing.",
-  "title": "Stale Lock",
-  "verdict": "bug"
- },
- "c938c0df467e": {
-  "by": "kompanion",
-  "checked": true,
-  "path": "runner/src/shield.rs",
-  "reason": "True: with a FIFO for HEAD, git rev-parse waits forever. The whole export has a time limit now, an end without an answer is an error, and the next command puts HEAD right. Test: a_git_folder_that_makes_git_wait_does_not_hold_the_runner.",
-  "title": "Possible Hang",
-  "verdict": "bug"
- }
+  "4bf54f00928c": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/tools.rs",
+    "reason": "On purpose: on by default means that a server which forgets the field can't leave a task without its shield. It only counts inside a task's own copy; a command in any other folder runs as before. The user turns it off with the box in the start card.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  },
+  "8e8966f39e75": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: after `git checkout main` the task's branch went to main. Now only commits on top of the branch come along from elsewhere; otherwise the branch itself counts. Test: looking_at_another_commit_does_not_move_the_tasks_branch.",
+    "title": "Lost Commits",
+    "verdict": "bug"
+  },
+  "8ed3b7cd9d5f": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/tasktree.rs",
+    "reason": "The order of functions in a Rust file does not matter, and git() does not call itself: the others call it. A folder that is not there makes git fail, and that failure is given back as the error.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  },
+  "c56537a3e709": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: git reset stops on a left-over index.lock. Left-over locks are removed first, only when no other command runs in the copy, and the message no longer blames the computer. Test: a_lock_that_a_stopped_command_left_stops_nothing.",
+    "title": "Stale Lock",
+    "verdict": "bug"
+  },
+  "c938c0df467e": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "runner/src/shield.rs",
+    "reason": "True: with a FIFO for HEAD, git rev-parse waits forever. The whole export has a time limit now, an end without an answer is an error, and the next command puts HEAD right. Test: a_git_folder_that_makes_git_wait_does_not_hold_the_runner.",
+    "title": "Possible Hang",
+    "verdict": "bug"
+  }
 }
