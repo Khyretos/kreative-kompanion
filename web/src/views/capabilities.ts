@@ -253,7 +253,7 @@ function workflowCard(w: CapWorkflow): SafeHtml {
 
   return html`<li class="task cap s-${w.problems.length ? "needs_input" : "done"}">
     <div class="task-main">
-      ${capHead("image", w.title, w.problems.length ? "licence warning" : "ready", kind || undefined)}
+      ${capHead("image", w.title, w.problems.length ? "licence warning" : w.targets.length ? "ready" : "no GPU yet", kind || undefined)}
       ${capStep(w.description)}
       <span class="task-meta">${licences} · on ${w.targets.length ? w.targets.join(", ") : "no GPU"}</span>
       <span class="task-meta">${runs}</span>

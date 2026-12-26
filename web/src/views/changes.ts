@@ -199,7 +199,7 @@ function ready(v: ChangesView): SafeHtml {
 
 function content(v: ChangesView): SafeHtml {
   if (v.load === "loading") return html`<p class="muted" role="status">Reading the changes from the computer…</p>`;
-  if (v.load === "allow") return html`<div class="chg-ask"><p>Kompanion has no rights on <code>${v.folder}</code> now.</p><button class="btn primary" type="button" data-action="chg-allow">Allow it once</button></div>`;
+  if (v.load === "allow") return html`<div class="chg-ask"><p>To show the changes, Kompanion runs Git in <code>${v.folder}</code>. It has no right to run commands there without asking.</p><button class="btn primary" type="button" data-action="chg-allow">Allow it once</button></div>`;
   if (v.load === "error") return html`<div class="chg-ask" role="alert"><p>${v.error ?? "Something went wrong."}</p><button class="btn" type="button" data-action="chg-reload">Try again</button></div>`;
   return ready(v);
 }

@@ -87,4 +87,4 @@ licence = "Apache-2.0"
 
 [[model]]
 file = "4x-AnimeSharp.pth"
-licence = "CC BY-NC-SA 4.0 (non-commercial; already used by the Studio upscale)"
+licence = "CC BY-NC-SA 4.0 (non-commercial)"

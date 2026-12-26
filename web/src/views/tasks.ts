@@ -293,14 +293,14 @@ function detail(t: Task, s: AppState): SafeHtml {
       </div>
       ${runForm(t, s)}
       <dl class="facts">
-        <div><dt>Model</dt><dd>${t.model} <span class="muted">(${t.role})</span></dd></div>
+        <div><dt>Model</dt><dd>${t.model || "set by its role"} <span class="muted">(${t.role})</span></dd></div>
         ${t.runner ? html`<div><dt>Computer</dt><dd>${t.runner}</dd></div>` : ""}
         ${t.workspace ? html`<div><dt>Workspace</dt><dd>${t.workspace}</dd></div>` : ""}
       </dl>
       ${question(t)}
       <h4 class="label">Timeline</h4>
       ${t.events.length ? html`<ol class="timeline">${[...t.events].reverse().map(eventRow)}</ol>`
-        : html`<p class="muted">Nothing has happened yet.</p>`}
+        : html`<p class="muted">${s.taskRuns?.taskId === t.id && s.taskRuns.runs.length ? "Nothing else to tell. The runs are listed above." : "Nothing has happened yet."}</p>`}
     </div>`;
 }
 

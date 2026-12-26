@@ -623,7 +623,7 @@ export class AssetsView {
         || this.filter.tag || this.filter.similar !== undefined || this.filter.usedBy !== undefined;
       mount(empty, filtered
         ? html`<p>Nothing matches these filters.</p><button class="btn" data-action="asset-clear">Clear filters</button>`
-        : html`<p>The index is empty.${this.isAdmin() ? " Start a scan to fill it." : ""}</p>`);
+        : html`<p>${!this.status?.configured ? "There is no folder to show yet." : `The index is empty.${this.isAdmin() ? " Start a scan to fill it." : ""}`}</p>`);
     }
 
     const list = this.el.querySelector<HTMLElement>("#asset-rows")!;

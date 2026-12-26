@@ -146,7 +146,7 @@ pub fn progress(rows: &[TaskRow], deps: &[(String, String)]) -> Value {
     })
 }
 
-/// pure: the remote and branch from the output of `git remote get-url origin; git branch --show-current`.
+/// pure: the remote and branch from the output of `git remote get-url origin; git remote -v; git branch --show-current`.
 pub fn parse_git(output: &str) -> Option<(String, String)> {
     let lines: Vec<&str> = output.lines().collect();
     let exit_idx = lines.iter().rposition(|l| l.trim_start().starts_with("exit:"));
@@ -161,8 +161,12 @@ pub fn parse_git(output: &str) -> Option<(String, String)> {
         return None;
     }
     
+    // `git remote -v` gives "name<tab>address (fetch)", also for a remote that isn't called origin.
+    let listed = |l: &str| l.split_once('\t').and_then(|(_, a)| a.rsplit_once(" (fetch)").or(a.rsplit_once(" (push)"))).map(|(a, _)| a.trim().to_string());
+    let other = lines.iter().find_map(|l| listed(l));
     let body_lines: Vec<String> = lines.iter()
         .take(if let Some(idx) = exit_idx { idx } else { lines.len() })
+        .filter(|l| listed(l).is_none())
         .filter_map(|l| {
             let trimmed = l.trim();
             if trimmed.is_empty() {
@@ -177,7 +181,8 @@ pub fn parse_git(output: &str) -> Option<(String, String)> {
         return None;
     }
     
-    let remote = body_lines[0].clone();
+    // No remote called origin: Git says so on the first line. Another one counts too; without any it is empty.
+    let remote = if body_lines[0].starts_with("error:") { other.unwrap_or_default() } else { body_lines[0].clone() };
     let branch = body_lines[1].clone();
     
     // Drop "user:token@" between "://" and the host (only when the '@' comes before the next '/').
@@ -199,7 +204,7 @@ pub fn parse_git(output: &str) -> Option<(String, String)> {
 /// caches them in `projects.repo_git`. Runs in the background; a failure leaves the cache as it was.
 pub async fn refresh_git(s: AppState, user_id: String, project_id: String, machine_id: String, folder: String) {
     s.host.watch(&user_id);
-    let job = match crate::access::queue_job(&s.db, &machine_id, &user_id, &json!({ "tool": "shell", "cwd": folder, "command": "git remote get-url origin; git branch --show-current" }), None).await {
+    let job = match crate::access::queue_job(&s.db, &machine_id, &user_id, &json!({ "tool": "shell", "cwd": folder, "command": "git remote get-url origin; git remote -v; git branch --show-current" }), None).await {
         Ok(j) => j,
         Err(_) => return,
     };
