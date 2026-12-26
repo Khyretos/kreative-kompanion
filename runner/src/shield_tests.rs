@@ -433,6 +433,26 @@ mod real {
     }
 
     #[test]
+    fn commits_that_could_not_be_brought_over_come_with_the_next_command() {
+        let (base, copy) = start("again");
+        let (branch, first) = ("refs/heads/kompanion/t1", head(&copy));
+        ok(&copy, "echo two > b.txt && git add b.txt && git commit -q -m 'Add b'");
+        // As if that one had failed: the project's branch is where it was.
+        git(&copy.folder, &["update-ref", branch, &first]).unwrap();
+        ok(&copy, "git status");
+        assert_eq!(git(&copy.folder, &["log", "--format=%s", "main..kompanion/t1"]).unwrap(), "Add b");
+        // It failed because the app committed meanwhile: the app's commit counts, and the other one is kept.
+        ok(&copy, "echo three > c.txt && git add c.txt && git commit -q -m 'Add c'");
+        let lost = head(&copy);
+        let tree = git(&copy.folder, &["rev-parse", &format!("{first}^{{tree}}")]).unwrap();
+        let app = git(&copy.folder, &["commit-tree", "-p", &first, "-m", "From the app", &tree]).unwrap();
+        git(&copy.folder, &["update-ref", branch, &app]).unwrap();
+        assert_eq!(ok(&copy, "git log -1 --format=%s; git for-each-ref --format='%(objectname)' refs/left/"), format!("From the app\n{lost}"));
+        assert_eq!(head(&copy), app);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn two_commands_at_once_wait_for_each_other() {
         let (base, copy) = start("two");
         let first = copy.clone();
