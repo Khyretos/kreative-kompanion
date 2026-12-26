@@ -52,6 +52,7 @@ jobs:
           DONE=$(curl -sf -H "Authorization: token $TOKEN" "$API/statuses/$SHA?limit=50" | jq 'any(.[]; .context == "fresh-install / fresh-install (pull_request)" and .status == "success")') || DONE=""
           export DONE
           WHEN=$(sh tools/fresh_install_when.sh origin/main Dockerfile docker-compose.yml server web runner machine-stats .forgejo/workflows/fresh-install.yml tools/fresh_install_when.sh tools/own_changes.sh)
+          git config --unset http.extraHeader # the build below may read this folder
           [ "$WHEN" = build ] || { echo "nothing in this pull request changes a fresh install, or this commit was built already"; exit 0; }
           N="kk-fresh-$RUN"
           # Always clean up: container, network, volume and image, also when a check fails.
