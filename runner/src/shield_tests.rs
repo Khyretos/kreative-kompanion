@@ -2,6 +2,10 @@ use super::*;
 
 /// "app" with a commit, open work and a stash of the user, a task copy "t1", and next to it a secret file.
 fn start(tag: &str) -> (PathBuf, Copy) {
+    start_as(tag, "sha1")
+}
+
+fn start_as(tag: &str, names: &str) -> (PathBuf, Copy) {
     let base = std::env::temp_dir().join(format!("kk-shield-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&base);
     fs::create_dir_all(base.join("app")).unwrap();
@@ -10,7 +14,7 @@ fn start(tag: &str) -> (PathBuf, Copy) {
     fs::write(base.join("login"), "secret").unwrap();
     for (k, v) in [("init.defaultBranch", "main"), ("core.autocrlf", "false"), ("user.name", "Ada"), ("user.email", "ada@example.com")] {
         if k == "init.defaultBranch" {
-            git(&app, &["init", "-q", "-b", v]).unwrap();
+            git(&app, &["init", "-q", "-b", v, &format!("--object-format={names}")]).unwrap();
         }
         git(&app, &["config", k, v]).unwrap();
     }
@@ -370,6 +374,32 @@ mod real {
         // Going back on the branch itself is meant.
         ok(&copy, "git checkout -q kompanion/t1 && git reset -q --hard HEAD~1");
         assert_eq!(git(&copy.folder, &["log", "--format=%s", "main..kompanion/t1"]).unwrap(), "Add c\nAdd b");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_longer_branch_of_the_user_is_only_looked_at() {
+        let (base, copy) = start("longer");
+        git(&copy.folder, &["branch", "feature"]).unwrap();
+        git(&copy.folder, &["worktree", "add", "-q", "../feature", "feature"]).unwrap();
+        git(&base.join("feature"), &["commit", "-q", "--allow-empty", "-m", "Work of the user"]).unwrap();
+        let tip = head(&copy);
+        ok(&copy, "git checkout -q feature && git log -1 --format=%s");
+        assert_eq!(head(&copy), tip);
+        // New work on top of it is work of the task.
+        ok(&copy, "echo two > b.txt && git add b.txt && git commit -q -m 'Add b'");
+        assert_eq!(git(&copy.folder, &["log", "--format=%s", "main..kompanion/t1"]).unwrap(), "Add b\nWork of the user");
+        assert_eq!(git(&copy.folder, &["log", "-1", "--format=%s", "feature"]).unwrap(), "Work of the user");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_project_with_long_commit_names_works_too() {
+        let (base, copy) = start_as("sha256", "sha256");
+        let first = head(&copy);
+        ok(&copy, "echo two > b.txt && git add b.txt && git commit -q -m 'Add b'");
+        assert_eq!((first.len(), head(&copy).len()), (64, 64));
+        assert_eq!(git(&copy.folder, &["log", "--format=%s", "main..kompanion/t1"]).unwrap(), "Add b");
         let _ = fs::remove_dir_all(&base);
     }
 
