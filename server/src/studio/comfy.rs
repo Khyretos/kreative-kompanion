@@ -400,7 +400,7 @@ mod tests {
         let e = run(&crate::http().build().expect("http client"), &base, &graph, &["10".to_string()], &dir, "run1", Duration::from_secs(10))
             .await
             .unwrap_err();
-        assert!(e.to_string().contains("GPU guard"), "{e}");
+        assert!(e.to_string().contains("a guard on that computer"), "{e}");
     }
 
     #[tokio::test]

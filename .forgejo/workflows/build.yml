@@ -48,7 +48,7 @@ jobs:
           . tools/ci-build-folder.sh # a build folder that no other job uses at the same time
           (cd machine-stats && cargo nextest run && cargo test --doc)
           (cd gpu-role && cargo nextest run --locked)
-          (cd server && cargo nextest run --locked)
+          (cd server && cargo nextest run --locked --no-fail-fast)
           BUILD
 
   skills:

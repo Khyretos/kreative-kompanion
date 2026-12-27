@@ -63,9 +63,9 @@ fn validation_refuses_odd_presets_and_multi_line_commands() {
 #[test]
 fn the_planner_brief_names_what_is_set_and_nothing_else() {
     assert_eq!(Settings::default().brief(None), "");
-    let b = Settings::preset("game").unwrap().brief(Some("/work/fox"));
+    let b = Settings { engine: "Godot".into(), ..Settings::preset("game").unwrap() }.brief(Some("/work/fox"));
     assert!(b.contains("/work/fox"));
-    assert!(b.contains("kk-engine"));
+    assert!(b.contains("Engine: Godot"));
     assert!(b.contains("Build:") && b.contains("Test:"));
     assert!(!b.contains("Deploy:"), "an empty deploy command is left out");
     let s = Settings { deploy: "sh tools/deploy.sh".into(), ..Default::default() };
