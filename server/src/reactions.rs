@@ -124,7 +124,7 @@ pub async fn notes(db: &sqlx::SqlitePool, chat_id: &str) -> sqlx::Result<std::co
     Ok(by_message.into_iter().map(|(rowid, list)| (rowid, note(&list))).collect())
 }
 
-/// `[Reactions: 👍 from kees; 🎉 from kees, ana]`, after a blank line.
+/// `[Reactions: 👍 from sam; 🎉 from sam, ana]`, after a blank line.
 pub fn note(by_emoji: &[(String, Vec<String>)]) -> String {
     let parts: Vec<String> = by_emoji.iter().map(|(e, names)| format!("{e} from {}", names.join(", "))).collect();
     format!("{NOTE_START}{}]", parts.join("; "))

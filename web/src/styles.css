@@ -198,7 +198,7 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
   background: var(--surface-2); border: 1px solid var(--line); font-weight: 500;
 }
 .btn:hover:not(:disabled) { border-color: var(--link); }
-/* Bright text on buttons (Kees, 2026-10-05): violet with white text; orange is only for what needs the user. */
+/* Bright text on buttons (2026-10-05): violet with white text; orange is only for what needs the user. */
 .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); font-weight: 600; }
 .btn.primary:hover:not(:disabled) { background: var(--brand-hover); border-color: var(--brand-hover); }
 .btn small { opacity: 0.8; font-weight: 400; }
@@ -374,7 +374,7 @@ form.member-add .member-error:empty { display: none; }
 .member-error { flex: 1 1 100%; font-size: 0.85rem; }
 .ov-desc { margin: 0; color: var(--fg); }
 .ov-desc.muted { color: var(--muted); }
-/* Four small stats on one row, also on a phone (Kees: no big tiles). */
+/* Four small stats on one row, also on a phone (no big tiles). */
 .ov-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; }
 @container (max-width: 18rem) { .ov-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ov-tile { display: grid; gap: 0.05rem; padding: 0.3rem 0.45rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); min-width: 0; }
@@ -1094,7 +1094,7 @@ button[aria-busy="true"]::after {
   border-radius: 50%; animation: kk-spin 0.7s linear infinite;
 }
 /* Grant rows the computer hasn't confirmed yet. Only those: a bare .pending also faded the
-   approval cards waiting for Kees to 60 % (2026-10-05). */
+   approval cards waiting for the user to 60 % (2026-10-05). */
 .grant-row.pending { opacity: 0.6; }
 @media (prefers-reduced-motion: reduce) { button[aria-busy="true"]::after { animation-duration: 2.4s; } }
 
@@ -1575,7 +1575,7 @@ pre.fact-full { margin: 0 0.5rem; white-space: pre-wrap; }
   .provider-form .btn, .new-project .btn { min-height: 44px; }
 }
 
-/* UI-POLISH (Kees 10-27): themed scrollbars and dropdowns everywhere, never the system grey ones. */
+/* UI-POLISH (10-27): themed scrollbars and dropdowns everywhere, never the system grey ones. */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {

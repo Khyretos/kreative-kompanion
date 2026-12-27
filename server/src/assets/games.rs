@@ -5,7 +5,7 @@
 //! model makes up is dropped. Kees keeps a pick as a candidate or rejects it; a rejected
 //! asset is never suggested to that game again.
 //!
-//! Games come from the game repos in `GAME_REPOS` (mounted read-only; kk-engine's
+//! Games come from the game repos in `GAME_REPOS` (mounted read-only; an engine's
 //! `games/<name>/game.json`) or are added by hand. Licences are linked to packs by an
 //! admin, never guessed: a game that will be sold only gets packs whose licence allows
 //! it, and picks from packs with no licence linked say so.
@@ -88,7 +88,7 @@ pub struct Found {
     pub about: String,
 }
 
-/// `games/<dir>/game.json` in a kk-engine style repo. The template isn't a game.
+/// `games/<dir>/game.json` in such a repo. The template isn't a game.
 pub fn find_games(repo: &FsPath) -> Vec<Found> {
     let name = repo_name(repo);
     let Ok(rd) = std::fs::read_dir(repo.join("games")) else { return vec![] };
@@ -109,7 +109,7 @@ pub fn find_games(repo: &FsPath) -> Vec<Found> {
             })
         })
         .collect();
-    // Scenes outside a game folder (kk-engine's scenes/) count as the repo's shared scenes.
+    // Scenes outside a game folder (an engine's scenes/) count as the repo's shared scenes.
     if super::scenes::scene_files(repo).iter().any(|s| !s.starts_with("games/")) {
         out.push(Found {
             key: format!("{name}/scenes"),

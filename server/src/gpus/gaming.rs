@@ -169,7 +169,7 @@ async fn off_now(s: &AppState, m: &Machine) {
 }
 
 /// BUG-02: "Studio runs on: Off": every managed computer's studio stops now, every studio job
-/// ends and the ComfyUIs drop what they are running (kireserver's A770 has no runner to kill it).
+/// ends and the ComfyUIs drop what they are running (a server's own card has no runner to kill it).
 pub async fn studio_off(s: &AppState) {
     for m in machines(s).await.iter().filter(|m| m.granted) {
         off_now(s, m).await;

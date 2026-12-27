@@ -4,7 +4,7 @@
 //! the named user, or to the first account when no name is given.
 //!
 //! ```json
-//! { "projects": [ { "id": "windshift-12", "name": "kk-engine", "description": "",
+//! { "projects": [ { "id": "windshift-12", "name": "my-engine", "description": "",
 //!     "source": "https://projects.example.com/p/12",
 //!     "tasks": [ { "id": "windshift-t-88", "title": "Fix shader cache",
 //!                  "state": "queued", "source": "https://..." } ] } ] }

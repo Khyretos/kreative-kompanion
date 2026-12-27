@@ -1,4 +1,4 @@
-//! M6-03: switches kireserver's A770 between coder and artist (Kees approved automatic
+//! M6-03: switches the server's own graphics card between coder and artist (approved: automatic
 //! switching, 2026-10-05). Decisions come from role_policy; the host helper runs them.
 //! Off unless GPU_ROLE_GPU names the GPU (for example "a770").
 

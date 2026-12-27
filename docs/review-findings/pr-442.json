@@ -12,34 +12,34 @@
     "checked": true,
     "fixed": "tools/ships/check.py (TESTS)",
     "path": "tools/ships/check.py",
-    "reason": "True. Only a test module with a body ends the shipped code now; `mod tests;` does not. Test: test_code_after_a_test_file_and_after_a_star_in_a_string_is_read.",
+    "reason": "True. Only a test module with a body is left out, up to its closing brace. Test: test_code_after_the_tests_is_read.",
     "title": "Skipped Code",
     "verdict": "bug"
   },
   "e0652b6d0340": {
     "by": "kompanion",
     "checked": true,
-    "fixed": "tools/ships/check.py (COMMENT)",
+    "fixed": "tools/ships/check.py (without_tests)",
     "path": "tools/ships/check.py",
-    "reason": "True. A string is matched before a comment, so \"image/*\" starts none. Test: test_code_after_a_test_file_and_after_a_star_in_a_string_is_read.",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
     "title": "Missed Matches",
     "verdict": "bug"
   },
   "6c307e724bee": {
     "by": "kompanion",
     "checked": true,
-    "fixed": "tools/ships/check.py (COMMENTS)",
+    "fixed": "tools/ships/check.py (without_tests)",
     "path": "tools/ships/check.py",
-    "reason": "True. Text between backticks is matched as a string too. Test: test_code_after_a_test_file_and_after_a_star_in_a_string_is_read.",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
     "title": "Template Literals",
     "verdict": "bug"
   },
   "c5b846216d7b": {
     "by": "kompanion",
     "checked": true,
-    "fixed": "tools/ships/check.py (COMMENTS)",
+    "fixed": "tools/ships/check.py (without_tests)",
     "path": "tools/ships/check.py",
-    "reason": "True. In .py and .toml a string is matched before a comment as well. Test: test_code_after_a_test_file_and_after_a_star_in_a_string_is_read.",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
     "title": "Missed Matches",
     "verdict": "bug"
   },
@@ -55,9 +55,9 @@
   "fa94df7e8fe8": {
     "by": "kompanion",
     "checked": true,
-    "fixed": "tools/ships/check.py (START)",
+    "fixed": "tools/ships/check.py (without_tests)",
     "path": "tools/ships/check.py",
-    "reason": "True. A comment only starts after a space or one of ;,{}() now. Test: test_a_pattern_starts_no_comment.",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
     "title": "Missed Matches",
     "verdict": "bug"
   },
@@ -73,9 +73,9 @@
   "dc43b500ef95": {
     "by": "kompanion",
     "checked": true,
-    "fixed": "tools/ships/check.py (RUST, TRIPLE)",
+    "fixed": "tools/ships/check.py (without_tests)",
     "path": "tools/ships/check.py",
-    "reason": "True. Each language has its own strings now, also over more lines. Test: test_a_string_over_more_lines_is_read_to_its_end.",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
     "title": "Multi-line Strings",
     "verdict": "bug"
   },
@@ -85,6 +85,24 @@
     "fixed": "tools/ships/check.py (exceptions)",
     "path": "tools/ships/check.py",
     "reason": "True. An exception for the image counts only with --folder now, and one for the sources only without it. Test: test_an_exception_for_the_image_is_none_for_the_sources.",
+    "title": "Missed Matches",
+    "verdict": "bug"
+  },
+  "da52f660174a": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (without_tests)",
+    "path": "tools/ships/check.py",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
+    "title": "Regex Literals",
+    "verdict": "bug"
+  },
+  "eed037d392f6": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (without_tests)",
+    "path": "tools/ships/check.py",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
     "title": "Missed Matches",
     "verdict": "bug"
   }

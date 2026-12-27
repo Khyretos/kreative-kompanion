@@ -186,7 +186,7 @@ export class GamesView {
         <button class="btn" type="submit">Add</button></form>`;
   }
 
-  /** What the game's scene files already use (kk-engine *.scene.json), and what they name
+  /** What the game's scene files already use (*.scene.json), and what they name
    *  that the library doesn't have. */
   private renderScenes(g: GameDetail): SafeHtml {
     const s = g.scenes;

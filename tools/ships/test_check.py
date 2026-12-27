@@ -24,42 +24,19 @@ class ShipsTest(unittest.TestCase):
             ["skills/a.md:1", "skills/a.md:3", "skills/a.md:4", "skills/a.md:4"],
         )
 
-    def test_comments_and_tests_do_not_ship(self):
-        rust = 'let a = "jane"; // jane\n/* jane\njane */\n#[cfg(test)]\npub(crate) mod tests { "jane" }\n'
-        self.assertEqual(found("server/src/a.rs", rust), ["server/src/a.rs:1"])
+    def test_comments_count_and_tests_do_not(self):
+        rust = 'let a = "jane"; // jane\n/*\njane */\n#[cfg(test)]\npub(crate) mod tests { "jane" }\n'
         self.assertEqual(
-            found("web/src/a.ts", 'x("https://jane.example"); // jane'),
-            ["web/src/a.ts:1"],
+            found("server/src/a.rs", rust), ["server/src/a.rs:1", "server/src/a.rs:3"]
         )
-        # A card is given to the model as it is, and a set-up example is read by a person.
-        self.assertEqual(found("skills/a.md", "// jane"), ["skills/a.md:1"])
+        self.assertEqual(found("web/src/a.ts", "// jane"), ["web/src/a.ts:1"])
         self.assertEqual(found(".env.example", "# jane"), [".env.example:1"])
 
-    def test_code_after_a_test_file_and_after_a_star_in_a_string_is_read(self):
-        rust = '#[cfg(test)]\nmod tests;\nlet a = "jane";\n'
-        self.assertEqual(found("server/src/a.rs", rust), ["server/src/a.rs:3"])
-        code = 'accept("image/*");\nname("jane");\n/* jane */\n'
-        self.assertEqual(found("web/src/a.ts", code), ["web/src/a.ts:2"])
-        code = "x = `image/*`;\ny = `jane`;\n/* jane */\n"
-        self.assertEqual(found("web/src/a.js", code), ["web/src/a.js:2"])
-        code = 'a = "on # jane"  # jane\nb = 1  # jane\n'
-        self.assertEqual(found("studio/a.toml", code), ["studio/a.toml:1"])
-
-    def test_a_string_over_more_lines_is_read_to_its_end(self):
-        rust = 'let a = "one\n see // jane";\nlet b = r#"a "q"\n // jane"#; // jane\n'
-        self.assertEqual(
-            found("server/src/a.rs", rust), ["server/src/a.rs:2", "server/src/a.rs:4"]
-        )
-        code = 'a = """one\n # jane"""\nb = 1  # jane\n'
-        self.assertEqual(found("studio/a.py", code), ["studio/a.py:2"])
-
-    def test_code_after_a_test_module_is_read(self):
+    def test_code_after_the_tests_is_read(self):
         rust = '#[cfg(test)]\nmod tests {\n    fn a() { "jane" }\n}\nlet a = "jane";\n'
         self.assertEqual(found("server/src/a.rs", rust), ["server/src/a.rs:5"])
-
-    def test_a_pattern_starts_no_comment(self):
-        code = 'u.replace(/\\/*$/, "");\nname("jane");\n/* jane */\n'
-        self.assertEqual(found("web/src/a.ts", code), ["web/src/a.ts:2"])
+        rust = '#[cfg(test)]\nmod tests;\nlet a = "jane";\n'
+        self.assertEqual(found("server/src/a.rs", rust), ["server/src/a.rs:3"])
 
     def test_a_file_name_in_another_script_is_read(self):
         with tempfile.TemporaryDirectory() as d:

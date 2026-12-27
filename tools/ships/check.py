@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Issue 440: what a new installation gets names no person, computer, project or private service of the makers.
 
-It reads the files the image and the set-up examples are made of, without comments and tests (those are not in the
-built program). The words to look for are not in this public repo: words.json holds only a hash of each, so this check
+It reads the files the image and the set-up examples are made of, without the tests. Comments count too: telling them
+from text in every language needs a parser, and a check that skips something can miss it. The words to look for are not in this public repo: words.json holds only a hash of each, so this check
 can say "line 12 names one of them" without a list for everybody to read. `check.py --hash WORD` gives the line for a
 new word. A hash of a short word can be guessed by trying; it keeps the words out of sight, it is not a secret.
 
@@ -56,22 +56,6 @@ def digest(word):
 TESTS = re.compile(
     r"(?m)^#\[cfg\(test\)\]\n(?:pub(?:\([a-z]+\))? )?mod \w+\s*\{(?:[^\n]*\}$|[\s\S]*?^\})"
 )
-# This is no parser: a comment counts only after a space or one of ;,{}() (not inside a pattern like /\/*$/),
-# and what is doubtful is read as text that ships.
-START = r"(?:^|(?<=[\s;,{}()]))"
-BLOCK = START + r"/\*[\s\S]*?\*/"
-QUOTED = r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
-RUST = r"""r#+"[\s\S]*?"#+|"(?:\\[\s\S]|[^"\\])*"|'(?:\\.|[^'\\\n])*'"""
-SCRIPT = QUOTED + r"|`(?:\\[\s\S]|[^`\\])*`"
-TRIPLE = r'"""[\s\S]*?"""' + r"|'{3}[\s\S]*?'{3}|" + QUOTED
-COMMENTS = {
-    ".css": re.compile(rf"(?m)({QUOTED})|{BLOCK}"),
-    ".rs": re.compile(rf"(?m)({RUST})|{BLOCK}|{START}//[^\n]*"),
-    ".ts": re.compile(rf"(?m)({SCRIPT})|{BLOCK}|{START}//[^\n]*"),
-    ".py": re.compile(rf"(?m)({TRIPLE})|(?:^|(?<=\s))#[^\n]*"),
-}
-COMMENTS[".js"] = COMMENTS[".ts"]
-COMMENTS[".toml"] = COMMENTS[".py"]
 
 
 def settings():
@@ -79,19 +63,11 @@ def settings():
         return json.load(f)
 
 
-def without_comments(path, text):
-    """The text with comments blanked and, for Rust, without its test modules; line numbers stay."""
-
-    def blank(m):
-        return re.sub(r"[^\n]", " ", m.group())
-
-    if path.endswith(".rs"):
-        text = TESTS.sub(blank, text)
-    comments = COMMENTS.get(os.path.splitext(path)[1])
-    if comments is None or path.endswith("example.toml"):
+def without_tests(path, text):
+    """A Rust file without its test modules, which are not in the built program; line numbers stay."""
+    if not path.endswith(".rs"):
         return text
-    # A string is matched first, so that the "/*" in "image/*" starts no comment.
-    return comments.sub(lambda m: m.group() if m.group(1) else blank(m), text)
+    return TESTS.sub(lambda m: re.sub(r"[^\n]", " ", m.group()), text)
 
 
 def words(line):
@@ -108,7 +84,7 @@ def exceptions(allowed, image):
 
 def findings(path, text, hashes, allowed=()):
     out = []
-    for number, line in enumerate(without_comments(path, text).splitlines(), 1):
+    for number, line in enumerate(without_tests(path, text).splitlines(), 1):
         line = PUBLIC.sub(" ", line)
         for word in dict.fromkeys(words(line)):
             if digest(word) in hashes and not any(

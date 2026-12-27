@@ -58,7 +58,7 @@ pub struct Inputs<'a> {
     pub night: bool,
 }
 
-/// Host RAM kept free on every machine (2026-10-04: running out of host RAM froze kireserver).
+/// Host RAM kept free on every machine (2026-10-04: running out of host RAM froze a server).
 pub const RAM_SPARE_MIB: u64 = 5 * 1024;
 
 /// (job id, gpu id) to start now, in start order; and (job id, why it waits) for every queued job left waiting.

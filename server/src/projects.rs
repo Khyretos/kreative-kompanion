@@ -1,4 +1,4 @@
-//! Project types, set by hand per project (Kees, 2026-10-04): "chat" (as before), "game"
+//! Project types, set by hand per project (2026-10-04): "chat" (as before), "game"
 //! (assets from the library attached to it) and "programming" (a repo folder on a computer,
 //! the default for W2 "Run it on a computer").
 use axum::{Extension, Json, extract::{Path, State}, http::StatusCode};

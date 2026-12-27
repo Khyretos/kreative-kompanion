@@ -1,4 +1,4 @@
-// SLASH (Kees 10-27): "/" commands in the message box. They act at once (pick a computer, set
+// SLASH (10-27): "/" commands in the message box. They act at once (pick a computer, set
 // the effort, switch automatic mode...) without sending anything, so the work keeps flowing;
 // a few are prompt starters that fill the box. The list filters as you type; arrows, Tab and
 // Enter pick, Esc closes.
