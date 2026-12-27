@@ -24,5 +24,23 @@
     "reason": "True. A string is matched before a comment, so \"image/*\" starts none. Test: test_code_after_a_test_file_and_after_a_star_in_a_string_is_read.",
     "title": "Missed Matches",
     "verdict": "bug"
+  },
+  "6c307e724bee": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (COMMENTS)",
+    "path": "tools/ships/check.py",
+    "reason": "True. Text between backticks is matched as a string too. Test: test_code_after_a_test_file_and_after_a_star_in_a_string_is_read.",
+    "title": "Template Literals",
+    "verdict": "bug"
+  },
+  "c5b846216d7b": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (COMMENTS)",
+    "path": "tools/ships/check.py",
+    "reason": "True. In .py and .toml a string is matched before a comment as well. Test: test_code_after_a_test_file_and_after_a_star_in_a_string_is_read.",
+    "title": "Missed Matches",
+    "verdict": "bug"
   }
 }

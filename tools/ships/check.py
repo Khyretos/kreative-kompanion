@@ -56,11 +56,15 @@ def digest(word):
 TESTS = re.compile(
     r"^#\[cfg\(test\)\]\n(?:pub(?:\([a-z]+\))? )?mod \w+\s*\{", re.MULTILINE
 )
-STRING = r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')"""
-CSS_COMMENT = re.compile(STRING + r"|/\*[\s\S]*?\*/")
-COMMENT = re.compile(
-    STRING + r"|/\*[\s\S]*?\*/|(?:^|(?<=[\s;,{}()]))//[^\n]*", re.MULTILINE
-)
+STRING = r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"""
+BLOCK = r"/\*[\s\S]*?\*/"
+COMMENTS = {
+    ".css": re.compile(f"{STRING}|{BLOCK}"),
+    ".rs": re.compile(rf"(?m){STRING}|{BLOCK}|(?:^|(?<=[\s;,{{}}()]))//[^\n]*"),
+    ".py": re.compile(rf"(?m){STRING}|(?:^|(?<=\s))#[^\n]*"),
+}
+COMMENTS[".ts"] = COMMENTS[".js"] = COMMENTS[".rs"]
+COMMENTS[".toml"] = COMMENTS[".py"]
 
 
 def settings():
@@ -74,16 +78,13 @@ def without_comments(path, text):
     def blank(m):
         return re.sub(r"[^\n]", " ", m.group())
 
-    if path.endswith((".rs", ".ts", ".js", ".css")):
-        if path.endswith(".rs"):
-            text = TESTS.split(text)[0]
-        # A string is matched first, so that the "/*" in "image/*" starts no comment.
-        text = (CSS_COMMENT if path.endswith(".css") else COMMENT).sub(
-            lambda m: m.group() if m.group(1) else blank(m), text
-        )
-    elif path.endswith((".toml", ".py")) and not path.endswith("example.toml"):
-        text = re.sub(r"(?m)(?:^|(?<=\s))#[^\n]*", blank, text)
-    return text
+    if path.endswith(".rs"):
+        text = TESTS.split(text)[0]
+    comments = COMMENTS.get(os.path.splitext(path)[1])
+    if comments is None or path.endswith("example.toml"):
+        return text
+    # A string is matched first, so that the "/*" in "image/*" starts no comment.
+    return comments.sub(lambda m: m.group() if m.group(1) else blank(m), text)
 
 
 def words(line):

@@ -38,6 +38,10 @@ class ShipsTest(unittest.TestCase):
         self.assertEqual(found("server/src/a.rs", rust), ["server/src/a.rs:3"])
         code = 'accept("image/*");\nname("jane");\n/* jane */\n'
         self.assertEqual(found("web/src/a.ts", code), ["web/src/a.ts:2"])
+        code = "x = `image/*`;\ny = `jane`;\n/* jane */\n"
+        self.assertEqual(found("web/src/a.js", code), ["web/src/a.js:2"])
+        code = 'a = "on # jane"  # jane\nb = 1  # jane\n'
+        self.assertEqual(found("studio/a.toml", code), ["studio/a.toml:1"])
 
     def test_an_exception_is_for_one_word_in_one_place(self):
         allowed = [{"path": "web/src/api/*.ts", "word": check.digest("jane")}]
