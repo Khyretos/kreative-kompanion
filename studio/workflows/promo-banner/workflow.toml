@@ -2,12 +2,12 @@
 # and the KKPromoBanner node (studio/comfy-nodes/kk_promo.py with tools/promo/compose.py) lays out background,
 # subject, the Kreative Kompas logo (logo.png), headline and tagline, checks the text against WCAG AA (dark scrim
 # behind it when needed) and saves banner.png, banner.ora (layers for Krita and GIMP) and banner.svg (live text).
-# Measured 2026-10-25 on soucouyant (kk-render): background 1344x704 + subject 832x1216 in 24 s, cut-out 3-4 s.
+# Measured 2026-10-25 on an RX 9070 XT: background 1344x704 + subject 832x1216 in 24 s, cut-out 3-4 s.
 title = "Banner"
 description = "A banner with your headline: a painted background, a cut-out character and the logo as separate layers, saved as PNG, OpenRaster (.ora, Krita and GIMP) and SVG with editable text."
 graph = "graph.json"
 outputs = ["20"]
-machines = ["soucouyant"]
+not_on = ["intel"]
 vram_mb = 11000
 ram_mb = 12000
 

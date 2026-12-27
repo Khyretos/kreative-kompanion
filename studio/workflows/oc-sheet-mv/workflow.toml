@@ -3,12 +3,12 @@
 # port 8192); the main ComfyUI is stopped for that stage. Main graph: each view is cropped to its figure
 # (studio/comfy-nodes/kk_sheet.py), refined with SDXL img2img into a 640x1280 body cell, its head is refined bare and
 # with the helmet prompt, and everything lands on one 3200x1280 sheet with black cell lines (lines.png).
-# Measured 2026-10-25 on soucouyant: MV 13-15 s / 8.2 GB card; main graph about 111 s / 9.1 GB card.
+# Measured 2026-10-25 on an RX 9070 XT: MV 13-15 s / 8.2 GB card; main graph about 111 s / 9.1 GB card.
 title = "OC sheet v3 (from a picture)"
 description = "Four real views (front, right, left, back) of the character in a picture and a grid of head close-ups, bare and with a helmet, on one sheet with black cell lines, ready to cut out for a 3D model."
 graph = "graph.json"
 outputs = ["20"]
-machines = ["soucouyant"]
+not_on = ["intel"]
 vram_mb = 10500
 ram_mb = 12000
 

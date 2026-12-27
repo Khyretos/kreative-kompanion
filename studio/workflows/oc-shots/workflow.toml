@@ -3,7 +3,7 @@ title = "OC shots"
 description = "A headshot (neck up) or a cowboy shot (thighs up) of the character on a finished OC sheet, with the same face, hair, outfit and colours."
 graph = "graph.json"
 outputs = ["20"]
-machines = ["soucouyant"]
+not_on = ["intel"]
 vram_mb = 10000
 ram_mb = 12000
 

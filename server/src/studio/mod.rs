@@ -1,6 +1,7 @@
 //! M6-05: saved ComfyUI workflows. Each `<workflows_dir>/<name>/` holds `workflow.toml`
 //! (parameters mapped to node inputs, outputs, VRAM, models with licences) and the API-format
 //! graph(s). A model licence that is not OSI/permissive shows as a warning; it never stops a run (LIC-01).
+pub mod card;
 pub mod comfy;
 pub mod licence;
 pub mod workflow;
@@ -103,9 +104,14 @@ pub async fn workflows_json(s: &AppState) -> ApiResult<Vec<Value>> {
             .config
             .gpus
             .iter()
-            .filter(|g| comfy_target(&s.config.gpus, &g.id).is_some())
+            .filter(|g| comfy_target(&s.config.gpus, &g.id).is_some() && cards.get(&g.id).is_none_or(|c| card::fits(&wf, c).is_ok()))
             .map(|g| g.id.clone())
             .collect();
+        // Kreative Studio looks these up by the computer's name, so that stays, whatever the workflow's own keys are.
+        let by_machine = |map: &std::collections::BTreeMap<String, u64>| -> std::collections::BTreeMap<String, u64> {
+            let own = cards.values().filter_map(|c| Some((c.machine.clone(), *card::pick(map, c)?)));
+            map.iter().map(|(k, v)| (k.clone(), *v)).chain(own).collect()
+        };
         let row = sqlx::query_as::<_, (i64, Option<String>, Option<f64>)>(
             "SELECT COUNT(*), MAX(started_at), AVG((julianday(ended_at) - julianday(started_at)) * 86400.0) FROM studio_run WHERE workflow = ? AND state = 'done'"
         )
@@ -123,8 +129,8 @@ pub async fn workflows_json(s: &AppState) -> ApiResult<Vec<Value>> {
             "models": wf.models,
             "face": wf.face.is_some(),
             "vramMb": wf.vram_mb,
-            "vramByMachine": wf.vram,
-            "ramByMachine": wf.ram,
+            "vramByMachine": by_machine(&wf.vram),
+            "ramByMachine": by_machine(&wf.ram),
             "ramMb": wf.ram_mb,
             "problems": problems,
             "runnable": runnable,
@@ -213,39 +219,46 @@ pub fn make_room_while_waiting(s: &AppState, gpu: &str, need_mib: u64, keep: &'s
 /// GPU-02: the GPU a studio run uses. A named GPU is used as asked; "auto" takes the first
 /// configured GPU with studio apps and a ComfyUI whose computer has the studio on, else
 /// `[studio] fallback_gpu` (e.g. the A770, at the cost of Coder), else an error saying why.
-pub async fn place(s: &AppState, gpu: &str, machines: &[String], has: impl Fn(&str) -> bool) -> Result<String, String> {
-    // STU-02: a workflow may be limited to some machines (video, for one).
-    let allowed = |id: &str| machines.is_empty() || s.config.gpus.iter().any(|g| g.id == id && machines.contains(&g.machine));
-    let only = || format!("This runs only on {}.", machines.join(", "));
+pub async fn place(s: &AppState, gpu: &str, fits: impl Fn(&str) -> Result<(), String>, has: impl Fn(&str) -> bool) -> Result<String, String> {
     // GPU-03: "Studio runs on" (Off holds every job; a chosen GPU takes the automatic ones).
     let chosen = target::get(s).await;
     if chosen == "off" {
         return Err("The studio is off. Switch it on under Capabilities, GPUs (Studio runs on), or in Kreative Studio.".to_string());
     }
     if gpu != "auto" {
-        return if allowed(gpu) { Ok(gpu.to_string()) } else { Err(only()) };
+        return fits(gpu).map(|()| gpu.to_string());
     }
     if chosen != "auto" {
-        return if allowed(&chosen) { Ok(chosen) } else { Err(format!("{} The studio runs on {chosen} now.", only())) };
+        return fits(&chosen).map(|()| chosen.clone()).map_err(|why| format!("{why} The studio runs on {chosen} now."));
     }
+    let mut why = None; // why a GPU that is there can't take this run
+    let mut off = false; // a GPU that could take it has its studio off
     for g in &s.config.gpus {
-        if g.apps.is_empty() || !has(&g.id) || !allowed(&g.id) {
+        if g.apps.is_empty() || !has(&g.id) {
+            continue;
+        }
+        if let Err(e) = fits(&g.id) {
+            why.get_or_insert(e);
             continue;
         }
         if crate::gpus::gaming::studio_allowed(s, &g.machine).await {
             return Ok(g.id.clone());
         }
+        off = true;
     }
     if let Some(f) = &s.config.studio.fallback_gpu
         && has(f)
-        && allowed(f)
     {
-        return Ok(f.clone());
+        match fits(f) {
+            Ok(()) => return Ok(f.clone()),
+            Err(e) => { why.get_or_insert(e); }
+        }
     }
-    if !machines.is_empty() {
-        return Err(format!("{} Its studio is off now.", only()));
+    match (why, off) {
+        (Some(why), false) => Err(why),
+        (Some(why), true) => Err(format!("{why} The studio is off on the computer that can.")),
+        (None, _) => Err("The studio is off on every studio computer and no other GPU may take studio jobs (kompanion.toml [studio] fallback_gpu).".to_string()),
     }
-    Err("The studio is off on every studio computer and no other GPU may take studio jobs (kompanion.toml [studio] fallback_gpu).".to_string())
 }
 
 /// Check and record a run; the returned future runs it (licences, GPU and parameters are
@@ -274,10 +287,13 @@ async fn queue(
             return Err(ApiError::Forbidden(format!("Your account may not use the {r} rating. An admin can allow adult content for it.")));
         }
     }
-    let placed = place(s, gpu, &wf.machines, |id| comfy_target(&s.config.gpus, id).is_some()).await.map_err(ApiError::BadRequest)?;
+    let cards = card::cards(s).await;
+    let fits = |id: &str| cards.get(id).map_or(Ok(()), |c| card::fits(&wf, c));
+    let placed = place(s, gpu, fits, |id| comfy_target(&s.config.gpus, id).is_some()).await.map_err(ApiError::BadRequest)?;
     let gpu = placed.as_str();
     let (machine, url) = comfy_target(&s.config.gpus, gpu)
         .ok_or_else(|| ApiError::BadRequest(format!("{gpu} has no ComfyUI")))?;
+    let card = cards.get(gpu).cloned().unwrap_or_else(|| machine.as_str().into());
     // GPU-01: refused while that computer games; starts ComfyUI there if Kompanion stopped it
     // (comfy::run waits for it to answer).
     crate::gpus::gaming::ensure_started(s, gpu, "comfyui").await.map_err(ApiError::BadRequest)?;
@@ -296,7 +312,7 @@ async fn queue(
     }
     let graph = match &face {
         Some(_) => wf.face_graph("", weight),
-        None => wf.graph_for(&machine),
+        None => wf.graph_for(&card),
     }
     .map_err(ApiError::BadRequest)?;
     let (graph, mut used) = wf.fill(&graph, &params).map_err(ApiError::BadRequest)?;
@@ -321,7 +337,7 @@ async fn queue(
             s.clone(),
             wf,
             gpu.to_string(),
-            machine,
+            card,
             url,
             graph,
             used,
@@ -359,7 +375,7 @@ async fn execute(
     s: AppState,
     w: workflow::Workflow,
     gpu: String,
-    machine: String,
+    card: card::Card,
     url: String,
     mut graph: Value,
     mut used: Map<String, Value>,
@@ -368,14 +384,15 @@ async fn execute(
     face: Option<std::path::PathBuf>,
     pics: Vec<(String, std::path::PathBuf)>,
 ) {
+    let machine = card.machine.clone();
     // BUG-02: Studio off stops this run at once; it also has a time limit.
     let watch = watchdog::watch(&id, &gpu);
     let mut spec = jobs::Spec {
         kind: Kind::Asset,
         what: format!("studio:comfyui:{}", w.name),
         gpus: vec![gpu.clone()],
-        vram_mib: w.vram_for(&machine),
-        ram_mib: w.ram_for(&machine),
+        vram_mib: w.vram_for(&card),
+        ram_mib: w.ram_for(&card),
         tonight: false,
         run_id: Some(id.clone()),
     };
