@@ -45,7 +45,11 @@ class ShipsTest(unittest.TestCase):
 
     def test_what_ships_is_clean(self):
         files = check.shipped()
-        for must in ("skills/general/work-habits.md", ".env.example", "web/src/api/mock.ts"):
+        for must in (
+            "skills/general/work-habits.md",
+            ".env.example",
+            "web/src/api/mock.ts",
+        ):
             self.assertIn(must, files)
         self.assertEqual(check.main([]), 0)
 
