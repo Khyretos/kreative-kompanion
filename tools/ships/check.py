@@ -27,9 +27,9 @@ SHIPPED = [
     "server/kompanion.example.toml",
     "runner/src/*.rs",
     "machine-stats/src/*.rs",
-    "desktop/src-tauri/src/*.rs",
-    "desktop/src-tauri/tauri.conf.json",
-    "desktop/fallback/*",
+    "desktop/*",
+    "gpu-helper/*",
+    "gpu-role/*",
     ".forgejo/workflows/release.yml",
     "web/index.html",
     "web/public/*",
@@ -39,13 +39,13 @@ SHIPPED = [
     ".env.example",
     "README.md",
 ]
-NOT_SHIPPED = ["*_tests.rs", "*/README.md", "*/tests/*"]
+NOT_SHIPPED = ["*_tests.rs", "*/tests/*", "*.lock"]
 # The public home of the project itself: its source, its releases and its library of general cards.
 PUBLIC = re.compile(
     r"https://git\.kreative-kompas\.com/khyretos/(kreative-kompanion|kompas-skills)\b(?!-)|com\.kreative-kompas\.kompanion"
 )
 ADDRESS = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
-MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[a-z]{2,}\b")
+MAIL = re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}\b")
 
 
 def digest(word):
@@ -73,7 +73,7 @@ def without_tests(path, text):
 def words(line):
     """Every word of the line and every two neighbours as one, so "my-engine", "my engine" and "my_engine" are the same."""
     line = line.lower()
-    pairs = re.findall(r"(?<![a-z0-9])(?=([a-z0-9]+)[-_. ]([a-z0-9]+))", line)
+    pairs = re.findall(r"(?<![a-z0-9])(?=([a-z0-9]+)[-_. ]+([a-z0-9]+))", line)
     return re.findall(r"[a-z0-9]+", line) + [f"{a} {b}" for a, b in pairs]
 
 
@@ -136,7 +136,11 @@ def read(path):
 def main(args):
     if args[:1] == ["--hash"]:
         for word in args[1:]:
-            print(digest(" ".join(re.findall(r"[a-z0-9]+", word.lower()))))
+            parts = re.findall(r"[a-z0-9]+", word.lower())
+            if len(parts) not in (1, 2):
+                print(f"{word!r}: give one word or two, no longer name")
+                return 1
+            print(digest(" ".join(parts)))
         return 0
     known = settings()
     hashes = set(known["words"])

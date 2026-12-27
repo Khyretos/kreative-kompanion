@@ -57,6 +57,11 @@ class ShipsTest(unittest.TestCase):
         self.assertEqual(check.exceptions([built, source], True), [built])
         self.assertEqual(check.exceptions([built, source], False), [source])
 
+    def test_a_hash_is_only_given_for_what_is_looked_for(self):
+        self.assertEqual(check.main(["--hash", "jane", "Jane-Box"]), 0)
+        self.assertEqual(check.main(["--hash", "my-jane-box"]), 1)
+        self.assertEqual(check.main(["--hash", "é"]), 1)
+
     def test_cards_hold_no_address(self):
         self.assertEqual(len(found("skills/a.md", "ask 10.1.2.3 or a@b.example")), 2)
         self.assertEqual(found("skills/a.md", "127.0.0.1"), [])

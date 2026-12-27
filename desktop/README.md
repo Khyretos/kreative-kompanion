@@ -18,7 +18,7 @@ second UI to maintain.
   see `release/README.md`. CI (`.forgejo/workflows/desktop.yml`) builds an AppImage and a
   .deb on every change. Locally: `cd desktop && npx @tauri-apps/cli@2 build` (needs
   libwebkit2gtk-4.1-dev and Rust).
-- **Install on a Linux PC (tested on soucouyant, CachyOS + Hyprland, 2026-10-05):**
+- **Install on a Linux PC (tested on CachyOS with Hyprland, 2026-10-05):**
   `desktop/install-linux.sh` builds against the system WebKitGTK (webkit2gtk-4.1) and
   installs the app for your user: `~/.local/bin/kreative-kompanion`, icons and an app-menu
   entry. Add `--autostart` to start it at login. A native build like this suits Arch-based

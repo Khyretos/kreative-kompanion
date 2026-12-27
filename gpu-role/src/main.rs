@@ -157,7 +157,7 @@ fn main() {
             std::process::exit(1);
         }
     };
-    // Owner and group (khyretos) only: the Kompanion container runs with gid 1000.
+    // Owner and group only: the Kompanion container runs with gid 1000.
     let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o660));
     eprintln!("kompanion-gpu-role: serving {path}");
     eprintln!("kompanion-gpu-role: gpu-mode {}", paths.gpu_mode.as_deref().unwrap_or("(not set)"));

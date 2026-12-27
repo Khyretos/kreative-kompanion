@@ -105,5 +105,14 @@
     "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
     "title": "Missed Matches",
     "verdict": "bug"
+  },
+  "a88d51eb3c9c": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (main, --hash)",
+    "path": "tools/ships/check.py",
+    "reason": "True. --hash refuses a name of more than two parts now. Test: test_a_hash_is_only_given_for_what_is_looked_for.",
+    "title": "Missed Matches",
+    "verdict": "bug"
   }
 }
