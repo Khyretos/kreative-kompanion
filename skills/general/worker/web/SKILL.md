@@ -9,7 +9,10 @@ paths: ["web/**", "**/*.ts", "**/*.tsx", "**/*.css", "**/*.html"]
 
 Topic lessons are in cards of their own (playwright, css-layout), loaded when a job needs them.
 
-47. (2026-10-05) "Plain JavaScript" means no type annotations; run `node --check` on every `.mjs`.
+47. (2026-10-05) A `.js` or `.mjs` file is plain JavaScript: never a type annotation (`function f(a)`, not
+    `function f(a: string): string`), or it does not load. Types only in `.ts` files. Run `node --check` on it.
+60. (2026-12-27) Import only what is there: a package in `package.json` or a file you have seen. Never import a
+    helper you would like to exist; write it in the same file.
 48. (2026-10-06) Helpers that use a function's parameters or its elements (api, callbacks, the
     sheet's nodes) are closures inside that function, never module-level functions: a draft moved
     them out and every name was undefined. Await an API call before reading its result.
