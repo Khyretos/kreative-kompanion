@@ -24,6 +24,7 @@ export interface AppState {
   newProjectError?: string;
   overseer: import("./api/types").OverseerPrefs; // OVR-01
   toolsMenuOpen?: boolean;
+  about?: { version: string; sourceUrl: string }; // Settings, About: this Kompanion's version and where its source is (AGPL)
   machineName?: string; // HOST-01: the server's own computer, for "This server's computer" in Pair
   grants: Record<string, import("./views/access").GrantView[]>; // per paired machine
   accessHistory: import("./views/access").AccessEvent[];

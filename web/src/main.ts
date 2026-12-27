@@ -206,7 +206,7 @@ async function start(server: Server): Promise<void> {
   ]);
   store.set({
     server: { ...server, name: status.name || server.name }, projects, chats, tasks, providers, roles, machines, today,
-    userName: status.user ?? undefined, solo: !!status.solo, isAdmin: !!status.admin, isAdult: !!status.adult, machineName: status.machineName ?? undefined, mcpServers: status.mcp ?? [], mcpInfo: status.mcpInfo ?? {}, theme: status.theme ?? "system", overseer: status.overseer ?? { name: "Overseer", interject: false }, maxSteps: status.maxSteps ?? 10, maxUploadMb: status.maxUploadMb ?? 0, explain: status.explain ?? { on: false, verbose: false },
+    userName: status.user ?? undefined, solo: !!status.solo, isAdmin: !!status.admin, isAdult: !!status.adult, machineName: status.machineName ?? undefined, about: status.sourceUrl ? { version: status.version, sourceUrl: status.sourceUrl } : undefined, mcpServers: status.mcp ?? [], mcpInfo: status.mcpInfo ?? {}, theme: status.theme ?? "system", overseer: status.overseer ?? { name: "Overseer", interject: false }, maxSteps: status.maxSteps ?? 10, maxUploadMb: status.maxUploadMb ?? 0, explain: status.explain ?? { on: false, verbose: false },
     machinesRefresh: status.machinesRefresh ?? 5, gpuPins: status.gpuPins ?? [], cardStyle: status.cardStyle ?? {}, windshift: status.windshift, windshiftWarning: status.windshiftWarning, features: { ...ALL_FEATURES, ...(status.features ?? {}) }, logoVersion: status.logoVersion,
   });
   setStepCardStyle(status.cardStyle ?? {});

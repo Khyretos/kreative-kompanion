@@ -224,5 +224,11 @@ export function renderSettings(s: AppState): SafeHtml {
       ${voiceSection(s)}
       ${cardSection(s)}
       <div id="providers-slot"></div>
+      ${s.about ? html`<section id="about">
+        <h3 class="label">About</h3>
+        <p>Kreative Kompanion ${s.about.version}</p>
+        <p class="muted">Free software under the GNU AGPL, version 3 or later. You may use, share and change it.</p>
+        <p><a href="${s.about.sourceUrl}" target="_blank" rel="noopener">Source code</a> · <a href="/LICENSE.txt" target="_blank" rel="noopener">Licence</a></p>
+      </section>` : ""}
     </div>`;
 }
