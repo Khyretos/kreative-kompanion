@@ -81,7 +81,7 @@ test("opened, the value is shown as what it is: Markdown, highlighted code in it
   // Plain words keep their line breaks.
   await open(page, "Reminder");
   const plain = card(page, "Reminder").locator(".fact-plain");
-  await expect(plain).toContainText("Ask Kees about the licence.");
+  await expect(plain).toContainText("Ask Robin about the licence.");
   expect(await plain.evaluate((e) => getComputedStyle(e).whiteSpace)).toBe("pre-wrap");
   await expect(card(page, "Reminder").locator(".fact-shape")).toHaveText("Text");
 });

@@ -25,7 +25,7 @@ pub struct File {
 #[derive(Deserialize)]
 pub struct Body {
     files: Vec<File>,
-    /// Engine profile; the project's engine setting, then "kk-engine", when missing.
+    /// Engine profile; the project's engine setting, then "game", when missing.
     #[serde(default)]
     engine: String,
 }
@@ -44,7 +44,7 @@ pub fn decode(files: &[File]) -> Result<Vec<Asset>, String> {
 pub async fn check(State(s): State<AppState>, Extension(u): Extension<User>, Path(id): Path<String>, Json(b): Json<Body>) -> ApiResult<Json<Value>> {
     let row: Option<(String,)> = sqlx::query_as("SELECT dev_settings FROM projects WHERE id = ? AND user_id = ?").bind(&id).bind(&u.id).fetch_optional(&s.db).await?;
     let (text,) = row.ok_or(ApiError::NotFound)?;
-    let engine = [b.engine.trim().to_string(), Settings::parse(&text).engine, "kk-engine".to_string()].into_iter().find(|e| !e.is_empty()).unwrap_or_default();
+    let engine = [b.engine.trim().to_string(), Settings::parse(&text).engine, "game".to_string()].into_iter().find(|e| !e.is_empty()).unwrap_or_default();
     let profile = Profile::named(&engine).ok_or_else(|| ApiError::BadRequest(format!("no asset contract for engine '{engine}'")))?;
     let assets = decode(&b.files).map_err(ApiError::BadRequest)?;
     let mut issues = assetcontract::validate(&profile, &assets);

@@ -1,5 +1,5 @@
 // LOOK-01: the work list, the route line, the Devices page, the phone's bottom bar, and the one shared
-// look for what is selected, a page title, a section head, an item title and a detail (Kees, 2026-12-22:
+// look for what is selected, a page title, a section head, an item title and a detail (Robin, 2026-12-22:
 // "make sure for it to differentiate what is selected, what is a header and a title").
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -152,7 +152,7 @@ test("the work list groups by what a task needs, and a task opens with its chat 
 
   await work(page, "t2").click();
   await expect(page.locator("#conv-head h1")).toHaveText("Write unit tests for ModuleLoader");
-  await expect(page.locator("#conv-head .eyebrow")).toHaveText("kk-engine");
+  await expect(page.locator("#conv-head .eyebrow")).toHaveText("my-engine");
   await expect(page.locator("#route-slot .route-stop.s-done")).toHaveCount(4);
   await expect(page.locator('#route-slot [aria-current="step"]')).toContainText("Look at the changes");
   await expect(page.locator("#route-slot .route-stop").nth(2)).toContainText("Tests passed");

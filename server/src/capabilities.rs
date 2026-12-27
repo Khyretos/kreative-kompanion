@@ -192,7 +192,7 @@ fn layer_files(root: &std::path::Path, layer: &str) -> Vec<Value> {
                 .ok()
                 .and_then(|t| OffsetDateTime::from(t).format(&Rfc3339).ok())
                 .unwrap_or_default();
-            Some(json!({ "id": id, "title": title, "lessons": lessons, "updated": updated, "layer": layer, "file": file }))
+            Some(json!({ "id": id, "title": title, "lessons": lessons, "updated": updated, "layer": layer, "file": file, "repos": crate::skills::parse(&content).0.remove("repos").unwrap_or_default() }))
         })
         .collect()
 }
@@ -212,6 +212,29 @@ fn is_numbered(line: &str) -> bool {
 /// The skill files of the three layers (general, Kompanion, private), sorted by layer and id.
 pub fn skills() -> Vec<Value> {
     skills_in(&skills_dir(), &crate::skills::local_dir())
+}
+
+/// The skill files a user sees: a card for one repository only shows to who has a project there.
+async fn skills_for(s: &AppState, user_id: &str) -> Vec<Value> {
+    let projects: Vec<(String, Option<String>)> = sqlx::query_as("SELECT repo_git, repo_folder FROM projects WHERE user_id = ?").bind(user_id).fetch_all(&s.db).await.unwrap_or_default();
+    let names: Vec<String> = projects
+        .iter()
+        .flat_map(|(git, folder)| {
+            let git: Value = serde_json::from_str(git).unwrap_or(Value::Null);
+            crate::skills::repo_names(git["remote"].as_str().unwrap_or(""), folder.as_deref().unwrap_or(""))
+        })
+        .collect();
+    shown(skills(), &names)
+}
+
+fn shown(skills: Vec<Value>, names: &[String]) -> Vec<Value> {
+    skills
+        .into_iter()
+        .filter(|card| {
+            let wanted: Vec<String> = card["repos"].as_array().into_iter().flatten().filter_map(|r| r.as_str().map(String::from)).collect();
+            crate::skills::for_repo(&wanted, names)
+        })
+        .collect()
 }
 
 fn skills_in(root: &std::path::Path, local: &std::path::Path) -> Vec<Value> {
@@ -275,16 +298,13 @@ pub struct SaveSkill { pub layer: String, pub file: String, pub text: String, #[
 #[derive(Deserialize)]
 pub struct MoveLesson { pub from: String, pub to: String, pub file: String, pub line: String }
 
-fn where_is(layer: &str, file: &str) -> ApiResult<(String, String)> {
-    if let Some((repo, prefix)) = skillrepo::target(layer) && skillrepo::safe_file(file) {
-        Ok((repo, format!("{prefix}{file}")))
-    } else {
-        Err(ApiError::BadRequest("Unknown skill file.".into()))
+/// The forge, and the repo and path of a card in each of these layers.
+fn where_is(layers: &[&str], file: &str) -> ApiResult<(skillrepo::Forge, Vec<(String, String)>)> {
+    if !skillrepo::safe_file(file) {
+        return Err(ApiError::BadRequest("Unknown skill file.".into()));
     }
-}
-
-fn forge() -> ApiResult<crate::skillrepo::Forge> {
-    crate::skillrepo::Forge::from_env().ok_or_else(|| ApiError::BadRequest("Set KOMPANION_FORGE_TOKEN to edit skills.".into()))
+    let (forge, repos) = skillrepo::chosen(layers).map_err(ApiError::BadRequest)?;
+    Ok((forge, repos.into_iter().map(|(repo, prefix)| (repo, format!("{prefix}{file}"))).collect()))
 }
 
 fn forge_err(e: String) -> ApiError {
@@ -299,22 +319,23 @@ fn no_setup_fact(layer: &str, text: &str) -> ApiResult<()> {
 }
 
 pub async fn skill_history(Query(q): Query<SkillFile>) -> ApiResult<Json<Value>> {
-    let (repo, path) = where_is(&q.layer, &q.file)?;
-    let f = forge()?;
-    let history = f.history(&repo, &path).await.map_err(forge_err)?;
+    let (f, places) = where_is(&[&q.layer], &q.file)?;
+    let (repo, path) = &places[0];
+    let history = f.history(repo, path).await.map_err(forge_err)?;
     Ok(Json(json!({"commits": history})))
 }
 
 pub async fn save_skill(State(s): State<AppState>, Extension(u): Extension<User>, Json(b): Json<SaveSkill>) -> ApiResult<Json<Value>> {
     crate::admin::require_admin(&s, &u).await?;
-    let (repo, path) = where_is(&b.layer, &b.file)?;
+    let (f, places) = where_is(&[&b.layer], &b.file)?;
+    let (repo, path) = &places[0];
     no_setup_fact(&b.layer, &b.text)?;
     let message = if b.message.trim().is_empty() {
         format!("skills: edit {} ({})", b.file, b.layer)
     } else {
         b.message.trim().to_string()
     };
-    let sha = forge()?.commit(&repo, &path, &b.text, &message, &u.name).await.map_err(forge_err)?;
+    let sha = f.commit(repo, path, &b.text, &message, &u.name).await.map_err(forge_err)?;
     Ok(Json(json!({"commit": sha})))
 }
 
@@ -323,15 +344,14 @@ pub async fn move_lesson(State(s): State<AppState>, Extension(u): Extension<User
     if !(b.from == "general" && b.to == "private") && !(b.from == "private" && b.to == "general") {
         return Err(ApiError::BadRequest("A lesson moves between general and private.".into()));
     }
-    let (source_repo, source_path) = where_is(&b.from, &b.file)?;
-    let (target_repo, target_path) = where_is(&b.to, &b.file)?;
-    let f = forge()?;
-    let (_, source_text) = f.read(&source_repo, &source_path).await.map_err(forge_err)?.ok_or(ApiError::NotFound)?;
+    let (f, places) = where_is(&[&b.from, &b.to], &b.file)?;
+    let ((source_repo, source_path), (target_repo, target_path)) = (&places[0], &places[1]);
+    let (_, source_text) = f.read(source_repo, source_path).await.map_err(forge_err)?.ok_or(ApiError::NotFound)?;
     let (rest, lesson) = skillrepo::take_lesson(&source_text, &b.line).ok_or_else(|| ApiError::BadRequest("That lesson is not in the card.".into()))?;
     // The whole lesson, continuation lines included, must be free of setup facts to go general.
     no_setup_fact(&b.to, &lesson)?;
     // A new private card extends the general one of the same name instead of replacing it.
-    let target_text = match f.read(&target_repo, &target_path).await.map_err(forge_err)? {
+    let target_text = match f.read(target_repo, target_path).await.map_err(forge_err)? {
         Some((_, text)) => text,
         None if b.to == "private" => format!("---\nextends: {}\n---\n", b.file.trim_end_matches(".md")),
         None => String::new(),
@@ -339,8 +359,8 @@ pub async fn move_lesson(State(s): State<AppState>, Extension(u): Extension<User
     let new_target = skillrepo::append_line(&target_text, &lesson);
     let message = format!("skills: move a lesson of {} from {} to {}", b.file, b.from, b.to);
     // The target first: a failure between the two commits leaves the lesson in both, never in neither.
-    let first_sha = f.commit(&target_repo, &target_path, &new_target, &message, &u.name).await.map_err(forge_err)?;
-    let second_sha = f.commit(&source_repo, &source_path, &rest, &message, &u.name).await.map_err(forge_err)?;
+    let first_sha = f.commit(target_repo, target_path, &new_target, &message, &u.name).await.map_err(forge_err)?;
+    let second_sha = f.commit(source_repo, source_path, &rest, &message, &u.name).await.map_err(forge_err)?;
     Ok(Json(json!({"to": first_sha, "from": second_sha})))
 }
 
@@ -366,7 +386,7 @@ pub async fn list(State(s): State<AppState>, Extension(u): Extension<User>) -> A
         "studioTarget": crate::studio::target::read(State(s.clone())).await.map(|j| j.0).unwrap_or(Value::Null),
         "workflows": crate::studio::workflows_json(&s).await.unwrap_or_default(),
         "indexes": indexes(&s).await,
-        "skills": skills()
+        "skills": skills_for(&s, &u.id).await
     })))
 }
 
@@ -411,7 +431,7 @@ pub async fn summary(s: &AppState, user_id: &str) -> String {
     lines.push(format!("Tools: {}", tools_list.iter().map(|t| t["name"].as_str().unwrap_or("")).collect::<Vec<_>>().join(", ")));
 
     // Skills
-    let skills = skills();
+    let skills = skills_for(s, user_id).await;
     lines.push(format!("Skills: {}", skills.iter().map(|s| s["id"].as_str().unwrap_or("")).collect::<Vec<_>>().join(", ")));
 
     lines.join("\n").chars().take(2000).collect()
@@ -468,6 +488,12 @@ mod tests {
         assert_eq!(skills[0]["lessons"], 3);
         assert_eq!(skills[0]["layer"], "kompanion");
         assert_eq!(skills[0]["file"], "worker/rust/SKILL.md");
+
+        std::fs::write(temp_dir.join("general/shared/own.md"), "---\nrepos: [our-app]\n---\n# Own\n\n1. one\n").unwrap();
+        let all = skills_in(&temp_dir, &temp_dir.join("no-private-cards"));
+        let ids = |cards: Vec<Value>| cards.iter().map(|c| c["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(ids(shown(all.clone(), &["shop".to_string()])), ["shared/git", "worker/rust"]);
+        assert_eq!(ids(shown(all, &["our-app".to_string()])), ["shared/git", "shared/own", "worker/rust"]);
 
         std::fs::remove_dir_all(&temp_dir).unwrap();
     }

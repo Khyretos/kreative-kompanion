@@ -45,8 +45,10 @@ def all_cards(root=SKILLS):
     return out
 
 
-def merged_cards(root=SKILLS, local=LOCAL):
-    """Merge cards from general, kompanion, and private layers. Later layers override or extend earlier ones."""
+def merged_cards(root=SKILLS, local=LOCAL, repos=None):
+    """Merge cards from general, kompanion, and private layers. Later layers override or extend earlier ones.
+    A card with `repos: [name]` only counts for a repository of that name; repos=None counts every card.
+    A private card for a card that is gone stays, as a card of its own."""
     layers = []
     if os.path.isdir(os.path.join(root, "general")):
         layers.append(("general", all_cards(os.path.join(root, "general"))))
@@ -60,14 +62,26 @@ def merged_cards(root=SKILLS, local=LOCAL):
         layers.append(("private", all_cards(local)))
 
     result = {}
+    elsewhere = set()
+    names = None if repos is None else {r.lower() for r in repos}
     for layer, cards in layers:
         for c in cards:
             c["layer"] = layer
             target = c["meta"].get("overrides") or c["meta"].get("extends")
+            wanted = {r.lower() for r in c["meta"].get("repos", [])}
+            if names is not None and wanted and not wanted & names:
+                if not target:
+                    elsewhere.add(c["rel"])
+                continue
             if not target:
                 result[c["rel"]] = c
                 continue
             if target not in result:
+                if target in elsewhere:
+                    continue
+                if layer == "private":
+                    result[target] = dict(c, rel=target)
+                    continue
                 raise ValueError(f"{c['rel']}: overrides unknown card {target}")
             old = result[target]
             body = (
@@ -102,9 +116,10 @@ def select(
     extra=(),
     root=SKILLS,
     local=LOCAL,
+    repos=None,
 ):
     """(list of rel names, text) for a job of `role` (e.g. "worker/web")."""
-    cards = merged_cards(root, local)
+    cards = merged_cards(root, local, repos)
     always = (
         ["work-habits", "shared/SKILL", f"{role}/SKILL"]
         + [e for e in extra]

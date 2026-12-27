@@ -27,42 +27,93 @@ pub fn local_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("/skills-local"))
 }
 
+/// The skills folder and whose task it is for. A card with `repos: [name]` in its header only counts for a
+/// task in a repository of that name; `repos` None counts every card.
+#[derive(Clone, Copy)]
+pub struct Place<'a> {
+    pub root: &'a Path,
+    pub repos: Option<&'a [String]>,
+}
+
+impl<'a> From<&'a Path> for Place<'a> {
+    fn from(root: &'a Path) -> Self {
+        Place { root, repos: None }
+    }
+}
+
+impl<'a> From<&'a PathBuf> for Place<'a> {
+    fn from(root: &'a PathBuf) -> Self {
+        Place { root, repos: None }
+    }
+}
+
+/// The names a card's `repos` may use for a project: the last part of its git address and of its folder.
+pub fn repo_names(remote: &str, folder: &str) -> Vec<String> {
+    let last = |x: &str| x.trim().trim_end_matches(['/', '\\']).rsplit(['/', '\\', ':']).next().unwrap_or("").trim_end_matches(".git").to_string();
+    let mut names: Vec<String> = [remote, folder].into_iter().map(last).filter(|n| !n.is_empty()).collect();
+    names.dedup();
+    names
+}
+
+/// True when a card with this `repos` header counts for a project with these names.
+pub fn for_repo(wanted: &[String], names: &[String]) -> bool {
+    wanted.is_empty() || wanted.iter().any(|w| names.iter().any(|n| n.eq_ignore_ascii_case(w)))
+}
+
 /// Cards of the three layers (general, Kompanion, private), later layers win: the same rules as
 /// merged_cards in tools/skills/load.py. `overrides: <name>` replaces that card's body,
-/// `extends: <name>` adds to it.
-pub fn merged(root: &Path, local: &Path) -> Result<Vec<Card>, String> {
+/// `extends: <name>` adds to it. A private card for a card that is gone after an update stays, as a
+/// card of its own.
+pub fn merged<'a>(place: impl Into<Place<'a>>, local: &Path) -> Result<Vec<Card>, String> {
+    let Place { root, repos } = place.into();
     let mut layers = Vec::new();
     if root.join("general").is_dir() {
-        layers.push(cards(&root.join("general")));
+        layers.push((false, cards(&root.join("general"))));
     }
-    layers.push(cards(root).into_iter().filter(|c| !c.name.starts_with("general/")).collect());
+    layers.push((false, cards(root).into_iter().filter(|c| !c.name.starts_with("general/")).collect()));
     if local.is_dir() {
-        layers.push(cards(local));
+        layers.push((true, cards(local)));
     }
     let mut map: HashMap<String, Card> = HashMap::new();
-    for card in layers.into_iter().flatten() {
+    let mut elsewhere: HashSet<String> = HashSet::new();
+    for (private, mut card) in layers.into_iter().flat_map(|(private, cards)| cards.into_iter().map(move |c| (private, c))) {
         let first = |k: &str| card.meta.get(k).and_then(|v| v.first()).cloned();
         let (over, ext) = (first("overrides"), first("extends"));
-        let Some(target) = over.clone().or(ext) else {
+        let target = over.clone().or(ext);
+        if repos.is_some_and(|names| !for_repo(card.meta.get("repos").map(Vec::as_slice).unwrap_or_default(), names)) {
+            if target.is_none() {
+                elsewhere.insert(card.name);
+            }
+            continue;
+        }
+        let Some(target) = target else {
             map.insert(card.name.clone(), card);
             continue;
         };
-        let Some(old) = map.get_mut(&target) else {
+        if let Some(old) = map.get_mut(&target) {
+            old.body = if over.is_some() { card.body } else { format!("{}\n\n{}", old.body, card.body) };
+        } else if elsewhere.contains(&target) {
+            continue;
+        } else if private {
+            tracing::warn!("skill layers: the private card {} names {target}, which is not there; it counts as a card of its own", card.name);
+            card.name = target.clone();
+            map.insert(target, card);
+        } else {
             return Err(format!("{}: overrides unknown card {}", card.name, target));
-        };
-        old.body = if over.is_some() { card.body } else { format!("{}\n\n{}", old.body, card.body) };
+        }
     }
     let mut out: Vec<Card> = map.into_values().collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(out)
 }
 
-/// merged() with this setup's private layer; a broken layer logs a warning and falls back to
-/// Kompanion's own cards.
-pub fn layered(root: &Path) -> Vec<Card> {
-    merged(root, &local_dir()).unwrap_or_else(|e| {
+/// merged() with this setup's private layer; a broken layer logs a warning and falls back to the
+/// general cards.
+pub fn layered<'a>(place: impl Into<Place<'a>>) -> Vec<Card> {
+    let place: Place = place.into();
+    merged(place, &local_dir()).unwrap_or_else(|e| {
         tracing::warn!("skill layers: {e}");
-        cards(root).into_iter().filter(|c| !c.name.starts_with("general/")).collect()
+        cards(&place.root.join("general"))
     })
 }
 
@@ -266,8 +317,8 @@ fn score(card: &Card, task_words: &HashSet<String>, paths: &[String]) -> usize {
     s
 }
 
-pub fn select(
-    root: &Path,
+pub fn select<'a>(
+    root: impl Into<Place<'a>>,
     role: &str,
     task_text: &str,
     paths: &[String],
@@ -378,7 +429,8 @@ pub fn select(
     picked
 }
 
-pub fn text(root: &Path, names: &[String]) -> String {
+#[cfg(test)]
+pub fn text<'a>(root: impl Into<Place<'a>>, names: &[String]) -> String {
     let cards = layered(root);
     let mut result = String::new();
     let mut found_first = false;
@@ -399,7 +451,7 @@ pub fn text(root: &Path, names: &[String]) -> String {
     result
     }
 
-pub fn text_with(root: &Path, overlay: &Path, names: &[String]) -> String {
+pub fn text_with<'a>(root: impl Into<Place<'a>>, overlay: &Path, names: &[String]) -> String {
     let all = layered(root);
     names
         .iter()
@@ -412,7 +464,7 @@ pub fn text_with(root: &Path, overlay: &Path, names: &[String]) -> String {
         .join("\n\n")
 }
 
-pub fn areas(root: &Path) -> Vec<String> {
+pub fn areas<'a>(root: impl Into<Place<'a>>) -> Vec<String> {
     let cards = layered(root);
     let mut areas: HashSet<String> = HashSet::new();
     
@@ -464,11 +516,12 @@ pub fn paths_in(text: &str) -> Vec<String> {
 
 /// The area for a step: the planner's choice, unless the step names files that only another
 /// area's core covers (its `paths` globs), as when a Rust file was put under C++ games.
-pub fn area_for(root: &Path, chosen: &str, paths: &[String]) -> String {
+pub fn area_for<'a>(root: impl Into<Place<'a>>, chosen: &str, paths: &[String]) -> String {
     if paths.is_empty() {
         return chosen.to_string();
     }
 
+    let root: Place = root.into();
     let all = layered(root);
     let covers = |area: &str| {
         let core = format!("{area}/SKILL");
@@ -491,7 +544,7 @@ pub fn area_for(root: &Path, chosen: &str, paths: &[String]) -> String {
     chosen.to_string()
 }
 
-pub fn notes_for(root: &Path, model_id: &str) -> Option<String> {
+pub fn notes_for<'a>(root: impl Into<Place<'a>>, model_id: &str) -> Option<String> {
     let cards = layered(root);
     
     for card in &cards {
@@ -716,16 +769,61 @@ mod tests {
     }
 
     #[test]
-    fn unknown_override_fails() {
+    fn a_private_card_for_a_card_that_is_gone_stays() {
         let root = std::env::temp_dir().join(format!("kk-layers-fail-{}", std::process::id()));
         let local = root.with_extension("local");
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(root.with_extension("local"));
-        card(&local, "bad", "overrides: nope", "X");
-        let result = merged(&root, &local);
-        assert!(result.is_err());
+        card(&root, "general/shared/git", "roles: [worker]", "GIT");
+        card(&local, "old", "extends: worker/gone/SKILL", "MINE");
+        card(&local, "more", "extends: shared/git", "MORE");
+        let cards = merged(&root, &local).expect("one card without its base must not switch the private layer off");
+        let body = |name: &str| cards.iter().find(|c| c.name == name).map(|c| c.body.clone());
+        assert_eq!(body("worker/gone/SKILL").as_deref(), Some("MINE"));
+        assert_eq!(body("shared/git").as_deref(), Some("GIT\n\nMORE"));
+        card(&root, "bad", "overrides: nope", "X");
+        assert!(merged(&root, &local).is_err(), "in our own layers it is a mistake");
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(root.with_extension("local"));
+    }
+
+    #[test]
+    fn cards_of_a_repository_count_only_there() {
+        let root = fixture("repos");
+        let local = root.with_extension("local");
+        card(&root, "general/worker/go/SKILL", "name: worker/go", "GO");
+        card(&root, "worker/go/SKILL", "extends: worker/go/SKILL\nrepos: [our-app]", "OUR GO");
+        card(&root, "worker/go/sql", "repos: [our-app]", "OUR SQL");
+        card(&local, "worker/go/sql", "extends: worker/go/sql", "MY SQL");
+        let bodies = |repos: Option<&[String]>| {
+            let cards = merged(Place { root: &root, repos }, &local).unwrap();
+            let body = |name: &str| cards.iter().find(|c| c.name == name).map(|c| c.body.clone()).unwrap_or_default();
+            (body("worker/go/SKILL"), body("worker/go/sql"))
+        };
+        let all = ("GO\n\nOUR GO".to_string(), "OUR SQL\n\nMY SQL".to_string());
+        assert_eq!(bodies(None), all);
+        assert_eq!(bodies(Some(&repo_names("git@forge.example:me/Our-App.git", ""))), all);
+        assert_eq!(bodies(Some(&repo_names("", "/home/me/our-app/"))), all);
+        assert_eq!(bodies(Some(&repo_names("https://forge.example/me/shop", "/srv/shop"))), ("GO".to_string(), String::new()));
+        assert_eq!(bodies(Some(&[])), ("GO".to_string(), String::new()));
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&local);
+    }
+
+    /// Issue 440: a task in somebody's own project gets general cards only, Kompanion's own project gets all of them.
+    #[test]
+    fn kompanions_own_lessons_stay_in_its_own_project() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../skills");
+        let none = Path::new("/nonexistent");
+        let general = merged(&root.join("general"), none).unwrap();
+        let theirs = merged(Place { root: &root, repos: Some(&s(&["shop"])) }, none).unwrap();
+        assert_eq!(theirs.iter().map(|c| (&c.name, &c.body)).collect::<Vec<_>>(), general.iter().map(|c| (&c.name, &c.body)).collect::<Vec<_>>());
+        for name in ["work-habits", "shared/SKILL", "reviewer/SKILL", "worker/rust/SKILL", "worker/web/SKILL"] {
+            assert!(theirs.iter().any(|c| c.name == name), "{name} is for everybody");
+        }
+        let ours = merged(Place { root: &root, repos: Some(&s(&["kreative-kompanion"])) }, none).unwrap();
+        assert!(ours.iter().any(|c| c.name == "worker/rust/sql"));
+        assert_eq!(ours.len(), merged(&root, none).unwrap().len());
     }
 
     #[test]

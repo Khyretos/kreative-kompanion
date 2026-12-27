@@ -110,10 +110,10 @@ test.describe("Games", () => {
 
   test("AI draft populates profile and needs with AI chips", async ({ page }) => {
     await page.selectOption("#asset-ai-mode", "always");
-    const kkeItem = page.locator(".game-item", { hasText: "KKE Showcase" });
-    await kkeItem.click();
+    const engItem = page.locator(".game-item", { hasText: "ENG Showcase" });
+    await engItem.click();
     
-    await expect(page.locator(".game-main h2")).toHaveText("KKE Showcase");
+    await expect(page.locator(".game-main h2")).toHaveText("ENG Showcase");
     await page.click("[data-action='game-draft']");
     await expect(page.locator(".game-note")).toContainText("The AI drafted this profile");
     
@@ -125,9 +125,9 @@ test.describe("Games", () => {
 
   test("Saving profile removes AI note and chips", async ({ page }) => {
     await page.selectOption("#asset-ai-mode", "always");
-    const kkeItem = page.locator(".game-item", { hasText: "KKE Showcase" });
-    await kkeItem.click();
-    await expect(page.locator(".game-main h2")).toHaveText("KKE Showcase");
+    const engItem = page.locator(".game-item", { hasText: "ENG Showcase" });
+    await engItem.click();
+    await expect(page.locator(".game-main h2")).toHaveText("ENG Showcase");
     await page.click("[data-action='game-draft']");
     await expect(page.locator(".game-note")).toContainText("The AI drafted this profile");
     
@@ -153,9 +153,9 @@ test.describe("Games", () => {
   });
 
   // "Used in" (milestone 5). Drafted by the local Coder; selectors fixed by Claude.
-  test('KKE Showcase scene summary shows missing asset code', async ({ page }) => {
-    await page.locator('.game-list .game-item', { hasText: 'KKE Showcase' }).click();
-    await expect(page.locator('.game-main h2')).toHaveText('KKE Showcase');
+  test('ENG Showcase scene summary shows missing asset code', async ({ page }) => {
+    await page.locator('.game-list .game-item', { hasText: 'ENG Showcase' }).click();
+    await expect(page.locator('.game-main h2')).toHaveText('ENG Showcase');
   
     const details = page.locator('.game-scenes details.game-missing').first();
     await expect(details).toBeVisible();
@@ -166,13 +166,13 @@ test.describe("Games", () => {
   });
 
   test('Show used assets in library and remove filter', async ({ page }) => {
-    await page.locator('.game-list .game-item', { hasText: 'KKE Showcase' }).click();
-    await expect(page.locator('.game-main h2')).toHaveText('KKE Showcase');
+    await page.locator('.game-list .game-item', { hasText: 'ENG Showcase' }).click();
+    await expect(page.locator('.game-main h2')).toHaveText('ENG Showcase');
   
     await page.click('[data-action="game-show-used"]');
     await expect(page.locator('[data-action="asset-tab"][data-tab="library"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('li.asset-cell')).toHaveCount(6);
-    await expect(page.locator('#asset-active')).toContainText('Used in KKE Showcase ×');
+    await expect(page.locator('#asset-active')).toContainText('Used in ENG Showcase ×');
   
     await page.click('#asset-active [data-what="used"]');
     await expect(page.locator('#asset-active')).toBeHidden();
@@ -180,8 +180,8 @@ test.describe("Games", () => {
   });
 
   test('Details panel links back to game via Used in row', async ({ page }) => {
-    await page.locator('.game-list .game-item', { hasText: 'KKE Showcase' }).click();
-    await expect(page.locator('.game-main h2')).toHaveText('KKE Showcase');
+    await page.locator('.game-list .game-item', { hasText: 'ENG Showcase' }).click();
+    await expect(page.locator('.game-main h2')).toHaveText('ENG Showcase');
   
     await page.click('[data-action="game-show-used"]');
     await expect(page.locator('[data-action="asset-tab"][data-tab="library"]')).toHaveAttribute('aria-pressed', 'true');
@@ -190,11 +190,11 @@ test.describe("Games", () => {
     await expect(page.locator('#asset-detail')).toBeVisible();
   
     const usedInRow = page.locator('#asset-detail dt:has-text("Used in") + dd');
-    await expect(usedInRow).toContainText('KKE Showcase');
+    await expect(usedInRow).toContainText('ENG Showcase');
     await expect(usedInRow.locator('small')).toHaveText('course_art.scene.json (2×)');
   
     await usedInRow.locator('[data-action="asset-used-game"]').click();
     await expect(page.locator('[data-action="asset-tab"][data-tab="games"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.locator('.game-main h2')).toHaveText('KKE Showcase');
+    await expect(page.locator('.game-main h2')).toHaveText('ENG Showcase');
   });
 });

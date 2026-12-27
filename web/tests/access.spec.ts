@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openDevices } from "./nav";
 
-// ACC-01 (Kees, 2026-10-06): one list of what Kompanion may do per computer: times, renew, permanent
+// ACC-01 (Robin, 2026-10-06): one list of what Kompanion may do per computer: times, renew, permanent
 // only after an explicit "I understand", expired grants kept for a week.
 async function openAccess(page: Page): Promise<void> {
   await page.goto("/?demo");
@@ -9,12 +9,12 @@ async function openAccess(page: Page): Promise<void> {
   await openDevices(page, "access");
   await expect(page.locator(".grant-row").first()).toBeVisible();
 }
-const souc = (page: Page) => page.locator('section.group[data-machine="soucouyant"]');
+const souc = (page: Page) => page.locator('section.group[data-machine="workstation"]');
 
 test("grants show date and time, sorted by expiry, expired ones folded away", async ({ page }) => {
   await openAccess(page);
   const rows = souc(page).locator("ul.grants > .grant-row");
-  await expect(rows.locator("code")).toHaveText(["system", "/home/kees/projects/kompanion"]);
+  await expect(rows.locator("code")).toHaveText(["system", "/home/robin/projects/kompanion"]);
   await expect(rows.first().locator(".grant-when")).toContainText(/expires in (2|3) h \(/);
   await expect(rows.nth(1).locator(".grant-when .chip.permanent")).toHaveText("permanent");
   await expect(rows.first().locator(".chip.root")).toHaveText("root");
@@ -22,13 +22,13 @@ test("grants show date and time, sorted by expiry, expired ones folded away", as
   await expect(expired.locator(":scope > summary")).toHaveText("Expired (1)");
   await expect(expired).not.toHaveAttribute("open", "");
   await expired.locator(":scope > summary").click();
-  await expect(expired.locator(".grant-row code")).toHaveText("/home/kees/old-notes");
+  await expect(expired.locator(".grant-row code")).toHaveText("/home/robin/old-notes");
   await expect(expired.locator("details.grant-renew summary")).toHaveText("Grant again");
 });
 
 test("the summary counts active, permanent and root grants per computer", async ({ page }) => {
   await openAccess(page);
-  const row = page.locator('.access-summary [data-machine="soucouyant"]');
+  const row = page.locator('.access-summary [data-machine="workstation"]');
   await expect(row).toContainText("2 active");
   await expect(row).toContainText("1 permanent");
   await expect(row).toContainText("1 with root");
@@ -84,23 +84,23 @@ test("the folder form defaults to one day and asks before a permanent grant", as
   await openAccess(page);
   const form = souc(page).locator("form.grant-add").first();
   await expect(form.locator('select[name="expires"]')).toHaveValue("24");
-  await form.locator('input[name="target"]').fill("/home/kees/new");
+  await form.locator('input[name="target"]').fill("/home/robin/new");
   await form.locator('select[name="expires"]').selectOption("");
   await form.locator('button[type="submit"]').click();
   await expect(page.locator("dialog.perm-dialog")).toBeVisible();
   await page.locator('dialog.perm-dialog button[value="cancel"]').click();
-  await expect(souc(page).locator(".grant-row code", { hasText: "/home/kees/new" })).toHaveCount(0);
+  await expect(souc(page).locator(".grant-row code", { hasText: "/home/robin/new" })).toHaveCount(0);
   await form.locator('button[type="submit"]').click();
   await page.locator('dialog.perm-dialog input[name="understand"]').check();
   await page.locator('dialog.perm-dialog button[value="confirm"]').click();
-  await expect(souc(page).locator(".grant-row", { hasText: "/home/kees/new" }).locator(".chip.permanent")).toHaveText("permanent");
+  await expect(souc(page).locator(".grant-row", { hasText: "/home/robin/new" }).locator(".chip.permanent")).toHaveText("permanent");
 });
 
 test("revoke still works", async ({ page }) => {
   await openAccess(page);
   page.once("dialog", (d) => d.accept());
-  await souc(page).locator('.grant-row:has(code:text-is("/home/kees/projects/kompanion")) [data-action="grant-revoke"]').click();
-  await expect(souc(page).locator('ul.grants .grant-row code', { hasText: "/home/kees/projects/kompanion" })).toHaveCount(0);
+  await souc(page).locator('.grant-row:has(code:text-is("/home/robin/projects/kompanion")) [data-action="grant-revoke"]').click();
+  await expect(souc(page).locator('ul.grants .grant-row code', { hasText: "/home/robin/projects/kompanion" })).toHaveCount(0);
 });
 
 test("an open Renew menu and the Expired list stay open while the page refreshes live", async ({ page }) => {

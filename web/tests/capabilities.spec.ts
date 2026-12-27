@@ -26,10 +26,10 @@ test.describe("Capabilities", () => {
     for (const id of ["caps-gpus", "caps-models", "caps-computers", "caps-tools", "caps-mcp", "caps-indexes", "caps-skills"]) {
       await expect(page.locator(`#${id}`)).toBeVisible();
     }
-    const down = page.locator("#caps li.cap", { hasText: "Ollama on soucouyant" });
+    const down = page.locator("#caps li.cap", { hasText: "Ollama on workstation" });
     await expect(down.locator(".chip.state")).toHaveText("down");
     await expect(down.locator(".task-step")).toContainText("connection refused");
-    await expect(page.locator("#caps li.cap", { hasText: "OVMS on kireserver" }).locator(".task-meta")).toContainText("orchestrator: Coder");
+    await expect(page.locator("#caps li.cap", { hasText: "OVMS on homeserver" }).locator(".task-meta")).toContainText("orchestrator: Coder");
     // CHAT-01: each MCP server with its state and tools.
     const so = page.locator("#caps li.cap", { hasText: "Stack Overflow" });
     await expect(so.locator(".chip.state")).toHaveText("ok");
@@ -46,18 +46,18 @@ test.describe("Capabilities", () => {
 
   test("a revoked grant shows on the computer card", async ({ page }) => {
     await openCapabilities(page);
-    const pc = page.locator("#caps li.cap", { hasText: "soucouyant" }).filter({ has: page.locator(".chip", { hasText: "online" }) });
-    await expect(pc.locator(".task-step")).toContainText("/home/kees/projects/kompanion");
+    const pc = page.locator("#caps li.cap", { hasText: "workstation" }).filter({ has: page.locator(".chip", { hasText: "online" }) });
+    await expect(pc.locator(".task-step")).toContainText("/home/robin/projects/kompanion");
     // Revoke it from the Access tab, then come back.
     await page.click('[data-action="new-chat"]');
     await openDevices(page, "access");
     page.on("dialog", (d) => d.accept()); // "Revoke access to …?"
-    const row = page.locator("li.grant-row", { hasText: "/home/kees/projects/kompanion" });
+    const row = page.locator("li.grant-row", { hasText: "/home/robin/projects/kompanion" });
     await row.locator('[data-action="grant-revoke"]').click();
     await expect(row).toHaveCount(0);
     await openCapabilities(page);
     // ACC-01: the demo also has a system grant and an expired one, so check the revoked folder is gone.
-    await expect(pc.locator(".task-step")).not.toContainText("/home/kees/projects/kompanion");
+    await expect(pc.locator(".task-step")).not.toContainText("/home/robin/projects/kompanion");
     await expect(pc.locator(".task-step")).toContainText("system (packages, root)");
   });
 

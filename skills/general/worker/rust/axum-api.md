@@ -1,11 +1,11 @@
 ---
 name: worker/rust/axum-api
-description: Kompanion server handlers: axum responses and headers, query flags, access checks, model calls, events, mail links, URL allow-lists.
+description: Web servers in Rust with axum: responses and headers, query flags, access checks, model calls, events, mail links, URL allow-lists.
 roles: [worker, reviewer]
 tags: [axum, api, handler, route, header, headers, access, model, llm, event, broadcast, mail, url, spawn]
-paths: ["server/src/api.rs", "server/src/admin.rs", "server/src/access/**", "server/src/taskrun/**"]
+paths: ["server/src/api.rs", "server/src/admin.rs", "server/src/access/**", "server/src/taskrun/**", "**/api.rs", "**/routes/**", "**/handlers/**"]
 ---
-# Worker: Rust (Kompanion server, runner, machine-stats): axum api
+# Worker: Rust: axum api
 
 2. (2026-10-03) Background tasks (`tokio::spawn`) must not `unwrap()` database or network results; log with `tracing::warn!` and carry on.
 9. (2026-10-03) Model calls: bound the prompt (chat history budget), retry once on a failure before anything streamed, then fall back to another provider and say so in one line.
@@ -13,8 +13,6 @@ paths: ["server/src/api.rs", "server/src/admin.rs", "server/src/access/**", "ser
 
 27. axum responses: `([(header::CONTENT_TYPE, "text/plain")], body).into_response()`, where body is a
     `String` or `Vec<u8>`. `(StatusCode::NOT_FOUND, "Not found").into_response()` for errors.
-33. Broadcast to every signed-in user with `s.bus.send_all(Event::…)` (user id `"*"`); per-user
-    events keep using `s.bus.send(&user_id, …)`.
 39. Array-of-tuple headers in a response must have one value type: `[(CONTENT_TYPE, "a".to_string()),
     (CONTENT_DISPOSITION, format!(..))]`, not a `&str` next to a `String`.
 43. (2026-10-05) Anything a mail links to (logo, images) must be a public route (add it to the

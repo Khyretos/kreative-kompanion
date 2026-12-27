@@ -16,7 +16,7 @@ release (version `0.0.<run>`, files on the run's Artifacts).
 `SHA256SUMS` lists every file. Release notes: `release/notes/vX.Y.Z.md` (optional).
 
 Every app starts with a server picker (client mode): it suggests
-`KOMPANION_DEFAULT_SERVER` from the workflow, and anyone can type their own server.
+`KOMPANION_DEFAULT_SERVER` from the repository's settings (a variable, empty by default), and anyone can type their own server.
 
 ## Secrets (Android)
 

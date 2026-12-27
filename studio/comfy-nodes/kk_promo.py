@@ -33,7 +33,7 @@ class KKPromoBanner:
         return {
             "required": {
                 "background": ("IMAGE",),
-                "headline": ("STRING", {"default": "kk-engine"}),
+                "headline": ("STRING", {"default": "My project"}),
                 "tagline": ("STRING", {"default": ""}),
                 "size": (sorted(pc.SIZES),),
                 "side": (["right", "left"],),

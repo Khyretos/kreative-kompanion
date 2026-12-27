@@ -911,11 +911,20 @@ fn use_rung(r: &mut Run, rung: &crate::config::LadderRung) {
     r.rung_rounds = rung.fix_rounds;
 }
 
+/// The names of the repository a task works in, for the skill cards that only count there.
+async fn repos_of(db: &sqlx::SqlitePool, task_id: &str, folder: &str) -> Vec<String> {
+    let git: Option<String> = sqlx::query_scalar("SELECT p.repo_git FROM tasks t JOIN projects p ON p.id = t.project_id AND p.user_id = t.user_id WHERE t.id = ?").bind(task_id).fetch_optional(db).await.ok().flatten();
+    let git: Value = git.and_then(|g| serde_json::from_str(&g).ok()).unwrap_or(Value::Null);
+    crate::skills::repo_names(git["remote"].as_str().unwrap_or(""), copy::users_folder(folder))
+}
+
 /// Plans, works the steps and reviews with fix rounds, with the roles the run has now.
 async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: &str) -> Outcome {
     // 1. Plan.
     let skills_root = crate::skills::dir();
-    let areas = crate::skills::areas(&skills_root);
+    let repos = repos_of(&s.db, &r.task_id, &r.folder).await;
+    let skills_root = crate::skills::Place { root: &skills_root, repos: Some(&repos) };
+    let areas = crate::skills::areas(skills_root);
     let lessons_dir = crate::lessons::data_dir(&s);
     let plan_user = format!(
         "Task: {}\n\n{}\n\nWork in the folder {} on {}.\n\nWhat Kompanion has (for planning only):\n{}",
@@ -946,15 +955,15 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
         return Outcome::Failed("no plan".into());
     }
     // Each step gets the cards for its area and its words, within the budget for the worker's model.
-    let notes = crate::skills::notes_for(&skills_root, &r.worker.model_id);
+    let notes = crate::skills::notes_for(skills_root, &r.worker.model_id);
     let budget = s.config.skills.budget(&r.worker.model_id);
     let picked: Vec<Vec<String>> = steps
         .iter()
         .map(|x| {
             // Files the step names decide the area when the planner picked a wrong one, and count for the cards.
             let paths = crate::skills::paths_in(&format!("{} {}", x.what, x.done_when));
-            let area = crate::skills::area_for(&skills_root, if areas.contains(&x.area) { x.area.as_str() } else { "worker" }, &paths);
-            crate::skills::select(&skills_root, &area, &format!("{} {} {}", r.title, x.what, x.done_when), &paths, notes.as_deref(), budget)
+            let area = crate::skills::area_for(skills_root, if areas.contains(&x.area) { x.area.as_str() } else { "worker" }, &paths);
+            crate::skills::select(skills_root, &area, &format!("{} {} {}", r.title, x.what, x.done_when), &paths, notes.as_deref(), budget)
         })
         .collect();
     let plan_list = steps
@@ -977,7 +986,7 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
     // EF-01: with the task at Auto, pick a level from the step cards' `effort` front matter and the plan's size, and say which.
     if r.effort == crate::effort::Effort::Auto {
         let names: Vec<String> = picked.iter().flatten().cloned().collect();
-        let levels = crate::skills::efforts(&crate::skills::layered(&skills_root), &names);
+        let levels = crate::skills::efforts(&crate::skills::layered(skills_root), &names);
         r.picked = crate::effort::Effort::auto_pick(&levels, steps.len(), r.description.len());
         let used = r.effort_for(&r.worker);
         let by_auto = used == r.picked;
@@ -1007,7 +1016,7 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             note(&s, &r, &format!("Context added: {}", added.join(" / "))).await;
         }
         let instruction = with_notes(step_instruction(&r.description, i, n, step, &plan_list), &added);
-        let worked = work_with(&s, &r, r.effort_for(&r.worker).tool_rounds() * 2, instruction, &crate::skills::text_with(&skills_root, &lessons_dir, &picked[i])).await;
+        let worked = work_with(&s, &r, r.effort_for(&r.worker).tool_rounds() * 2, instruction, &crate::skills::text_with(skills_root, &lessons_dir, &picked[i])).await;
         let _ = save_point(&s, &r, &format!("Step {}: {}", i + 1, step.what)).await;
         match worked {
             Ok(line) => {
@@ -1037,8 +1046,8 @@ async fn attempt(s: &AppState, r: &mut Run, began: std::time::Instant, started: 
             used.push(name.clone());
         }
     }
-    let fix_skills = crate::skills::text_with(&skills_root, &lessons_dir, &used);
-    let review_skills = crate::skills::text_with(&skills_root, &lessons_dir, &[vec!["reviewer/SKILL".to_string()], used.clone()].concat());
+    let fix_skills = crate::skills::text_with(skills_root, &lessons_dir, &used);
+    let review_skills = crate::skills::text_with(skills_root, &lessons_dir, &[vec!["reviewer/SKILL".to_string()], used.clone()].concat());
     // 3. Check and review, with fix rounds.
     let rounds = rounds_for(r);
     for round in 1..=rounds {

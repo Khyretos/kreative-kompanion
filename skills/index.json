@@ -1,51 +1,56 @@
 [
   {
-    "chars": 2157,
+    "chars": 2139,
     "description": "Quirks of the Gemma 4 models only (settings, speed, memory, typical slips).",
     "file": "_model-notes/gemma4/SKILL",
     "models": ["gemma4"],
     "name": "_model-notes/gemma4",
     "paths": [],
+    "repos": [],
     "roles": [],
     "tags": []
   },
   {
-    "chars": 715,
+    "chars": 726,
     "description": "Quirks of the gpt-oss models only (settings, speed, memory, typical slips).",
     "file": "_model-notes/gpt-oss/SKILL",
     "models": ["gpt-oss"],
     "name": "_model-notes/gpt-oss",
     "paths": [],
+    "repos": [],
     "roles": [],
     "tags": []
   },
   {
-    "chars": 2532,
+    "chars": 2218,
     "description": "Quirks of the Qwen3 and Qwen3.5 models only (settings, speed, memory, typical slips). General rules are in the role skills.",
     "file": "_model-notes/qwen3/SKILL",
     "models": ["qwen3", "qwen3.5"],
     "name": "_model-notes/qwen3",
     "paths": [],
+    "repos": [],
     "roles": [],
     "tags": []
   },
   {
-    "chars": 28675,
+    "chars": 46962,
     "description": "How to write a job prompt any worker model can carry out, and how to run fix rounds.",
     "file": "orchestrator/prompting-workers",
     "models": [],
     "name": "orchestrator/prompting-workers",
     "paths": [],
+    "repos": [],
     "roles": ["orchestrator", "reviewer"],
     "tags": ["prompt", "drafting", "fix-round", "review"]
   },
   {
-    "chars": 1012,
+    "chars": 1009,
     "description": "What to check in a draft, in order.",
     "file": "reviewer/SKILL",
     "models": [],
     "name": "reviewer",
     "paths": [],
+    "repos": [],
     "roles": ["reviewer"],
     "tags": ["review", "check"]
   },
@@ -56,36 +61,51 @@
     "models": [],
     "name": "runner",
     "paths": [],
+    "repos": [],
     "roles": ["runner"],
     "tags": ["runner", "grant", "shell"]
   },
   {
-    "chars": 988,
+    "chars": 298,
+    "description": "Facts every role needs: never pass a check by changing it.",
+    "file": "shared/SKILL",
+    "models": [],
+    "name": "shared",
+    "paths": [],
+    "repos": [],
+    "roles": ["orchestrator", "worker", "reviewer", "runner"],
+    "tags": ["shared"]
+  },
+  {
+    "chars": 887,
     "description": "Writing colour themes, palettes and CSS re-themes (editors, terminals, web apps) that stay readable.",
     "file": "shared/colour-themes",
     "models": [],
     "name": "shared/colour-themes",
     "paths": ["**/*.css", "**/*theme*", "**/*.theme", "**/*colors*"],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": ["theme", "palette", "css", "colours", "contrast", "brand"]
   },
   {
-    "chars": 2051,
+    "chars": 2040,
     "description": "Running local models on shared GPUs: Ollama hosts, model tags, night batches, CPU use, VRAM, voice.",
     "file": "shared/models-and-gpus",
     "models": [],
     "name": "shared/models-and-gpus",
     "paths": [],
+    "repos": [],
     "roles": ["worker", "reviewer", "orchestrator"],
     "tags": ["ollama", "gpu", "vram", "model", "batch", "llama"]
   },
   {
-    "chars": 1688,
+    "chars": 1683,
     "description": "Background processes, long jobs, containers and CI: waiting, detaching, inspecting without leaking secrets.",
     "file": "shared/processes",
     "models": [],
     "name": "shared/processes",
     "paths": [],
+    "repos": [],
     "roles": ["worker", "reviewer", "orchestrator"],
     "tags": [
       "process",
@@ -104,46 +124,51 @@
     "models": [],
     "name": "work-habits",
     "paths": [],
+    "repos": [],
     "roles": ["orchestrator", "worker", "reviewer", "runner"],
     "tags": []
   },
   {
     "chars": 3387,
-    "description": "The Kompanion Android app (plain Java WebView app with UnifiedPush) and its build container.",
+    "description": "Android apps in plain Java: WebView, notifications, UnifiedPush, checking the APK.",
     "file": "worker/android",
     "models": [],
     "name": "worker/android",
-    "paths": ["android/**"],
+    "paths": ["android/**", "**/AndroidManifest.xml", "**/*.java"],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": ["android", "java", "gradle", "unifiedpush", "apk"]
   },
   {
-    "chars": 964,
-    "description": "kk-engine games in C++: cameras, controllers, assets, tests.",
+    "chars": 653,
+    "description": "Games in C++: cameras, controllers, assets, tests.",
     "file": "worker/cpp-games/SKILL",
     "models": [],
     "name": "worker/cpp-games",
     "paths": ["**/*.cpp", "**/*.hpp", "**/*.h", "**/CMakeLists.txt"],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": ["cpp", "game", "engine"]
   },
   {
-    "chars": 1274,
+    "chars": 1461,
     "description": "Writing READMEs, guides and task descriptions from given facts.",
     "file": "worker/docs/SKILL",
     "models": [],
     "name": "worker/docs",
     "paths": ["**/*.md"],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": ["docs", "markdown", "readme"]
   },
   {
-    "chars": 2837,
-    "description": "Translating the website (kk-localize): what to protect, what needs context.",
+    "chars": 2729,
+    "description": "Translating a website: what to protect, what needs context.",
     "file": "worker/localization/SKILL",
     "models": [],
     "name": "worker/localization",
     "paths": ["**/locales/**", "**/*.po"],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": ["translate", "localization", "i18n"]
   },
@@ -154,6 +179,7 @@
     "models": [],
     "name": "worker/localization/languages",
     "paths": [],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": [
       "language",
@@ -178,11 +204,12 @@
   },
   {
     "chars": 2606,
-    "description": "The kk-localize tooling: LibreTranslate quirks, Hugo language codes, extraction, langdetect, the judge, paused model servers, releasing languages.",
+    "description": "Tools for translating a website: LibreTranslate quirks, Hugo language codes, extraction, langdetect, the judge, paused model servers, releasing languages.",
     "file": "worker/localization/pipeline",
     "models": [],
     "name": "worker/localization/pipeline",
     "paths": [],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": [
       "libretranslate",
@@ -200,28 +227,30 @@
     ]
   },
   {
-    "chars": 2041,
+    "chars": 3737,
     "description": "Python scripts and services (ingest jobs, MCP servers, small web servers).",
     "file": "worker/python",
     "models": [],
     "name": "worker/python",
     "paths": ["**/*.py"],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": ["python", "psycopg", "sql", "scripts"]
   },
   {
-    "chars": 7806,
-    "description": "Writing Rust for the Kompanion server, runner and helpers.",
+    "chars": 8009,
+    "description": "Writing Rust.",
     "file": "worker/rust/SKILL",
     "models": [],
     "name": "worker/rust",
     "paths": ["**/*.rs", "**/Cargo.toml"],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": ["rust", "sqlx", "axum", "tokio"]
   },
   {
-    "chars": 2800,
-    "description": "Kompanion server handlers: axum responses and headers, query flags, access checks, model calls, events, mail links, URL allow-lists.",
+    "chars": 2758,
+    "description": "Web servers in Rust with axum: responses and headers, query flags, access checks, model calls, events, mail links, URL allow-lists.",
     "file": "worker/rust/axum-api",
     "models": [],
     "name": "worker/rust/axum-api",
@@ -229,8 +258,12 @@
       "server/src/api.rs",
       "server/src/admin.rs",
       "server/src/access/**",
-      "server/src/taskrun/**"
+      "server/src/taskrun/**",
+      "**/api.rs",
+      "**/routes/**",
+      "**/handlers/**"
     ],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": [
       "axum",
@@ -250,12 +283,13 @@
     ]
   },
   {
-    "chars": 3166,
-    "description": "Rust that runs processes and touches files: argv, pipes, temp folders in tests, sysfs, binary formats, the runner's job shape.",
+    "chars": 3270,
+    "description": "Rust that runs processes and touches files: argv, pipes, temp folders in tests, sysfs, binary formats.",
     "file": "worker/rust/processes-files",
     "models": [],
     "name": "worker/rust/processes-files",
     "paths": ["runner/**", "machine-stats/**", "gpu-helper/**"],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": [
       "process",
@@ -275,22 +309,24 @@
     ]
   },
   {
-    "chars": 5021,
-    "description": "Writing the vanilla TypeScript web app and its Playwright tests.",
+    "chars": 6145,
+    "description": "Writing web pages and web apps (TypeScript, CSS, HTML) and their Playwright tests.",
     "file": "worker/web/SKILL",
     "models": [],
     "name": "worker/web",
-    "paths": ["web/**"],
+    "paths": ["web/**", "**/*.ts", "**/*.tsx", "**/*.css", "**/*.html"],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": ["typescript", "web", "css", "html", "playwright"]
   },
   {
-    "chars": 2234,
+    "chars": 4362,
     "description": "CSS and layout in the web app: colour tokens, bright text, @import order, grids, display and hidden, long lists.",
     "file": "worker/web/css-layout",
     "models": [],
     "name": "worker/web/css-layout",
     "paths": ["**/*.css"],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": [
       "css",
@@ -307,7 +343,7 @@
     ]
   },
   {
-    "chars": 3528,
+    "chars": 4238,
     "description": "Playwright tests and screenshots for the web app: locators, waits, mocks, running browsers in a container.",
     "file": "worker/web/playwright",
     "models": [],
@@ -318,6 +354,7 @@
       "web/playwright*.ts",
       "docs/screenshots/**"
     ],
+    "repos": [],
     "roles": ["worker", "reviewer"],
     "tags": [
       "playwright",
@@ -331,24 +368,15 @@
     ]
   },
   {
-    "chars": 7889,
+    "chars": 5811,
     "description": "Planning tasks into steps, building job prompts, running the drafting pipeline and PRs.",
     "file": "orchestrator/SKILL",
     "models": [],
     "name": "orchestrator",
     "paths": [],
+    "repos": ["kreative-kompanion"],
     "roles": ["orchestrator"],
     "tags": ["plan", "prompt", "pipeline", "pr"]
-  },
-  {
-    "chars": 617,
-    "description": "Facts every role needs: language priority, never pass a check by changing it.",
-    "file": "shared/SKILL",
-    "models": [],
-    "name": "shared",
-    "paths": [],
-    "roles": ["orchestrator", "worker", "reviewer", "runner"],
-    "tags": ["shared"]
   },
   {
     "chars": 2664,
@@ -357,6 +385,7 @@
     "models": [],
     "name": "worker/rust/sql",
     "paths": ["server/migrations/**"],
+    "repos": ["kreative-kompanion"],
     "roles": ["worker", "reviewer"],
     "tags": [
       "sql",
@@ -380,6 +409,7 @@
     "models": [],
     "name": "worker/web/controls",
     "paths": [],
+    "repos": ["kreative-kompanion"],
     "roles": ["worker", "reviewer"],
     "tags": [
       "modal",
@@ -397,12 +427,13 @@
     ]
   },
   {
-    "chars": 4226,
+    "chars": 4928,
     "description": "Web views that re-render on live updates: keeping focus, scroll, open state and user edits; redraw keys.",
     "file": "worker/web/live-updates",
     "models": [],
     "name": "worker/web/live-updates",
     "paths": ["web/src/views/**", "web/src/state.ts", "web/src/main.ts"],
+    "repos": ["kreative-kompanion"],
     "roles": ["worker", "reviewer"],
     "tags": [
       "render",

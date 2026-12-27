@@ -134,7 +134,7 @@
       "subject_mask": ["92", 0],
       "logo": ["60", 0],
       "logo_mask": ["60", 1],
-      "headline": "kk-engine",
+      "headline": "My project",
       "tagline": "",
       "size": "repo-banner",
       "side": "right",

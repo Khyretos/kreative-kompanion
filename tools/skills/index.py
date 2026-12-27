@@ -7,7 +7,7 @@ import os
 import sys
 
 # Run as a script, so this folder (with load.py) is first on sys.path.
-from load import SKILLS, merged_cards
+from load import SKILLS, all_cards, merged_cards
 
 JSONFMT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "jsonfmt.py")
 
@@ -45,6 +45,7 @@ def main():
             "tags": tags,
             "paths": paths,
             "models": models,
+            "repos": meta.get("repos", []),
             "chars": chars,
         }
         entries.append(entry)
@@ -80,6 +81,11 @@ def main():
 
             elif not is_model_note and has_models:
                 problems.append(f"skills/{rel}: models: belongs only in _model-notes")
+
+    # Every task of every installation gets the general cards; what is only about Kompanion stays with its project.
+    for c in all_cards(SKILLS):
+        if not c["rel"].startswith("general/") and not c["meta"].get("repos"):
+            problems.append(f"skills/{c['rel']}: outside general/ needs repos: [...]")
 
     # Write JSON if not checking
     if "--check" not in sys.argv:

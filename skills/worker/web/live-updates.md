@@ -4,6 +4,7 @@ description: Web views that re-render on live updates: keeping focus, scroll, op
 roles: [worker, reviewer]
 tags: [render, rerender, live, focus, redraw, pane, search, refresh, state, store]
 paths: ["web/src/views/**", "web/src/state.ts", "web/src/main.ts"]
+repos: [kreative-kompanion]
 ---
 # Worker: web app (vanilla TypeScript): live updates
 
@@ -51,7 +52,7 @@ paths: ["web/src/views/**", "web/src/state.ts", "web/src/main.ts"]
 48. (2026-10-05) New state is drawn only when its key is in the redraw list of the pane that shows it
     (`rightKeys` in main.ts: tasks, access, activity, machines). A value shown on Activity but listed
     under Tasks appears only when it happens to load before the first render.
-296. (2026-10-18) MACHINES-CARDS (Kees's bug report): the live re-mount puts typed values back by `form class|data-id|name`; the per-computer grant forms had no data-id, so text typed for one computer (and the expiry choice) was copied into every computer's form, including the hidden `system` target. Every form that repeats per item needs a unique `data-id`.
+296. (2026-10-18) MACHINES-CARDS (a bug report): the live re-mount puts typed values back by `form class|data-id|name`; the per-computer grant forms had no data-id, so text typed for one computer (and the expiry choice) was copied into every computer's form, including the hidden `system` target. Every form that repeats per item needs a unique `data-id`.
 
 433. A screen that is drawn again by a live update: compare the new HTML with the last one and skip equal ones; else remember the
      focused element (file, line, `data-action`) and focus it again with `preventScroll`.

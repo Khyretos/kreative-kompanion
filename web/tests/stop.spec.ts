@@ -4,7 +4,7 @@ test.describe("Stop a running step", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/?demo");
     await page.click("button.found-server");
-    await page.selectOption("#pc-machine", { label: "soucouyant" });
+    await page.selectOption("#pc-machine", { label: "workstation" });
     await page.fill("#prompt", "run a long step");
     await page.press("#prompt", "Enter");
   });

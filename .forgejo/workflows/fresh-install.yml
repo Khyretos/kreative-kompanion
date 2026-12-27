@@ -74,5 +74,8 @@ jobs:
           grep -q '"setupNeeded":true' /tmp/status.json || { echo "a fresh install must offer first-time setup"; cat /tmp/status.json; exit 1; }
           docker run --rm --network "$N" curlimages/curl:latest -sf "http://$N:8080/download/kompanion-runner.sha256" | grep -q ' kompanion-runner$' || { echo "the image must serve the runner it built"; exit 1; }
           docker run --rm --network "$N" curlimages/curl:latest -sf "http://$N:8080/download/kompanion-runner.exe.sha256" | grep -q ' kompanion-runner.exe$' || { echo "the image must serve the Windows runner"; exit 1; }
+          # Issue 440: the same words, looked for in what is really in the image.
+          apk add --no-cache -q python3 && mkdir /tmp/ships && docker cp -q "$N:/app/skills" /tmp/ships/skills && docker cp -q "$N:/app/web" /tmp/ships/web
+          python3 tools/ships/check.py --folder /tmp/ships
           if docker logs "$N" 2>&1 | grep -E ' ERROR | panicked'; then echo "errors in the log of a fresh install"; exit 1; fi
           echo "fresh install OK"

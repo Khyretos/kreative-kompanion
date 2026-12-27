@@ -12,7 +12,7 @@ export interface Lesson {
   text: string;
   /** The review finding it comes from. */
   finding: string;
-  /** general (for any project, published to kompas-skills) or private (this setup only). */
+  /** general (true for any project) or private (this setup only). */
   layer: "general" | "private";
   /** The model that proposed it. */
   proposedBy: string;

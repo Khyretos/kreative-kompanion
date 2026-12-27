@@ -5,6 +5,7 @@ roles: [worker, reviewer]
 tags: [sql, sqlx, sqlite, query, migration, migrations, database, db, fts5, trigger, column, columns]
 paths: ["server/migrations/**"]
 effort: high
+repos: [kreative-kompanion]
 ---
 # Worker: Rust (Kompanion server, runner, machine-stats): sql
 

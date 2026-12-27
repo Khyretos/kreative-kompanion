@@ -8,8 +8,8 @@ test("the server's computer shows once, marked as this server", async ({ page })
   await page.click("button.found-server");
   await openDevices(page, "machines");
   const cards = page.locator("ul.machines > li.machine");
-  await expect(cards.filter({ hasText: "kireserver" })).toHaveCount(1);
-  await expect(cards.filter({ hasText: "kireserver" }).locator(".chip.this-server")).toHaveText("this server");
+  await expect(cards.filter({ hasText: "homeserver" })).toHaveCount(1);
+  await expect(cards.filter({ hasText: "homeserver" }).locator(".chip.this-server")).toHaveText("this server");
   await expect(page.locator('[data-action="pair-host"]')).toHaveCount(0);
 });
 
@@ -19,7 +19,7 @@ test("without it, Pair offers the server's computer by name", async ({ page }) =
   await page.click("button.found-server");
   await openDevices(page, "machines");
   const host = page.locator('[data-action="pair-host"]');
-  await expect(host).toHaveText("This server's computer (kireserver)");
+  await expect(host).toHaveText("This server's computer (homeserver)");
   await host.click();
-  await expect(page.locator(".pair-result")).toContainText("Run this on kireserver");
+  await expect(page.locator(".pair-result")).toContainText("Run this on homeserver");
 });

@@ -302,14 +302,14 @@ export class MockAssets implements AssetsApi {
     this.items.filter((a) => a.pack === "POLYGON_Nature_Source_Files_v2").slice(0, 1).map((a) => [a.packId, 1]),
   );
   private demoGames: Omit<Game, "needs" | "candidates" | "drafting">[] = [
-    { id: 1, key: "kk-engine/showcase", name: "KKE Showcase", source: "kk-engine", path: "games/showcase", about: "Walk around a small level with an animated character.", genre: "", artStyle: "", setting: "", commercial: false, profileBy: "none", missingSince: null },
+    { id: 1, key: "my-engine/showcase", name: "ENG Showcase", source: "my-engine", path: "games/showcase", about: "Walk around a small level with an animated character.", genre: "", artStyle: "", setting: "", commercial: false, profileBy: "none", missingSince: null },
     { id: 2, key: "own/1", name: "Forest Walk", source: "own", path: null, about: "", genre: "Exploration", artStyle: "low-poly", setting: "forest", commercial: true, profileBy: "kees", missingSince: null },
   ];
   private demoNeeds: { id: number; gameId: number; position: number; text: string; category: string | null; by: "ai" | "kees"; pickedAt: string | null; error: string | null }[] = [
     { id: 1, gameId: 2, position: 0, text: "footsteps on grass", category: "sound-effect", by: "kees", pickedAt: null, error: null },
     { id: 2, gameId: 2, position: 1, text: "pine trees", category: "3d-model", by: "kees", pickedAt: null, error: null },
   ];
-  // "Used in": KKE Showcase's scene places six nature models (one of them twice).
+  // "Used in": ENG Showcase's scene places six nature models (one of them twice).
   private demoUses = this.items.filter((a) => a.category === "3d-model" && a.pack.startsWith("POLYGON_Nature")).slice(0, 6)
     .map((a, i) => ({ gameId: 1, assetId: a.id, scene: "games/showcase/course_art.scene.json", count: i === 0 ? 2 : 1 }));
   private demoPicks: { needId: number; assetId: number; status: PickStatus; reason: string | null; by: "ai" | "kees"; rank: number }[] = [];

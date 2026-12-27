@@ -8,7 +8,7 @@ fn the_two_presets_fill_the_same_fields() {
     let game = Settings::preset("game").expect("game preset");
     assert_eq!(software.preset, "software");
     assert_eq!(game.preset, "game");
-    assert_eq!(game.engine, "kk-engine");
+    assert_eq!(game.engine, "");
     for s in [&software, &game] {
         assert!(s.validate().is_ok());
         assert!(s.command("build").is_some() && s.command("test").is_some(), "build and test are set in {}", s.preset);
@@ -19,17 +19,14 @@ fn the_two_presets_fill_the_same_fields() {
 }
 
 #[test]
-fn the_game_preset_uses_kk_engines_own_ci_commands() {
-    // M6-10: the same commands as kk-engine's CI (.github/workflows/ci.yml): configure + build the tests and the
-    // starter game, run the unit tests, and run the game headless for 8 s (exit 124 = it ran the whole time). It runs from build/bin, as
-    // kk-engine's CI does: the game loads shaders/ relative to the working folder.
+fn the_game_preset_names_no_engine_and_changes_no_saved_project() {
     let g = Settings::preset("game").unwrap();
-    assert_eq!(g.build, "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j --target kke_tests starter_game");
-    assert_eq!(g.test, "./build/bin/kke_tests");
-    assert_eq!(g.run, "cd build/bin && xvfb-run -a -s '-screen 0 1280x720x24' timeout 8 ./starter_game; test $? -eq 124");
-    assert_eq!(g.screenshots, "screenshots");
-    assert!(g.validate().is_ok());
-    assert_eq!(g.command("run"), Some(g.run.as_str()));
+    assert_eq!(g.build, "cmake -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j");
+    assert_eq!(g.test, "ctest --test-dir build --output-on-failure");
+    assert_eq!((g.engine.as_str(), g.command("run")), ("", None));
+    // A project that took the preset before this change keeps the engine and the commands it saved.
+    let saved = Settings::parse(r#"{"preset":"game","engine":"kk-engine","build":"b","test":"./build/bin/kke_tests","run":"./starter_game"}"#);
+    assert_eq!((saved.engine.as_str(), saved.test.as_str(), saved.command("run")), ("kk-engine", "./build/bin/kke_tests", Some("./starter_game")));
 }
 
 #[test]

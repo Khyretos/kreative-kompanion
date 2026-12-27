@@ -6,7 +6,7 @@ async function openDemo(page: Page): Promise<void> {
   await expect(page.locator("#left")).toBeVisible();
 }
 
-/** Opens kk-engine in the sidebar (7 tasks: 6 shown, then "1 more"). */
+/** Opens my-engine in the sidebar (7 tasks: 6 shown, then "1 more"). */
 async function openProject(page: Page): Promise<void> {
   await page.click('[data-action="project"][data-id="p-kk"]');
   await expect(page.locator(".project.open .task-line")).toHaveCount(6);

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openDevices } from "./nav";
 
-// MACHINES-CARDS (Kees, 2026-10-18): the Access tab must show which checkboxes and buttons belong to which
+// MACHINES-CARDS (Robin, 2026-10-18): the Access tab must show which checkboxes and buttons belong to which
 // computer. Each computer is a card with its name as a real header; its folder and system forms sit inside it,
 // are named after it, and keep their own typed text when the page refreshes live.
 async function openAccess(page: Page): Promise<void> {
@@ -14,7 +14,7 @@ const card = (page: Page, id: string) => page.locator(`section.machine-card[data
 
 test("each computer is a card headed by its name, with its own folder and system forms", async ({ page }) => {
   await openAccess(page);
-  for (const [id, name] of [["kireserver", "kireserver"], ["soucouyant", "soucouyant"], ["desktop-387pphp", "DESKTOP-387PPHP"]]) {
+  for (const [id, name] of [["homeserver", "homeserver"], ["workstation", "workstation"], ["desktop-387pphp", "DESKTOP-387PPHP"]]) {
     const c = card(page, id);
     await expect(c.getByRole("heading", { level: 3, name })).toBeVisible();
     await expect(c).toHaveAttribute("aria-labelledby", `access-${id}-name`);
@@ -34,7 +34,7 @@ test("each computer is a card headed by its name, with its own folder and system
 test("a Windows computer gets a Windows folder example, the others a Linux one", async ({ page }) => {
   await openAccess(page);
   await expect(card(page, "desktop-387pphp").locator('form[data-id="desktop-387pphp|folder"] input[name="target"]')).toHaveAttribute("placeholder", "C:\\Users\\you\\projects");
-  await expect(card(page, "kireserver").locator('form[data-id="kireserver|folder"] input[name="target"]')).toHaveAttribute("placeholder", "/home/you/projects/app");
+  await expect(card(page, "homeserver").locator('form[data-id="homeserver|folder"] input[name="target"]')).toHaveAttribute("placeholder", "/home/you/projects/app");
 });
 
 test("text typed for one computer stays on that computer after a live refresh", async ({ page }) => {
@@ -46,7 +46,7 @@ test("text typed for one computer stays on that computer after a live refresh", 
   await page.waitForTimeout(7000);
   await expect(win.locator('input[name="target"]')).toHaveValue("C:\\kk-runner");
   await expect(win.locator('select[name="expires"]')).toHaveValue("");
-  for (const id of ["kireserver", "soucouyant"]) {
+  for (const id of ["homeserver", "workstation"]) {
     await expect(card(page, id).locator(`form[data-id="${id}|folder"] input[name="target"]`)).toHaveValue("");
     await expect(card(page, id).locator(`form[data-id="${id}|folder"] select[name="expires"]`)).toHaveValue("24");
     await expect(card(page, id).locator(`form[data-id="${id}|system"] input[name="target"]`)).toHaveValue("system");
@@ -58,7 +58,7 @@ for (const scheme of ["dark", "light"] as const) {
   test(`card headers are bright and high-contrast (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await openAccess(page);
-    const head = card(page, "soucouyant").locator(".machine-card-head");
+    const head = card(page, "workstation").locator(".machine-card-head");
     const ratio = await head.evaluate((el) => {
       const rgb = (s: string) => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
       const lum = (c: number[]) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -72,12 +72,12 @@ for (const scheme of ["dark", "light"] as const) {
     });
     expect(ratio).toBeGreaterThanOrEqual(7);
     // The name sits on its own coloured band, so where one computer starts is visible at a glance.
-    const [headBg, bodyBg] = await card(page, "soucouyant").evaluate((el) => [getComputedStyle(el.querySelector(".machine-card-head")!).backgroundColor, getComputedStyle(el.querySelector(".machine-card-body")!).backgroundColor]);
+    const [headBg, bodyBg] = await card(page, "workstation").evaluate((el) => [getComputedStyle(el.querySelector(".machine-card-head")!).backgroundColor, getComputedStyle(el.querySelector(".machine-card-body")!).backgroundColor]);
     expect(headBg).not.toMatch(/rgba\(.*, 0\)$/);
     expect(headBg).not.toBe(bodyBg);
-    const border = await card(page, "soucouyant").evaluate((el) => getComputedStyle(el).borderTopWidth);
+    const border = await card(page, "workstation").evaluate((el) => getComputedStyle(el).borderTopWidth);
     expect(parseFloat(border)).toBeGreaterThanOrEqual(2);
-    const text = await card(page, "soucouyant").locator(".grant-rights label").first().evaluate((el) => getComputedStyle(el).color);
+    const text = await card(page, "workstation").locator(".grant-rights label").first().evaluate((el) => getComputedStyle(el).color);
     expect(text).not.toBe("rgba(0, 0, 0, 0)");
   });
 }

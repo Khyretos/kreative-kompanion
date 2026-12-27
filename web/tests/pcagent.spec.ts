@@ -8,7 +8,7 @@ async function openDemo(page: Page): Promise<void> {
 }
 
 async function ask(page: Page): Promise<void> {
-  await page.selectOption("#pc-machine", { label: "soucouyant" });
+  await page.selectOption("#pc-machine", { label: "workstation" });
   await page.fill("#prompt", "install htop");
   await page.press("#prompt", "Enter");
 }
@@ -37,7 +37,7 @@ test.describe("PC Agent approval cards", () => {
     await expect(page.locator("#messages details.step").last().locator("summary .step-status")).toHaveAttribute("title", "done");
     
     await openDevices(page, "access");
-    const section = page.locator("section.group", { hasText: "soucouyant" });
+    const section = page.locator("section.group", { hasText: "workstation" });
     // The demo already has a system grant ending in about 3 h (ACC-01). Wait for it to render,
     // then check Approve added no new 24 h grant (a bare count() raced the render).
     const row = section.locator("li.grant-row").filter({ has: page.locator("code", { hasText: /^system$/ }) });
@@ -54,7 +54,7 @@ test.describe("PC Agent approval cards", () => {
     await expect(page.locator("#messages details.step").last().locator("summary .step-status")).toHaveAttribute("title", "done");
     
     await openDevices(page, "access");
-    const section = page.locator("section.group", { hasText: "soucouyant" });
+    const section = page.locator("section.group", { hasText: "workstation" });
     const row = section.locator("li.grant-row").filter({ hasText: "system" }).filter({ hasText: "packages" });
     await expect(row).toHaveCount(1);
   });

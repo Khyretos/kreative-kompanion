@@ -95,7 +95,7 @@ pub const NOTE_START: &str = "\n\n[Reactions: ";
 
 /// Added to the system prompt of a chat that has reactions, so the model reads the notes as feedback and not as text.
 pub const EXPLAIN: &str = "\n\nPeople in this chat can react to a message with an emoji. A message then ends with a note like \
-[Reactions: 👍 from kees; 🎉 from kees, ana], who gave which. Read it as quick feedback on that message: 👍 ❤️ 🎉 🚀 💯 mean approval \
+[Reactions: 👍 from sam; 🎉 from sam, ana], who gave which. Read it as quick feedback on that message: 👍 ❤️ 🎉 🚀 💯 mean approval \
 (🚀 also \"go ahead\"), 👎 ❌ mean it missed, 👀 means seen or looking into it, 🤔 means doubt; read any other emoji by its usual \
 meaning. Let it guide what you do next (keep doing what landed, change what did not), but do not repeat the note, never write one \
 yourself and do not comment on a reaction unless it is useful to.";

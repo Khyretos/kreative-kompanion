@@ -8,12 +8,12 @@ test.describe("Project thread", () => {
     await page.locator(".tasks .task-main", { hasText: "Profile shader compile times" }).click();
 
     const form = page.locator("form.task-run");
-    await form.locator('input[name="folder"]').fill("/home/kees/projects");
+    await form.locator('input[name="folder"]').fill("/home/robin/projects");
     await expect(form.locator(".folder-check .good")).toBeVisible();
     await form.locator('button[type="submit"]').click();
     await page.click('[data-action="open-thread"][data-project="p-kk"]');
     await expect(page.locator("#messages")).toContainText("Started");
-    await expect(page.locator("#messages")).toContainText("on kireserver");
+    await expect(page.locator("#messages")).toContainText("on homeserver");
   });
 
   test("a task run posts its updates in the project thread, live", async ({ page }) => {

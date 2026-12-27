@@ -5,23 +5,61 @@ use reqwest::Client;
 use serde_json::{json, Value};
 use std::env;
 
-pub const DEFAULT_REPO: &str = "khyretos/kreative-kompanion";
-pub const DEFAULT_PRIVATE_REPO: &str = "khyretos/kompas-skills-kees";
-pub const DEFAULT_FORGE_URL: &str = "https://git.kreative-kompas.com";
+/// A setting that is there and not blank.
+fn setting(get: &impl Fn(&str) -> Option<String>, name: &str) -> Option<String> {
+    get(name).map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
 
-/// Returns the repo ("owner/name") and the path prefix of a layer.
-pub fn target(layer: &str) -> Option<(String, String)> {
-    let repo = env::var("KOMPANION_SKILLS_REPO")
-        .unwrap_or_else(|_| DEFAULT_REPO.to_string());
-    let private_repo = env::var("KOMPANION_SKILLS_PRIVATE_REPO")
-        .unwrap_or_else(|_| DEFAULT_PRIVATE_REPO.to_string());
+fn from_process(name: &str) -> Option<String> {
+    env::var(name).ok()
+}
 
+/// The setting that names the repo of a layer, and the path of the layer in it; None for an unknown layer.
+fn place(layer: &str) -> Option<(&'static str, &'static str)> {
     match layer {
-        "general" => Some((repo, "skills/general/".to_string())),
-        "kompanion" => Some((repo, "skills/".to_string())),
-        "private" => Some((private_repo, "".to_string())),
+        "general" => Some(("KOMPANION_SKILLS_REPO", "skills/general/")),
+        "kompanion" => Some(("KOMPANION_SKILLS_REPO", "skills/")),
+        "private" => Some(("KOMPANION_SKILLS_PRIVATE_REPO", "")),
         _ => None,
     }
+}
+
+/// Where cards of these layers are saved: the forge, and per layer its repo ("owner/name") and path. Kompanion has no
+/// place of its own for them, so nothing leaves this server before somebody chose one; the error names what is not set.
+pub fn chosen(layers: &[&str]) -> Result<(Forge, Vec<(String, String)>), String> {
+    chosen_in(&from_process, layers)
+}
+
+fn chosen_in(get: &impl Fn(&str) -> Option<String>, layers: &[&str]) -> Result<(Forge, Vec<(String, String)>), String> {
+    let mut missing: Vec<&str> = Vec::new();
+    let mut need = |name: &'static str| {
+        let value = setting(get, name);
+        if value.is_none() && !missing.contains(&name) {
+            missing.push(name);
+        }
+        value.unwrap_or_default()
+    };
+    let (token, base) = (need("KOMPANION_FORGE_TOKEN"), need("KOMPANION_FORGE_URL"));
+    let mut repos = Vec::new();
+    for layer in layers {
+        let (name, prefix) = place(layer).ok_or("Unknown skill file.")?;
+        repos.push((need(name), prefix.to_string()));
+    }
+    if !missing.is_empty() {
+        return Err(format!("No place for skill cards is chosen yet, so nothing was saved or sent. Set {} in .env and restart Kompanion.", missing.join(", ")));
+    }
+    let branch = setting(get, "KOMPANION_SKILLS_BRANCH").unwrap_or_else(|| "main".to_string());
+    Ok((Forge::new(&base, &token, &branch), repos))
+}
+
+/// For the log at the start: a token without the rest means that somebody chose to save cards, and that it can't work.
+pub fn half_set() -> Option<String> {
+    half_set_in(&from_process)
+}
+
+fn half_set_in(get: &impl Fn(&str) -> Option<String>) -> Option<String> {
+    setting(get, "KOMPANION_FORGE_TOKEN")?;
+    chosen_in(get, &["general", "private"]).err()
 }
 
 /// True when file is not empty, ends with ".md", does not start with '/', and contains neither ".." nor '\\'.
@@ -87,14 +125,6 @@ impl Forge {
             branch: branch.to_string(),
             client: crate::http().build().expect("http client"),
         }
-    }
-
-    /// base from env KOMPANION_FORGE_URL (default "https://git.kreative-kompas.com"), token from env KOMPANION_FORGE_TOKEN (None when unset or empty), branch from KOMPANION_SKILLS_BRANCH (default "main").
-    pub fn from_env() -> Option<Forge> {
-        let base = env::var("KOMPANION_FORGE_URL").ok().filter(|b| !b.is_empty()).unwrap_or_else(|| DEFAULT_FORGE_URL.to_string());
-        let token = env::var("KOMPANION_FORGE_TOKEN").ok().filter(|t| !t.is_empty())?;
-        let branch = env::var("KOMPANION_SKILLS_BRANCH").ok().filter(|b| !b.is_empty()).unwrap_or_else(|| "main".to_string());
-        Some(Forge::new(&base, &token, &branch))
     }
 
     /// GET {base}/api/v1/repos/{repo}/contents/{path}?ref={branch}; 404 -> Ok(None); success -> Some((sha, text)) where text is the JSON field "content" base64-decoded after removing '\n' characters; any other status -> Err(format!("forge {status}: {body}")).
@@ -215,12 +245,23 @@ mod tests {
     type Files = Arc<Mutex<HashMap<String, String>>>;
 
     #[test]
-    fn test_target() {
-        // Defaults only
-        assert_eq!(target("general"), Some(("khyretos/kreative-kompanion".to_string(), "skills/general/".to_string())));
-        assert_eq!(target("kompanion"), Some(("khyretos/kreative-kompanion".to_string(), "skills/".to_string())));
-        assert_eq!(target("private"), Some(("khyretos/kompas-skills-kees".to_string(), "".to_string())));
-        assert_eq!(target("unknown"), None);
+    fn nothing_is_saved_before_a_place_is_chosen() {
+        let with = |set: &'static [(&'static str, &'static str)]| move |name: &str| set.iter().find(|(n, _)| *n == name).map(|(_, v)| v.to_string());
+        // A new installation: every missing setting is named, and there is no built-in place.
+        let e = chosen_in(&with(&[]), &["general"]).err().unwrap();
+        assert!(e.contains("nothing was saved or sent") && e.contains("KOMPANION_FORGE_TOKEN, KOMPANION_FORGE_URL, KOMPANION_SKILLS_REPO in .env"), "{e}");
+        assert_eq!(half_set_in(&with(&[])), None);
+        // An older installation that only had a token says so, and sends nothing to a guessed address.
+        let old = with(&[("KOMPANION_FORGE_TOKEN", "t"), ("KOMPANION_FORGE_URL", " ")]);
+        let e = half_set_in(&old).unwrap();
+        assert!(e.contains("Set KOMPANION_FORGE_URL, KOMPANION_SKILLS_REPO, KOMPANION_SKILLS_PRIVATE_REPO in .env"), "{e}");
+        assert!(!e.contains("KOMPANION_FORGE_TOKEN"), "{e}");
+        let all = with(&[("KOMPANION_FORGE_TOKEN", "t"), ("KOMPANION_FORGE_URL", "https://forge.example/"), ("KOMPANION_SKILLS_REPO", "me/skills"), ("KOMPANION_SKILLS_PRIVATE_REPO", "me/mine")]);
+        let (forge, repos) = chosen_in(&all, &["general", "private", "kompanion"]).ok().unwrap();
+        assert_eq!((forge.base.as_str(), forge.branch.as_str()), ("https://forge.example", "main"));
+        assert_eq!(repos, [("me/skills", "skills/general/"), ("me/mine", ""), ("me/skills", "skills/")].map(|(r, p)| (r.to_string(), p.to_string())));
+        assert_eq!(half_set_in(&all), None);
+        assert_eq!(chosen_in(&all, &["other"]).err().as_deref(), Some("Unknown skill file."));
     }
 
     #[test]

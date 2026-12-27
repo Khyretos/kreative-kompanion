@@ -35,6 +35,8 @@ pub struct Profile {
 impl Profile {
     pub fn named(name: &str) -> Option<Profile> {
         match name {
+            // A project that names no engine: the same formats, which every engine reads.
+            "game" => Some(Profile { name: "a game", extensions: &["png", "ogg", "wav", "glb", "json"] }),
             "kk-engine" => Some(Profile { name: "kk-engine", extensions: &["png", "ogg", "wav", "glb", "json"] }),
             _ => None,
         }

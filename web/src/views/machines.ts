@@ -226,7 +226,7 @@ export function renderMachines(machines: MachineStats[], day: DaySummary | undef
           <form class="pair" id="pair-form">
             <label class="label" for="pair-name">Pair a computer</label>
             <div class="row">
-              <input id="pair-name" name="name" placeholder="Name (optional), e.g. soucouyant" maxlength="60">
+              <input id="pair-name" name="name" placeholder="Name (optional), e.g. my-laptop" maxlength="60">
               <button class="btn" type="submit">Get install command</button>
             </div>
             ${machineName && !machines.some((m) => m.isServer) ? html`<button type="button" class="btn small" data-action="pair-host">This server's computer (${machineName})</button>` : ""}

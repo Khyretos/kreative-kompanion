@@ -22,7 +22,7 @@ test.describe("Overseer (OVR-01)", () => {
     // The effort chip names the Overseer role's model.
     await expect(page.locator(".effort-chip")).toHaveAttribute("title", "qwen3.5-9b");
 
-    await page.fill("#prompt", "How are my projects? Also plan Medabots.");
+    await page.fill("#prompt", "How are my projects? Also plan Botball.");
     await page.press("#prompt", "Enter");
     const answer = page.locator("article.msg.orchestrator").last();
     await expect(answer.locator(".who")).toHaveText("Loquendo");
@@ -31,7 +31,7 @@ test.describe("Overseer (OVR-01)", () => {
     // The raw TASK / INTERJECT lines are hidden; the box shows them.
     await expect(answer.locator(".body")).not.toContainText("TASK:");
     await expect(answer.locator(".body")).not.toContainText("INTERJECT:");
-    await expect(box.locator(".ov-head")).toContainText("Medabots");
+    await expect(box.locator(".ov-head")).toContainText("Botball");
     await expect(box.locator(".ov-new")).toHaveText("new project");
     await expect(box.locator(".ov-tasks li")).toHaveCount(2);
     await expect(box.locator(".ov-interject .chip")).toHaveText("Added to the task");
@@ -39,7 +39,7 @@ test.describe("Overseer (OVR-01)", () => {
     await box.locator('[data-action="overseer-create"]').click();
     await expect(box.locator(".ov-head .ov-done")).toHaveText("Created");
     await expect(box.locator('[data-action="overseer-create"]')).toHaveCount(0);
-    await expect(page.locator("#left")).toContainText("Medabots");
+    await expect(page.locator("#left")).toContainText("Botball");
     // UI-04: one compact 26px size, also at phone width.
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(chip).toBeVisible();

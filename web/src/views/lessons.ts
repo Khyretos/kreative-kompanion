@@ -21,7 +21,7 @@ export function renderLessons(lessons: Lesson[]): SafeHtml {
             <div class="lesson-layer">
               <label class="small" for="lesson-layer-${l.id}">Layer</label>
               <select id="lesson-layer-${l.id}" name="layer">
-                ${l.layer === "general" ? html`<option value="general" selected>General (any project, published to kompas-skills)</option><option value="private">Private (this setup only)</option>` : html`<option value="general">General (any project, published to kompas-skills)</option><option value="private" selected>Private (this setup only)</option>`}
+                ${l.layer === "general" ? html`<option value="general" selected>General (true for any project)</option><option value="private">Private (about this set-up)</option>` : html`<option value="general">General (true for any project)</option><option value="private" selected>Private (about this set-up)</option>`}
               </select>
             </div>
             <span class="muted small">From the review: ${l.finding}</span>

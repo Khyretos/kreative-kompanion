@@ -7,8 +7,6 @@ paths: ["**/*.css", "**/*theme*", "**/*.theme", "**/*colors*"]
 ---
 # Colour themes
 
-From 29 CSS re-theme runs over 14 apps and the VS Code, Kate, DMS and kitty themes (2026-10-03/04).
-
 1. Work from a role-to-colour table and the exact key list; fill every key from the table. Keys
    the table does not cover get copied from the example file, so list them all.
 2. Know which roles are backgrounds: never put a foreground colour in a background role (solid

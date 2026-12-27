@@ -34,8 +34,8 @@ pub async fn wait(http: &reqwest::Client, base: &str, id: &str, timeout: Duratio
                 .flatten()
                 .find(|m| m[0] == "execution_error" || m[0] == "execution_interrupted")
                 .map(|m| match m[0].as_str() {
-                    // STU-C4b: soucouyant's gpu-guard (or a Studio cancel) called /interrupt.
-                    Some("execution_interrupted") => "stopped by the GPU guard or a cancel (VRAM or temperature limit; journalctl --user -u gpu-guard on soucouyant)",
+                    // STU-C4b: a guard on that computer (or a Studio cancel) called /interrupt.
+                    Some("execution_interrupted") => "stopped by a cancel, or by a guard on that computer (memory or temperature of the graphics card)",
                     _ => m[1]["exception_message"].as_str().unwrap_or("execution failed"),
                 })
                 .unwrap_or("execution failed")

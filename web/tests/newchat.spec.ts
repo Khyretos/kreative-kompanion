@@ -34,10 +34,10 @@ test.describe("New chat without a project", () => {
     await openDemo(page);
     await page.click('[data-action="project"][data-id="p-kk"]');
     await page.click('#left .new-in-project[data-project="p-kk"]');
-    await expect(page.locator("#conv-head .conv-title .eyebrow")).toHaveText("kk-engine");
+    await expect(page.locator("#conv-head .conv-title .eyebrow")).toHaveText("my-engine");
     await page.fill("#prompt", "Project question");
     await page.press("#prompt", "Enter");
     await expect(page.locator("#conv-head .conv-title h1")).toHaveText("Project question");
-    await expect(page.locator("#conv-head .conv-title .eyebrow")).toHaveText("kk-engine");
+    await expect(page.locator("#conv-head .conv-title .eyebrow")).toHaveText("my-engine");
   });
 });

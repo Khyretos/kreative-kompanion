@@ -365,6 +365,9 @@ async fn main() -> anyhow::Result<()> {
     }
     admin::ensure_admin(&state.db).await?;
     solo::prepare(&state).await?;
+    if let Some(missing) = skillrepo::half_set() {
+        tracing::warn!("Skill cards can't be saved from the Capabilities page. {missing}");
+    }
     auth::ensure_setup_code(&state).await?;
 
     let api = Router::new()

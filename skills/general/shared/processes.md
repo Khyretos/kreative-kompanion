@@ -8,7 +8,7 @@ tags: [process, background, container, docker, ci, secrets, detached]
 
 ## 3. Waiting for a background process (2026-10-03)
 
-`pgrep -f <name>` also matches the shell that runs the wait loop (its command line contains the name), so `until ! pgrep -f x` never ends. Wait on the PID instead (`wait $pid`, or `while kill -0 $pid`), or match with a pattern that can't match itself (`pgrep -f '[p]ipeline.py'`).
+`pgrep -f <name>` also matches the shell that runs the wait loop (its command line contains the name), so `until ! pgrep -f x` never ends. Wait on the PID instead (`wait $pid`, or `while kill -0 $pid`), or match with a pattern that can't match itself (`pgrep -f '[m]y-job.sh'`).
 
 ## 4. Inspecting containers without leaking secrets (2026-10-03)
 
@@ -16,7 +16,7 @@ Never print environment values when inspecting a container: a grep for a model n
 
 ## 5. CI jobs never use the host toolchain (2026-10-03)
 
-Every job runs in a container image (rust:1, rust:1-alpine, node:22); a broken system update on the runner host must not break builds.
+Run every CI job in a container image (rust:1, node:22); a broken system update on the computer that runs it must not break builds.
 
 ## 9. Long jobs run detached; whoever pauses a job un-pauses it (2026-10-04)
 

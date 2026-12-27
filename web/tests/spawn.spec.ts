@@ -5,7 +5,7 @@ async function ask(page: Page, scheme: "light" | "dark" = "dark"): Promise<void>
   await page.emulateMedia({ colorScheme: scheme });
   await page.goto("/?demo");
   await page.click("button.found-server");
-  await page.selectOption("#pc-machine", { label: "soucouyant" });
+  await page.selectOption("#pc-machine", { label: "workstation" });
   await page.fill("#prompt", "hand this on to a new chat");
   await page.press("#prompt", "Enter");
 }
@@ -71,7 +71,7 @@ for (const scheme of ["light", "dark"] as const) {
 test("a task the model asks for lands in the project's task list once approved", async ({ page }) => {
   await page.goto("/?demo");
   await page.click("button.found-server");
-  await page.selectOption("#pc-machine", { label: "soucouyant" });
+  await page.selectOption("#pc-machine", { label: "workstation" });
   await page.fill("#prompt", "hand this on as a task");
   await page.press("#prompt", "Enter");
   const card = page.locator(".pc-action.spawn");

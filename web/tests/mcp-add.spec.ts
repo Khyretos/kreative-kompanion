@@ -16,11 +16,11 @@ test("a program is added only after its exact command is read and allowed", asyn
   await page.click('[data-action="mcp-add"]');
   await expect(page.locator("#mcp-name")).toBeFocused();
   await page.fill("#mcp-name", "Git");
-  await page.selectOption("#mcp-machine", { label: "soucouyant" });
+  await page.selectOption("#mcp-machine", { label: "workstation" });
   await page.fill("#mcp-command", "uvx   mcp-server-git");
   await page.fill("#mcp-folder", "/home/ada/app");
   await dialog(page).getByRole("button", { name: "Next" }).click();
-  await expect(dialog(page).locator("h2")).toHaveText("Let soucouyant run this command?");
+  await expect(dialog(page).locator("h2")).toHaveText("Let workstation run this command?");
   await expect(dialog(page).locator(".mcp-command")).toHaveText("uvx mcp-server-git");
   await expect(dialog(page)).toContainText("/home/ada/app");
   await expect(dialog(page).locator('[data-mcp="back"]'), "Enter does not allow it by accident").toBeFocused();
@@ -33,7 +33,7 @@ test("a program is added only after its exact command is read and allowed", asyn
   await dialog(page).locator('[data-mcp="allow"]').click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(card(page, "Git").locator(".chip.state")).toHaveText("ok");
-  await expect(card(page, "Git")).toContainText("on soucouyant: uvx mcp-server-git --verbose");
+  await expect(card(page, "Git")).toContainText("on workstation: uvx mcp-server-git --verbose");
   await expect(card(page, "Git").locator('[data-action="mcp-edit"]')).toBeFocused();
 });
 

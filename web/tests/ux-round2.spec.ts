@@ -335,7 +335,7 @@ test.describe("pictures", () => {
 test.describe("step cards", () => {
   test("the left icon is the kind of step whatever its state; the right one is the state, with the words as its tooltip", async ({ page }) => {
     await openDemo(page);
-    await page.selectOption("#pc-machine", { label: "soucouyant" });
+    await page.selectOption("#pc-machine", { label: "workstation" });
     await page.fill("#prompt", "show me command cards");
     await page.press("#prompt", "Enter");
     const cards = page.locator("#messages details.step-card");
@@ -366,7 +366,7 @@ test.describe("step cards", () => {
 
   test("a running task's progress does not draw the message and its step cards again", async ({ page }) => {
     await openDemo(page);
-    await page.selectOption("#pc-machine", { label: "soucouyant" });
+    await page.selectOption("#pc-machine", { label: "workstation" });
     await page.fill("#prompt", "show me command cards");
     await page.press("#prompt", "Enter");
     await expect(page.locator("#messages details.step-card")).toHaveCount(4);

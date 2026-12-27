@@ -22,7 +22,7 @@ test.describe("Live updates without reload", () => {
   });
 
   test("a revoked grant goes pending at once and then disappears", async ({ page }) => {
-    const targetText = "/home/kees/projects/kompanion";
+    const targetText = "/home/robin/projects/kompanion";
     
     await openDevices(page, "access");
     await expect(page.locator('li.grant-row', { hasText: targetText })).toHaveCount(1);
@@ -34,11 +34,11 @@ test.describe("Live updates without reload", () => {
   });
 
   test("a new grant shows at once and is confirmed live", async ({ page }) => {
-    const targetText = "/home/kees/notes";
+    const targetText = "/home/robin/notes";
     
     await openDevices(page, "access");
     
-    const form = page.locator("section.group").filter({ hasText: "soucouyant" }).locator("form.grant-add").first();
+    const form = page.locator("section.group").filter({ hasText: "workstation" }).locator("form.grant-add").first();
     await form.locator('input[name="target"]').fill(targetText);
     await form.locator('button[type="submit"]').click();
 

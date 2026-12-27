@@ -136,8 +136,33 @@ class LayerTest(unittest.TestCase):
         self.assertIn("GIT GENERAL", text)
         self.assertIn("GIT EXTRA", text)
 
-    def test_unknown_override_fails(self):
-        card(self.local, "bad", "overrides: nope", "X")
+    def test_private_card_for_a_card_that_is_gone_stays(self):
+        card(self.local, "old", "extends: worker/gone/SKILL", "MINE")
+        cards = load.merged_cards(self.root, self.local)
+        self.assertEqual(cards["worker/gone/SKILL"]["body"], "MINE")
+
+    def test_cards_of_a_repository_count_only_there(self):
+        card(self.root, "general/worker/go/SKILL", "name: worker/go", "GO")
+        card(
+            self.root,
+            "worker/go/SKILL",
+            "extends: worker/go/SKILL\nrepos: [our-app]",
+            "OURS",
+        )
+        card(self.root, "worker/go/sql", "repos: [our-app]", "OUR SQL")
+        card(self.local, "worker/go/sql", "extends: worker/go/sql", "MY SQL")
+        for repos, body, sql in (
+            (None, "GO\n\nOURS", True),
+            (["Our-App"], "GO\n\nOURS", True),
+            (["shop"], "GO", False),
+            ([], "GO", False),
+        ):
+            cards = load.merged_cards(self.root, self.local, repos)
+            self.assertEqual(cards["worker/go/SKILL"]["body"], body)
+            self.assertEqual("worker/go/sql" in cards, sql)
+
+    def test_unknown_override_in_our_own_layers_fails(self):
+        card(self.root, "bad", "overrides: nope", "X")
         with self.assertRaises(ValueError):
             load.select(
                 "worker/python", "commit with git", [], root=self.root, local=self.local
