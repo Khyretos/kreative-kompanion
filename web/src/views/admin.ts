@@ -1,5 +1,5 @@
 // Appearance (every user) and the admin menu: app name, mail, colours.
-// Drafted by qwen3:14b on soucouyant, reviewed.
+// Drafted by qwen3:14b, reviewed.
 import { t } from "../core/i18n";
 import { html, type SafeHtml } from "../core/html";
 import type { SmtpFromEnv, AdminSettings } from "../api/types";

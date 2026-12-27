@@ -5,3 +5,6 @@
 .git
 runner/target
 machine-stats/target
+# The library's own checks; Kompanion only reads the cards.
+skills/general/.forgejo
+skills/general/tools

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { openPage } from "./nav";
 
-// STU-UI1 (Kees, 2026-10-07): uniform type cards (title + badges), the chosen type's details beside them.
+// STU-UI1 (Robin, 2026-10-07): uniform type cards (title + badges), the chosen type's details beside them.
 async function openStudio(page: Page): Promise<void> {
   await page.goto("/?demo");
   await page.click("button.found-server");

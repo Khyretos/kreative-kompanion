@@ -1,6 +1,6 @@
 ---
 name: worker/localization/pipeline
-description: The kk-localize tooling: LibreTranslate quirks, Hugo language codes, extraction, langdetect, the judge, paused model servers, releasing languages.
+description: Tools for translating a website: LibreTranslate quirks, Hugo language codes, extraction, langdetect, the judge, paused model servers, releasing languages.
 roles: [worker, reviewer]
 tags: [libretranslate, hugo, langdetect, judge, extract, extraction, release, pipeline, flags, switcher, template, server]
 ---

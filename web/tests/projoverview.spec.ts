@@ -17,22 +17,22 @@ const overview = (page: Page) => page.locator("#right section.overview");
 const sec = (page: Page, name: string) => overview(page).locator(`.ov-sec[data-sec="${name}"]`);
 const secToggle = (page: Page, name: string) => sec(page, name).locator(`[data-action="overview-sec"]`);
 
-/** kk-engine as a programming project on soucouyant with the game preset's commands, set up in Settings. */
+/** my-engine as a programming project on workstation with the game preset's commands, set up in Settings. */
 async function setUpKk(page: Page): Promise<void> {
   await head(page, "p-kk").click();
   await secToggle(page, "settings").click();
   await page.selectOption("#project-type", "programming");
   const repo = page.locator("#right form.project-repo");
-  await repo.locator('select[name="machine"]').selectOption({ label: "soucouyant" });
-  await repo.locator('input[name="folder"]').fill("/home/kees/projects/kompanion/kk-engine");
+  await repo.locator('select[name="machine"]').selectOption({ label: "workstation" });
+  await repo.locator('input[name="folder"]').fill("/home/robin/projects/kompanion/my-engine");
   await repo.locator('button[type="submit"]').click();
   // Each save sends a change event that re-renders the panel: wait for it before the next form.
-  await expect(sec(page, "where")).toContainText("soucouyant");
+  await expect(sec(page, "where")).toContainText("workstation");
   const dev = page.locator("#right form.project-dev");
   // A late change event can re-render the form between the preset and Save; then save again.
   await expect(async () => {
     await dev.locator("#dev-preset").selectOption("game");
-    await expect(dev.locator('[name="build"]')).toHaveValue("cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j --target kke_tests starter_game");
+    await expect(dev.locator('[name="build"]')).toHaveValue("cmake -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j");
     await dev.locator('button[type="submit"]').click();
     await expect(sec(page, "build")).toContainText("cmake --build build", { timeout: 2000 });
   }).toPass({ timeout: 15_000 });
@@ -46,14 +46,14 @@ for (const scheme of ["dark", "light"] as const) {
     await setUpKk(page);
     const o = overview(page);
     await expect(o).toHaveAttribute("data-id", "p-kk");
-    await expect(o.locator(".ov-name")).toHaveText("kk-engine");
+    await expect(o.locator(".ov-name")).toHaveText("my-engine");
     await expect(o.locator(".ov-desc")).toHaveText("C++17 Vulkan game engine");
     await expect(o.locator(".ov-chips .chip").first()).toHaveText("Programming");
     // Four glance tiles.
     const tiles = o.locator(".ov-tiles .ov-tile");
     await expect(tiles).toHaveCount(4);
     await expect(o.locator('.ov-tile[data-tile="progress"] .ov-num')).toHaveText(/^\d+\/\d+$/);
-    // One kk-engine task waits for a yes on what it may use, and that counts too (LOOK-01), so the tile is orange.
+    // One my-engine task waits for a yes on what it may use, and that counts too (LOOK-01), so the tile is orange.
     await expect(o.locator('.ov-tile[data-tile="needs"] .ov-num')).toHaveText("1");
     await expect(o.locator('.ov-tile[data-tile="needs"]')).toHaveClass(/attn/);
     await expect(o.locator('.ov-tile[data-tile="activity"] .ov-num')).not.toHaveText("");
@@ -65,9 +65,9 @@ for (const scheme of ["dark", "light"] as const) {
     await expect(about).not.toHaveClass(/clamped/);
     await expect(o.locator('[data-action="overview-more"]')).toHaveText("Show less");
     // Where it lives, access, build and test, activity and AI use are open on a desktop.
-    await expect(sec(page, "where")).toContainText("soucouyant");
-    await expect(sec(page, "where").locator(".ov-folder")).toHaveText("/home/kees/projects/kompanion/kk-engine");
-    await expect(sec(page, "where").locator('a.chip[href="https://git.kreative-kompas.com/khyretos/kk-engine"]')).toHaveText("Repo");
+    await expect(sec(page, "where")).toContainText("workstation");
+    await expect(sec(page, "where").locator(".ov-folder")).toHaveText("/home/robin/projects/kompanion/my-engine");
+    await expect(sec(page, "where").locator('a.chip[href="https://git.example.com/robin/my-engine"]')).toHaveText("Repo");
     await expect(sec(page, "access")).toContainText("Read and write");
     await expect(sec(page, "build")).toContainText("cmake --build build");
     await expect(sec(page, "activity").locator(".ov-act li")).toHaveCount(5);
@@ -97,20 +97,20 @@ test("edit name, description, about and links in place: no reload, the sidebar f
   await overview(page).locator('[data-action="overview-edit"]').click();
   const form = page.locator("#right form.overview-edit");
   await expect(form).toBeVisible();
-  await expect(form.locator('[name="name"]')).toHaveValue("kk-engine");
-  await form.locator('[name="name"]').fill("kk-engine two");
+  await expect(form.locator('[name="name"]')).toHaveValue("my-engine");
+  await form.locator('[name="name"]').fill("my-engine two");
   await form.locator('[name="description"]').fill("The engine, second edition");
   await form.locator('[name="about"]').fill("## Why\n\nFor **games**.");
   await form.locator('[data-action="overview-preview"]').click();
   await expect(form.locator(".ov-preview strong")).toHaveText("games");
-  await form.locator('[name="links"]').fill("Repo https://git.kreative-kompas.com/khyretos/kk-engine\nDocs https://docs.example.com/kk");
+  await form.locator('[name="links"]').fill("Repo https://git.example.com/robin/my-engine\nDocs https://docs.example.com/kk");
   await form.locator('button[type="submit"]').click();
   await expect(form).toHaveCount(0);
-  await expect(overview(page).locator(".ov-name")).toHaveText("kk-engine two");
+  await expect(overview(page).locator(".ov-name")).toHaveText("my-engine two");
   await expect(overview(page).locator(".ov-desc")).toHaveText("The engine, second edition");
   await expect(overview(page).locator(".ov-about strong")).toHaveText("games");
   await expect(sec(page, "where").locator('a.chip[href="https://docs.example.com/kk"]')).toHaveText("Docs");
-  await expect(head(page, "p-kk").locator(".project-name")).toHaveText("kk-engine two");
+  await expect(head(page, "p-kk").locator(".project-name")).toHaveText("my-engine two");
   // The description is not only a hover tooltip any more: it is on the page.
   await expect(overview(page).locator(".ov-desc")).toBeVisible();
   expect(loads).toBe(0);
@@ -125,8 +125,8 @@ test("a refused edit puts the old values back and says why", async ({ page }) =>
   await form.locator('[name="links"]').fill("Files ftp://files.example.com");
   await form.locator('button[type="submit"]').click();
   await expect(page.locator(".toast").last()).toContainText("http or https");
-  await expect(overview(page).locator(".ov-name")).toHaveText("kk-engine");
-  await expect(head(page, "p-kk").locator(".project-name")).toHaveText("kk-engine");
+  await expect(overview(page).locator(".ov-name")).toHaveText("my-engine");
+  await expect(head(page, "p-kk").locator(".project-name")).toHaveText("my-engine");
 });
 
 test("an empty about invites the owner to add one", async ({ page }) => {

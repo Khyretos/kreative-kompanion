@@ -54,7 +54,7 @@ export interface CapSkill {
   title: string;
   lessons: number;
   updated: string;
-  /** SK-03: general (kompas-skills), kompanion (this repo) or private (this setup). */
+  /** SK-03: general (every installation), kompanion (Kompanion's own project) or private (this setup). */
   layer: "general" | "kompanion" | "private";
   /** The path inside the layer, e.g. "shared/git.md". */
   file: string;
@@ -274,7 +274,7 @@ function gpuCard(g: CapGpu, role?: CapRole | null, modes?: CapGpuMode[]): SafeHt
   return html`
     <li class="task cap s-${state}">
       <div class="task-main">
-        ${capHead("box", `${g.id} · ${gb(g.totalMib)}`, label, r ? html`${g.machine} <span class="chip role" title="Coder (OVMS) or one studio app; switches by itself (M6-03)">${roleText}</span>` : g.machine)}
+        ${capHead("box", `${g.id} · ${gb(g.totalMib)}`, label, r ? html`${g.machine} <span class="chip role" title="A chat model or one studio app; switches by itself">${roleText}</span>` : g.machine)}
         <span class="vram-bar" role="img" aria-label="${`${gb(g.reservedMib)} reserved, ${gb(g.otherMib)} other, ${gb(g.freeMib)} free`}">
           <span class="vb-res" style="width:${pct(g.reservedMib)}"></span><span class="vb-other" style="width:${pct(g.otherMib)}"></span>
         </span>

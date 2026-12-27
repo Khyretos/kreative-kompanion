@@ -77,7 +77,7 @@ node = "16"
 input = "text"
 template = "masterpiece, best quality, amazing quality, very aesthetic, {rating}, adult, mature, detailed face, {value}"
 
-# STU-SHEET3D (Kees 2026-10-19): weapons belong on the weapon sheet; the negative keeps them off the body views.
+# STU-SHEET3D (2026-10-19): weapons belong on the weapon sheet; the negative keeps them off the body views.
 # STU-SHEET3D: the helmet column's own prompt (node 85, masked to column 2). Empty: a second bare-head take.
 [[param]]
 name = "helmet_look"

@@ -88,9 +88,9 @@ function devForm(p: Project, d: DevSettingsView | undefined): SafeHtml {
       <h3 class="label">Build and test</h3>
       <label>Start from <select name="preset" id="dev-preset">
         <option value="">None</option>
-        ${d.presets.map((x) => html`<option value="${x.preset}" ${x.preset === s.preset ? "selected" : ""}>${x.preset === "game" ? "Game (kk-engine)" : "Software"}</option>`)}
+        ${d.presets.map((x) => html`<option value="${x.preset}" ${x.preset === s.preset ? "selected" : ""}>${x.preset === "game" ? "Game (C++, CMake)" : "Software"}</option>`)}
       </select></label>
-      ${field("engine", "Engine", "kk-engine")}
+      ${field("engine", "Engine", "Godot")}
       ${field("build", "Build", "make")}
       ${field("test", "Test", "make test")}
       ${field("run", "Run", "./app --headless")}

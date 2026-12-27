@@ -19,7 +19,7 @@ test("a comment on a line goes to the worker, and the task comes back for a look
   await expect(page.locator("#changes .chg-sum")).toContainText("kompanion/write-unit-tests");
   await line(page, "new", 18).getByRole("button", { name: "Comment on line 18" }).click();
   await expect(page.locator("#chg-text")).toBeFocused();
-  await page.keyboard.type("Is kke_modules needed here?");
+  await page.keyboard.type("Is engine_modules needed here?");
   await page.getByRole("button", { name: "Add comment" }).click();
   await expect(page.locator("#changes .chg-note")).toContainText("Not sent yet");
   await expect(line(page, "new", 18).locator(".chg-no")).toBeFocused();
@@ -102,10 +102,10 @@ test("the work goes out as a pull request, and its page stays one click away", a
   await page.getByRole("button", { name: "Pull request" }).click();
   await expect(page.locator("#chg-title")).toBeFocused();
   await expect(page.locator("#chg-title")).toHaveValue(TASK);
-  await expect(page.locator(".chg-shipform")).toContainText("git.example.com/kees/kk-engine");
+  await expect(page.locator(".chg-shipform")).toContainText("git.example.com/robin/my-engine");
   await page.locator("#chg-body").fill("Eleven tests.");
   await page.getByRole("button", { name: "Commit and make pull request" }).click();
-  await expect(page.getByRole("link", { name: "Open the pull request" })).toHaveAttribute("href", "https://git.example.com/kees/kk-engine/pulls/7");
+  await expect(page.getByRole("link", { name: "Open the pull request" })).toHaveAttribute("href", "https://git.example.com/robin/my-engine/pulls/7");
   await expect(page.locator(".chg-shipform")).toHaveCount(0);
   await expect(page.locator('#changes [data-action="chg-good"]')).toHaveCount(0);
 });

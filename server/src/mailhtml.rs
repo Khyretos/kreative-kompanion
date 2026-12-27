@@ -1,6 +1,6 @@
 pub struct Mail<'a> {
     pub app_name: &'a str,      // "Kreative Kompanion"
-    pub app_url: &'a str,       // "https://kompanion.kreative-kompas.com" (no trailing slash), "" when unknown
+    pub app_url: &'a str,       // "https://kompanion.example.com" (no trailing slash), "" when unknown
     pub logo_url: &'a str,      // absolute URL of the logo, "" for none
     pub brand: &'a str,         // "#5c398e" (button and links; white text on it)
     pub status: Status,

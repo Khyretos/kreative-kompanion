@@ -48,7 +48,7 @@ jobs:
           . tools/ci-build-folder.sh # a build folder that no other job uses at the same time
           (cd machine-stats && cargo nextest run && cargo test --doc)
           (cd gpu-role && cargo nextest run --locked)
-          (cd server && cargo nextest run --locked)
+          (cd server && cargo nextest run --locked --no-fail-fast)
           BUILD
 
   skills:
@@ -66,6 +66,8 @@ jobs:
           python3 tools/skills/index.py --check
           python3 -m unittest tools/skills/test_load.py
           python3 -m unittest tools/skills/test_privacy_check.py
+          # Issue 440: nothing that ships names a person, computer or project of the makers.
+          python3 -m unittest tools/ships/test_check.py
           python3 -m unittest tools/qwen/test_review_findings.py
           python3 -m unittest tools/qwen/test_reachable.py
           python3 -m unittest tools/shield-test/test_profile.py

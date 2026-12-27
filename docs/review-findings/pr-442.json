@@ -1,0 +1,118 @@
+{
+  "5d4bcf894ba7": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "server/src/capabilities.rs",
+    "reason": "The column can't be NULL: migration 0132 adds it as `repo_git TEXT NOT NULL DEFAULT ''`, so the row always decodes and a project without a repository gives an empty text.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  },
+  "b520461e3222": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (TESTS)",
+    "path": "tools/ships/check.py",
+    "reason": "True. Only a test module with a body is left out, up to its closing brace. Test: test_code_after_the_tests_is_read.",
+    "title": "Skipped Code",
+    "verdict": "bug"
+  },
+  "e0652b6d0340": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (without_tests)",
+    "path": "tools/ships/check.py",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
+    "title": "Missed Matches",
+    "verdict": "bug"
+  },
+  "6c307e724bee": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (without_tests)",
+    "path": "tools/ships/check.py",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
+    "title": "Template Literals",
+    "verdict": "bug"
+  },
+  "c5b846216d7b": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (without_tests)",
+    "path": "tools/ships/check.py",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
+    "title": "Missed Matches",
+    "verdict": "bug"
+  },
+  "0da25086c3dc": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (shipped, -z)",
+    "path": "tools/ships/check.py",
+    "reason": "True. The list is asked with -z, so a name comes as it is. Test: test_a_file_name_in_another_script_is_read.",
+    "title": "Skipped Files",
+    "verdict": "bug"
+  },
+  "fa94df7e8fe8": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (without_tests)",
+    "path": "tools/ships/check.py",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
+    "title": "Missed Matches",
+    "verdict": "bug"
+  },
+  "1fec2576c3cf": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (shipped, encoding)",
+    "path": "tools/ships/check.py",
+    "reason": "True. Git's list is read as UTF-8 on every system.",
+    "title": "Skipped Files",
+    "verdict": "bug"
+  },
+  "dc43b500ef95": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (without_tests)",
+    "path": "tools/ships/check.py",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
+    "title": "Multi-line Strings",
+    "verdict": "bug"
+  },
+  "8872296e6727": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (exceptions)",
+    "path": "tools/ships/check.py",
+    "reason": "True. An exception for the image counts only with --folder now, and one for the sources only without it. Test: test_an_exception_for_the_image_is_none_for_the_sources.",
+    "title": "Missed Matches",
+    "verdict": "bug"
+  },
+  "da52f660174a": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (without_tests)",
+    "path": "tools/ships/check.py",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
+    "title": "Regex Literals",
+    "verdict": "bug"
+  },
+  "eed037d392f6": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (without_tests)",
+    "path": "tools/ships/check.py",
+    "reason": "True. The check no longer looks for comments at all: it reads them too, and the 31 comments with such a word were reworded. Test: test_comments_count_and_tests_do_not.",
+    "title": "Missed Matches",
+    "verdict": "bug"
+  },
+  "a88d51eb3c9c": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (main, --hash)",
+    "path": "tools/ships/check.py",
+    "reason": "True. --hash refuses a name of more than two parts now. Test: test_a_hash_is_only_given_for_what_is_looked_for.",
+    "title": "Missed Matches",
+    "verdict": "bug"
+  }
+}

@@ -4,7 +4,7 @@ use sqlx::sqlite::SqlitePoolOptions;
 fn sample() -> Scan {
     Scan {
         text: String::new(),
-        projects: vec![("p1".into(), "Kompanion".into()), ("p2".into(), "Medabots".into())],
+        projects: vec![("p1".into(), "Kompanion".into()), ("p2".into(), "Botball".into())],
         tasks: vec![
             TaskRef { n: 1, id: "t-run".into(), title: "Overseer chip".into(), state: "running".into() },
             TaskRef { n: 2, id: "t-q".into(), title: "Queued thing".into(), state: "queued".into() },
@@ -14,7 +14,7 @@ fn sample() -> Scan {
 
 #[test]
 fn task_lines_become_proposals_matched_to_projects() {
-    let text = "Here is a plan.\n\nTASK: Kompanion | Add a chip | The composer shows it; done when it toggles.\n- TASK: kompanion | Settings | Name and interject toggle\n**TASK:** Robot Arena | Battle prototype | Two bots fight | with a pipe\nTASK: Medabots |  | no title, skipped\n";
+    let text = "Here is a plan.\n\nTASK: Kompanion | Add a chip | The composer shows it; done when it toggles.\n- TASK: kompanion | Settings | Name and interject toggle\n**TASK:** Robot Arena | Battle prototype | Two bots fight | with a pipe\nTASK: Botball |  | no title, skipped\n";
     let p = parse(text, &sample());
     assert_eq!(p.tasks.len(), 3);
     assert_eq!(p.tasks[0], Proposed { project: "Kompanion".into(), project_id: Some("p1".into()), title: "Add a chip".into(), description: "The composer shows it; done when it toggles.".into() });
@@ -86,10 +86,10 @@ async fn the_scan_lists_what_matters_and_numbers_it() {
 #[test]
 fn task_lines_without_the_keyword_still_count() {
     // The 9B sometimes drops "TASK:" and bolds the project (OVR-01 live check).
-    let text = "**Medabots** | Define core robot personalities | Character profiles and combat rules.\n- Kompanion | Polish chip | Make it 26px\n| Name | State | Note |\n|---|---|---|\nA sentence with one | pipe stays text.\n";
+    let text = "**Botball** | Define core robot personalities | Character profiles and combat rules.\n- Kompanion | Polish chip | Make it 26px\n| Name | State | Note |\n|---|---|---|\nA sentence with one | pipe stays text.\n";
     let p = parse(text, &sample());
     assert_eq!(p.tasks.len(), 2, "{:?}", p.tasks);
-    assert_eq!(p.tasks[0], Proposed { project: "Medabots".into(), project_id: Some("p2".into()), title: "Define core robot personalities".into(), description: "Character profiles and combat rules.".into() });
+    assert_eq!(p.tasks[0], Proposed { project: "Botball".into(), project_id: Some("p2".into()), title: "Define core robot personalities".into(), description: "Character profiles and combat rules.".into() });
     assert_eq!(p.tasks[1].project_id.as_deref(), Some("p1"));
     assert_eq!(p.tasks[1].title, "Polish chip");
 }

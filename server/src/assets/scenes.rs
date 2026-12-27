@@ -1,4 +1,4 @@
-//! "Used in" (milestone 5): which assets the games' scenes place. kk-engine scenes
+//! "Used in" (milestone 5): which assets the games' scenes place. An engine's scenes
 //! (`*.scene.json`) name their packs ("packs": ["PolygonTown_Source_Files"]) and each object's
 //! asset by file stem (objects[].asset, optional objects[].pack and objects[].texture). The
 //! library's pack names differ ("POLYGON_Town_SourceFiles_v5"), so both sides are compared

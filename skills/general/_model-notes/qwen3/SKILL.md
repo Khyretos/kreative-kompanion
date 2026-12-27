@@ -5,11 +5,7 @@ models: [qwen3, qwen3.5]
 ---
 # Qwen3 family: quirks only
 
-General lessons learned from these models now live where every model reads them:
-`work-habits.md`, `orchestrator/prompting-workers.md`, `shared/colour-themes.md`, `worker/*`.
-Full history with evidence: `docs/model-notes/qwen3-history-2026-10.md`.
-
-## Settings
+General lessons live where every model reads them: `work-habits.md`, `shared/*`, `worker/*`.
 
 ## Speed and memory
 
@@ -21,7 +17,7 @@ Full history with evidence: `docs/model-notes/qwen3-history-2026-10.md`.
 - Dutch: literal sense ("Our fork" → "Onze vork", "kat uit de boom kijken"); Irish: makes good drafts
   worse; Japanese: leaves one-word labels in English. Use a judge or gemma4 for Dutch.
 - Writes TypeScript when asked for plain JavaScript; copies numbered prompt steps as numbered comments.
-- Answers Markdown without a wrapping fence (`pipeline.py` keeps unwrapped `.md` answers whole).
+- Answers Markdown without a wrapping fence.
 - Drops a must-keep sentence asked for in passing; keeps a 6-part structure and 15 table rows exactly.
 - Plans "open/locate" and "run the tests" steps when told not to; re-checks finished work until the
   tool-call cap.
@@ -35,10 +31,9 @@ Full history with evidence: `docs/model-notes/qwen3-history-2026-10.md`.
 - Big files: several edits in one patch job run out of answer room or get half-applied; send one
   edit per job. "Replace X with Y" can come back as "delete X"; check the line is there.
 - A patch job told to fix a function it wrote earlier may add a corrected copy of the block next
-  to the old one instead of replacing it; check for duplicated blocks. Two such fix rounds on new
-  logic: Claude writes it (pipeline check_loop, 2026-10-06).
+  to the old one instead of replacing it; check for duplicated blocks. After two such fix rounds,
+  stop and write it another way.
 - With excerpts (`focus`), a patch may copy the `// ...` skip marker into the code and close the
-  function after it, splitting it in two. Check the edited function is whole (RUN-01, 2026-10-06).
+  function after it, splitting it in two. Check the edited function is whole.
 - Build-check fix rounds whose error sits in another file: the model "fixes" unrelated code in its
-  own file until the build is worse. Give the check to the job whose file holds the error, or let
-  Claude fix it (RUN-01, 2026-10-06).
+  own file until the build is worse. Give the check to the job whose file holds the error.

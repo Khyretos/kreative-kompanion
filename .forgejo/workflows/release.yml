@@ -1,4 +1,4 @@
-# REL-01: release builds, the 3dco+ way (Docker builder image per platform, files copied
+# REL-01: release builds, one way for all (Docker builder image per platform, files copied
 # out with `docker cp`, one Forgejo release per tag). Push a tag `v1.2.3` to publish:
 # Linux binary (tar.gz), AppImage and .deb; Windows setup .exe, portable .exe and .msi;
 # macOS universal .app (zip); the Android APK. "Run workflow" builds everything without
@@ -14,9 +14,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CARGO_BUILD_JOBS: "6" # soucouyant also runs ComfyUI and games
-  # Suggested on the apps' first start; anyone can type another server.
-  KOMPANION_DEFAULT_SERVER: https://kompanion.kreative-kompas.com
+  CARGO_BUILD_JOBS: "6" # the build computer has other work too
+  # Suggested on the apps' first start. Empty unless whoever builds the release sets this variable in the repository's
+  # settings: the apps are for everybody, and everybody has their own server.
+  KOMPANION_DEFAULT_SERVER: ${{ vars.KOMPANION_DEFAULT_SERVER }}
 
 jobs:
   build:

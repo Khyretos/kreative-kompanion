@@ -1,13 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// Kees, 2026-10-05: "I like my text bright, both in buttons and headers. Do not make me squint."
+// Robin, 2026-10-05: "I like my text bright, both in buttons and headers. Do not make me squint."
 // Card headers, titles, badges, state chips and buttons need 7:1; secondary text 4.5:1.
 
 async function showCards(page: Page, scheme: "dark" | "light") {
   await page.emulateMedia({ colorScheme: scheme });
   await page.goto("/?demo");
   await page.click("button.found-server");
-  await page.selectOption("#pc-machine", { label: "soucouyant" });
+  await page.selectOption("#pc-machine", { label: "workstation" });
   await page.fill("#prompt", "show every card type");
   await page.press("#prompt", "Enter");
   await expect(page.locator(".pc-action")).toHaveCount(6);

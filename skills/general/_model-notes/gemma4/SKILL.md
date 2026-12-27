@@ -5,7 +5,7 @@ models: [gemma4]
 ---
 # Gemma 4 family, notes for prompts
 
-## gemma4:12b-it-qat (Ollama, RX 9070 XT)
+## gemma4:12b-it-qat (Ollama, a 16 GB graphics card)
 
 - Apache 2.0, vision, tools. 65 tok/s, ~2,600 tok/s prompt; 8.8 GB VRAM at 16k and still only
   12.4 GB card total at 128k context (sliding-window attention keeps the KV cache small).
@@ -18,7 +18,7 @@ models: [gemma4]
 - Like the others, it split fdinfo `key:\tvalue` lines on the tab and kept the colon in the key; it also
   first assumed `&[&str]` were file paths. Say "each element is file content" and give the parsing line.
 
-As translation judge (kk-localize, 2026-10-03), replacing qwen3:14b:
+As a judge of translations (2026-10-03), compared with qwen3:14b:
 
 - Calibrate before switching judges: on the same 40 strings it scored German 0.23 lower and Japanese 0.17 higher than qwen3:14b (82% and 55% exact agreement), so every language was re-judged with it rather than mixing judges.
 - Stricter than qwen3:14b on German style and grammar, with fair reasons ("Beweis" is too literal for "proof"; a German sentence without a main verb); milder on short Japanese captions.

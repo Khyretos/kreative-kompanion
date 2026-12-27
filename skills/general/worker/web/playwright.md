@@ -5,7 +5,7 @@ roles: [worker, reviewer]
 tags: [playwright, test, tests, e2e, screenshot, screenshots, mock, demo]
 paths: ["web/tests/**", "web/tests-real/**", "web/playwright*.ts", "docs/screenshots/**"]
 ---
-# Worker: web app (vanilla TypeScript): playwright
+# Worker: web pages: Playwright
 
 13. Playwright: `expect()` takes a Locator (`expect(page.locator("#left"))`), never a selector string.
     A Locator's `fill(value)` and `click()` take no selector; narrow first with
@@ -17,13 +17,11 @@ paths: ["web/tests/**", "web/tests-real/**", "web/playwright*.ts", "docs/screens
     really renders.
 39. (2026-10-05) Screenshots of a dialog: `el.scrollIntoView()` also scrolls the page behind it.
     Scroll only the dialog's own scroll box (the nearest ancestor with scrollHeight > clientHeight).
-49. (2026-10-05) Playwright actions: `await page.locator(sel, { hasText: "..." }).click()`. `page.click()`
-    takes no `hasText`, and `expect(...)` wraps only assertions (`toBeVisible`, `toContainText`), never
-    `.click()`. To move shared steps into `test.beforeEach`, edit the existing one: a `describe` has
-    one `beforeEach`, and a second copy runs the setup twice. Read the demo data (`api/mock.ts`)
-    before writing expected text, such as which computer a form picks by default.
 50. (2026-10-06) Run code in the page on an element with `locator.evaluate((el) => ...)`; a locator
     passed into `page.evaluate` cannot be serialized. WCAG luminance: `v <= 0.03928 ? v / 12.92 :
     ((v + 0.055) / 1.055) ** 2.4` (divide, never multiply). Keep every assertion the spec lists
     (focus after a choice, both colour schemes); never drop one to make a run pass.
-295. (2026-10-18) MACHINES-CARDS test (Claude): the contrast test read the header's own `backgroundColor`, which was `rgba(0, 0, 0, 0)` (transparent, luminance 0), so the dark-mode check passed before any CSS existed. A contrast test must use the first ancestor with a painted background, and a test for a new look must fail on the old tree before the unit runs (check it).
+49. (2026-10-05) `await page.locator(sel, { hasText: "..." }).click()`: `page.click()` takes no `hasText`, and
+    `expect(...)` wraps only assertions. A `describe` has one `beforeEach`; edit the one that is there.
+295. (2026-10-18) A contrast test uses the first ancestor with a painted background; a test for a new look
+    must fail before the change.

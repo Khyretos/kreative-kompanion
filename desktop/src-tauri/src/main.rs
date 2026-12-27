@@ -100,7 +100,7 @@ fn main() {
 fn server_choice(app: AppHandle) -> Choice {
     Choice {
         current: saved_server(&app),
-        suggested: SUGGESTED.map(str::to_owned),
+        suggested: SUGGESTED.filter(|s| !s.is_empty()).map(str::to_owned),
     }
 }
 

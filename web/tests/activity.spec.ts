@@ -35,13 +35,13 @@ test.describe("Activity tab demo", () => {
 
   test("a refused entry is a card like a step: header, dark body, footer", async ({ page }) => {
     await page.click('[data-action="tab"][data-tab="activity"]');
-    const card = page.locator(".act-note.refused", { hasText: "kk-engine" });
+    const card = page.locator(".act-note.refused", { hasText: "my-engine" });
     await expect(card).toBeVisible();
     await expect(card.locator(".act-head .act-ico")).toBeVisible();
-    await expect(card.locator(".act-head .act-text")).toContainText("Refused /media/development/Software/kk-engine");
+    await expect(card.locator(".act-head .act-text")).toContainText("Refused /srv/projects/my-engine");
     await expect(card.locator(".act-head .chip.refused")).toHaveText("Refused");
     await expect(card.locator(".act-peek")).toHaveText("shell");
-    await expect(card.locator(".act-foot")).toContainText("soucouyant");
+    await expect(card.locator(".act-foot")).toContainText("workstation");
     await expect(card.locator(".act-foot time")).toBeVisible();
     // The body is the same dark strip as a step's.
     const peek = await card.locator(".act-peek").evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -70,7 +70,7 @@ test.describe("Activity tab demo", () => {
     await page.click('[data-action="tab"][data-tab="activity"]');
     const card = page.locator(".act-step", { hasText: "Edit hyprland.lua" }).first();
     await expect(card.locator("summary .act-ico")).toBeVisible();
-    await expect(card.locator(".act-foot")).toContainText("soucouyant");
+    await expect(card.locator(".act-foot")).toContainText("workstation");
     await expect(card.locator(".act-foot .act-kind")).toBeVisible();
     // The icon is a plain glyph in the card colour: no square behind it.
     const ico = await card.locator(".act-ico").evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color }));

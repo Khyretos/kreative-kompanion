@@ -1,4 +1,4 @@
-# STU-SHEET3D: OC sheet v3 from one character picture. [pre]: MV-Adapter SD2.1 (Apache-2.0; Kees chose SD2.1 on
+# STU-SHEET3D: OC sheet v3 from one character picture. [pre]: MV-Adapter SD2.1 (Apache-2.0; SD2.1 was chosen on
 # 2026-10-19: the SDXL adapter filled the card) makes front, right, back and left views on its own ComfyUI app ("mv",
 # port 8192); the main ComfyUI is stopped for that stage. Main graph: each view is cropped to its figure
 # (studio/comfy-nodes/kk_sheet.py), refined with SDXL img2img into a 640x1280 body cell, its head is refined bare and

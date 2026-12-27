@@ -214,7 +214,7 @@ pub fn make_room_while_waiting(s: &AppState, gpu: &str, need_mib: u64, keep: &'s
 /// configured GPU with studio apps and a ComfyUI whose computer has the studio on, else
 /// `[studio] fallback_gpu` (e.g. the A770, at the cost of Coder), else an error saying why.
 pub async fn place(s: &AppState, gpu: &str, machines: &[String], has: impl Fn(&str) -> bool) -> Result<String, String> {
-    // STU-02: a workflow may be limited to some machines (video: soucouyant).
+    // STU-02: a workflow may be limited to some machines (video, for one).
     let allowed = |id: &str| machines.is_empty() || s.config.gpus.iter().any(|g| g.id == id && machines.contains(&g.machine));
     let only = || format!("This runs only on {}.", machines.join(", "));
     // GPU-03: "Studio runs on" (Off holds every job; a chosen GPU takes the automatic ones).
@@ -399,7 +399,7 @@ async fn execute(
         comfy::free_if_idle(&s.http, &url).await;
     }
     // STU-C3: the RAM ComfyUI already holds is used on the host and is part of what this run
-    // needs; counting it twice kept oc-shots queued on soucouyant with 14 GB of VRAM free.
+    // needs; counting it twice kept oc-shots queued with 14 GB of VRAM free.
     if let Some(total) = jobs::ram_total_mib(&s, &machine).await
         && let Ok(r) = s.http.get(format!("{url}/system_stats")).timeout(Duration::from_secs(3)).send().await
         && let Ok(stats) = r.json::<Value>().await

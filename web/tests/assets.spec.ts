@@ -1,5 +1,5 @@
 // Assets section in demo mode: filtering, the detail panel and a live scan all
-// update the page without a reload (Kees's standing rule).
+// update the page without a reload (Robin's standing rule).
 import { test, expect, type Page } from "@playwright/test";
 
 async function openAssets(page: Page): Promise<void> {

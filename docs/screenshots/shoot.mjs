@@ -74,13 +74,13 @@ await page.locator(".asset-card:not(.skeleton)").first().waitFor();
 await shot(page, "10-assets.png");
 
 await page.click('[data-action="asset-tab"][data-tab="games"]');
-await page.locator(".game-list .game-item", { hasText: "KKE Showcase" }).click();
+await page.locator(".game-list .game-item", { hasText: "ENG Showcase" }).click();
 await shot(page, "11-games.png");
 await page.context().close();
 
 // A task that runs step by step on a computer (W2), in its own chat.
 page = await open();
-await page.selectOption("#pc-machine", { label: "soucouyant" });
+await page.selectOption("#pc-machine", { label: "workstation" });
 await page.fill("#prompt", "run three steps");
 await page.press("#prompt", "Enter");
 await page.locator('#messages details.step[data-state="done"]').nth(2).waitFor({ state: "attached", timeout: 10000 });

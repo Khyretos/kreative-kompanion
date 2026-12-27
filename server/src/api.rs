@@ -663,7 +663,7 @@ pub(crate) async fn answer(s: AppState, user_id: String, chat_id: String, role: 
                     message_id: reply_id.clone(),
                     chat_id: chat_id.clone(),
                     text: format!(
-                        "*Coder is paused while the A770 works for the studio ({left} studio job{} left); the answer starts when it is back.*\n\n",
+                        "*{model_id} is paused while its graphics card works for the studio ({left} studio job{} left); the answer starts when it is back.*\n\n",
                         if left == 1 { "" } else { "s" }
                     ),
                     done: false,

@@ -117,7 +117,7 @@ test.describe("UI polish", () => {
 
   test("step cards carry a Font Awesome icon that says what the step is", async ({ page }) => {
     await openDemo(page);
-    await page.selectOption("#pc-machine", { label: "soucouyant" });
+    await page.selectOption("#pc-machine", { label: "workstation" });
     await page.fill("#prompt", "show me command cards");
     await page.press("#prompt", "Enter");
     await expect(page.locator("#messages details.step-card")).toHaveCount(4);

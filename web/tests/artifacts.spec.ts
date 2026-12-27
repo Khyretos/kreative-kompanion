@@ -7,7 +7,7 @@ async function demo(page: Page, width = 1280, scheme: "light" | "dark" = "dark")
   await page.setViewportSize({ width, height: 900 });
   await page.goto("/?demo");
   await page.click("button.found-server");
-  await page.selectOption("#pc-machine", { label: "soucouyant" });
+  await page.selectOption("#pc-machine", { label: "workstation" });
   await page.fill("#prompt", "artifact demo");
   await page.press("#prompt", "Enter");
   // The reply streams in: wait for its last block, then for the end of the stream.
@@ -33,7 +33,7 @@ test("an HTML block shows a few lines and previews in a sandbox that runs its sc
   const frameEl = pane(page).locator("iframe.art-frame");
   await expect(frameEl).toHaveAttribute("sandbox", "allow-scripts");
   const frame = page.frameLocator("#artifact-pane iframe.art-frame");
-  await expect(frame.locator("h1")).toHaveText("Medabots");
+  await expect(frame.locator("h1")).toHaveText("Botball");
   await frame.locator("#fight").click();
   await expect(frame.locator("#log")).toHaveText("Round 1: the left arm takes 3 damage.");
   // Opaque origin, no network: it can't reach the app's API or its cookies.
@@ -73,7 +73,7 @@ test("a file the model wrote opens from its step card under its own name", async
   await open.click();
   await expect(step).not.toHaveAttribute("open", ""); // the link opens the pane, not the card
   await expect(pane(page).locator(".art-title")).toHaveText("battle.ts");
-  await expect(pane(page).locator(".art-title")).toHaveAttribute("title", "/home/kees/projects/medabots/src/battle.ts");
+  await expect(pane(page).locator(".art-title")).toHaveAttribute("title", "/home/robin/projects/botball/src/battle.ts");
   await expect(pane(page).locator(".art-code")).toContainText("export interface Bot");
 });
 
@@ -89,7 +89,7 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(async () => { await page.locator('#msg-list .codeblock[data-lang="ts"]').scrollIntoViewIfNeeded({ timeout: 2000 }); }).toPass({ timeout: 10_000 });
       await page.screenshot({ path: `shots-tmp/art-chat-${width < 768 ? "phone" : "desktop"}-${scheme}.png` });
       await page.locator('#msg-list .codeblock[data-lang="html"] [data-action="code-open"]').click();
-      await expect(page.frameLocator("#artifact-pane iframe.art-frame").locator("h1")).toHaveText("Medabots");
+      await expect(page.frameLocator("#artifact-pane iframe.art-frame").locator("h1")).toHaveText("Botball");
       const box = (await pane(page).boundingBox())!;
       if (width < 768) {
         // A sheet from the bottom, full width, the top bar still in view.

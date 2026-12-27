@@ -148,7 +148,7 @@ pub static PUBLIC_URL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 /// learned for it (info@ showed as "Watchtower", whose updates come from that address).
 fn reply_to_with_name(reply_to: &str) -> String {
     let r = reply_to.trim();
-    if r.is_empty() || r.contains('<') { r.to_string() } else { format!("Kreative Kompas <{r}>") }
+    if r.is_empty() || r.contains('<') { r.to_string() } else { format!("Kreative Kompanion <{r}>") }
 }
 
 static SENT: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Default::default);
@@ -377,14 +377,14 @@ pub fn spawn_daily(db: SqlitePool) {
 pub async fn send_test(db: &SqlitePool, to: &str, print: bool) -> anyhow::Result<()> {
     let url = PUBLIC_URL.get().cloned().unwrap_or_default();
     let link = format!("{url}/");
-    let rows: [(&str, &str); 2] = [("What's needed", "folder not found on soucouyant"), ("Project", "Kreative Kompanion")];
+    let rows: [(&str, &str); 2] = [("What's needed", "folder not found on my-laptop"), ("Project", "Kreative Kompanion")];
     let card = Card { status: crate::mailhtml::Status::NeedsYou, title: "Add initials() to names.py (test mail)", intro: "This task is waiting for you.", rows: &rows,
         button: Some(("Open the task", link.as_str())) };
     if print {
         println!("{}", card_html(db, card).await?);
         return Ok(());
     }
-    send(db, to, "test mail", "Add initials() to names.py (test mail)\nNow: needs you.\nWhat's needed: folder not found on soucouyant.\n", Some(card)).await
+    send(db, to, "test mail", "Add initials() to names.py (test mail)\nNow: needs you.\nWhat's needed: folder not found on my-laptop.\n", Some(card)).await
 }
 
 #[cfg(test)]
@@ -406,7 +406,7 @@ mod tests {
         assert!(b.contains("What's needed: folder not found.") && b.contains("Open it: https://k.example/#task=t1"));
         assert!(mail_body("T", "needs you", "", "").contains("an answer or a decision"));
         assert!(!mail_body("T", "done", "x", "").contains("needed"));
-        assert_eq!(reply_to_with_name("info@kreative-kompas.com"), "Kreative Kompas <info@kreative-kompas.com>");
+        assert_eq!(reply_to_with_name("info@example.com"), "Kreative Kompanion <info@example.com>");
         assert_eq!(reply_to_with_name("Team <a@b.c>"), "Team <a@b.c>");
         assert_eq!(reply_to_with_name(" "), "");
     }

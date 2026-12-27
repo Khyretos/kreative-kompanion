@@ -1,5 +1,6 @@
 ---
 extends: worker/web/playwright
+repos: [kreative-kompanion]
 ---
 20. A mock that hands its objects to the view must replace changed objects, never edit them in
     place: the view holds the same objects, so an in-place edit shows up without any event and a
@@ -18,3 +19,9 @@ extends: worker/web/playwright
     webServer's port 5173 free even when a leftover dev server on the host holds it ("address
     already in use"), and the fix rounds don't start editing a test that never ran.
 119. (2026-10-08) In the demo, `#left .new-chat` starts a loose chat (it clears the project); a chat in a project is `[data-action="new-chat"][data-project="<id>"]`. A button with `aria-disabled="true"` counts as disabled for Playwright: `click()` waits until the timeout, so check a locked control with `click({ force: true })` (OVR-01b).
+49. (2026-10-05) Playwright actions: `await page.locator(sel, { hasText: "..." }).click()`. `page.click()`
+    takes no `hasText`, and `expect(...)` wraps only assertions (`toBeVisible`, `toContainText`), never
+    `.click()`. To move shared steps into `test.beforeEach`, edit the existing one: a `describe` has
+    one `beforeEach`, and a second copy runs the setup twice. Read the demo data (`api/mock.ts`)
+    before writing expected text, such as which computer a form picks by default.
+295. (2026-10-18) MACHINES-CARDS test (Claude): the contrast test read the header's own `backgroundColor`, which was `rgba(0, 0, 0, 0)` (transparent, luminance 0), so the dark-mode check passed before any CSS existed. A contrast test must use the first ancestor with a painted background, and a test for a new look must fail on the old tree before the unit runs (check it).

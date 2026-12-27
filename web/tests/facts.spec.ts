@@ -15,13 +15,13 @@ const group = (page: Page, scope: "project" | "chat") => page.locator(`.facts-gr
 
 test("the chat header opens Facts with the project's and the chat's facts, flagged first", async ({ page }) => {
   await openFacts(page);
-  await expect(group(page, "project").locator("h3")).toHaveText(/Project · kk-engine\s*5/);
+  await expect(group(page, "project").locator("h3")).toHaveText(/Project · my-engine\s*5/);
   await expect(group(page, "chat").locator("h3")).toHaveText(/This chat\s*2/);
   const first = group(page, "project").locator(".fact").first();
   await expect(first.locator(".fact-key")).toHaveText("Shader cache");
   await expect(first.locator(".fact-flag")).toHaveText(/May be out of date/);
   await expect(group(page, "project").locator(".fact-key")).toHaveText(["Shader cache", "Build command", "Docs", "Engine repo", "Validation default"]);
-  await expect(group(page, "project").locator(".fact", { hasText: "Docs" }).locator("a.fact-value")).toHaveAttribute("href", "https://kk-engine.kreative-kompas.com/docs");
+  await expect(group(page, "project").locator(".fact", { hasText: "Docs" }).locator("a.fact-value")).toHaveAttribute("href", "https://my-engine.example.com/docs");
   await expect(group(page, "project").locator(".fact", { hasText: "Validation default" }).locator(".fact-meta")).toContainText("Set by Kompanion");
   await expect(group(page, "chat").locator(".fact", { hasText: "Test runner" }).locator(".fact-meta")).toContainText("Set by you");
 });
@@ -45,10 +45,10 @@ test("add, edit and delete with Undo, without a reload", async ({ page }) => {
   const project = group(page, "project");
   await project.locator('[data-action="fact-edit"][aria-label="Edit Shader cache"]').click();
   const form = project.locator("form.fact-edit");
-  await form.locator('textarea[name="value"]').fill("/home/kees/.cache/kk-engine/shaders-v2");
+  await form.locator('textarea[name="value"]').fill("/home/robin/.cache/my-engine/shaders-v2");
   await form.locator('button[type="submit"]').click();
   const edited = project.locator(".fact", { hasText: "Shader cache" });
-  await expect(edited.locator(".fact-value")).toHaveText("/home/kees/.cache/kk-engine/shaders-v2");
+  await expect(edited.locator(".fact-value")).toHaveText("/home/robin/.cache/my-engine/shaders-v2");
   await expect(edited.locator(".fact-flag")).toHaveCount(0);
   await expect(edited.locator(".fact-meta")).toContainText("Set by you");
   // Delete, Undo brings it back; delete again and it stays gone after the 6 s.
@@ -65,7 +65,7 @@ test("add, edit and delete with Undo, without a reload", async ({ page }) => {
 
 test("search filters both groups by name and value", async ({ page }) => {
   await openFacts(page);
-  await page.fill("#facts-q", "kk-engine");
+  await page.fill("#facts-q", "my-engine");
   await expect(page.locator(".fact .fact-key")).toHaveText(["Shader cache", "Docs", "Engine repo"]);
   await expect(group(page, "chat").locator(".facts-empty")).toHaveText("No fact matches your search.");
   await expect(page.locator("#facts-q")).toBeFocused();

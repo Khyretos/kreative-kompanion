@@ -6,7 +6,7 @@ second UI to maintain.
 - **Client mode (REL-01):** the first start asks for the server's address (`fallback/index.html`),
   checks that `/api/status` answers and remembers it in the app's config folder (`server`).
   Tray > "Change server…" asks again. `--server <url>` or `KOMPANION_SERVER` skips the
-  question. Release builds suggest `KOMPANION_DEFAULT_SERVER` (set at build time).
+  question. A build can suggest a server: `KOMPANION_DEFAULT_SERVER`, empty by default.
 
 - **Tray icon:** Open / Quit; closing the window hides it to the tray.
 - **Notifications:** Settings > On this device > "Desktop notifications" in the web app;
@@ -18,7 +18,7 @@ second UI to maintain.
   see `release/README.md`. CI (`.forgejo/workflows/desktop.yml`) builds an AppImage and a
   .deb on every change. Locally: `cd desktop && npx @tauri-apps/cli@2 build` (needs
   libwebkit2gtk-4.1-dev and Rust).
-- **Install on a Linux PC (tested on soucouyant, CachyOS + Hyprland, 2026-10-05):**
+- **Install on a Linux PC (tested on CachyOS with Hyprland, 2026-10-05):**
   `desktop/install-linux.sh` builds against the system WebKitGTK (webkit2gtk-4.1) and
   installs the app for your user: `~/.local/bin/kreative-kompanion`, icons and an app-menu
   entry. Add `--autostart` to start it at login. A native build like this suits Arch-based

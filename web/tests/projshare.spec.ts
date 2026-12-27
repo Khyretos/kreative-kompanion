@@ -19,7 +19,7 @@ for (const scheme of ["dark", "light"] as const) {
   test(`the sidebar says who shared a project (${scheme})`, async ({ page }) => {
     await openDemo(page, 1280, 900, scheme);
     await expect(head(page, "p-shared").locator(".shared-chip")).toHaveText("shared by mara");
-    await expect(head(page, "p-3dco").locator(".shared-chip")).toHaveCount(0);
+    await expect(head(page, "p-pad").locator(".shared-chip")).toHaveCount(0);
     await expect(page.locator("#left .shared-chip")).toHaveCount(1);
   });
 }
@@ -55,7 +55,7 @@ test("a viewer reads the chats of a shared project but cannot write", async ({ p
 
 test("the owner adds a member, sees the role, and removes them again", async ({ page }) => {
   await openDemo(page);
-  await head(page, "p-3dco").click();
+  await head(page, "p-pad").click();
   await expect(row(page)).toBeVisible();
   await expect(row(page).locator('[data-member="owner"]')).toContainText("Owner");
   await expect(row(page).locator("[data-member]")).toHaveCount(1);
@@ -75,7 +75,7 @@ test("the owner adds a member, sees the role, and removes them again", async ({ 
 
 test("an unknown name is refused with the server's message and adds nobody", async ({ page }) => {
   await openDemo(page);
-  await head(page, "p-3dco").click();
+  await head(page, "p-pad").click();
   const form = row(page).locator("form.member-add");
   await expect(async () => {
     await form.locator('[name="member"]').fill("nobody");
@@ -89,7 +89,7 @@ test("at 390 px the members row fits and nothing scrolls sideways", async ({ pag
   await openDemo(page, 1280, 900, "light");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('[data-action="pane"][data-pane="left"]').first().click();
-  await head(page, "p-3dco").click();
+  await head(page, "p-pad").click();
   await expect(page.locator(".shell")).toHaveAttribute("data-pane", "right");
   await expect(row(page)).toBeVisible();
   const wide = await page.evaluate(() => {

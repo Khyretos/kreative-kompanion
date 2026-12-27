@@ -233,7 +233,7 @@ pub fn spawn(s: AppState) {
             jobs::round(&s, &now).await;
             // M6-03: coder/artist switch of the A770 (off unless GPU_ROLE_GPU is set).
             role::step(&s, &now).await;
-            // GPU-01: Studio / Gaming / Auto for computers with studio apps (soucouyant).
+            // GPU-01: Studio / Gaming / Auto for computers with studio apps.
             gaming::step(&s, &now).await;
             let changed = {
                 let mut last = LAST.lock().unwrap();

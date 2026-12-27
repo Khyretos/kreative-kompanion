@@ -1,9 +1,9 @@
 # kompanion-gpu-role: switches a shared GPU between coder and artist (M6-03).
-# A systemd USER service of khyretos: that account already owns the OVMS model config
+# A systemd USER service of the account that runs Docker: it already owns the OVMS model config
 # and runs Docker, so the helper adds no new power; the socket takes only a fixed list
 # of commands (see src/main.rs). Install: ./install-user.sh
 [Unit]
-Description=Kompanion GPU role helper (A770 coder/artist switch, fixed commands)
+Description=Kompanion GPU role helper (coder/artist switch, fixed commands)
 After=default.target
 
 [Service]

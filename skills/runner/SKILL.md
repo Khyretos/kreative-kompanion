@@ -1,5 +1,6 @@
 ---
 extends: runner/SKILL
+repos: [kreative-kompanion]
 ---
 4. (2026-10-04) A job waits for the runner's next report, so job latency is the report interval.
    The server answers 1 s while an agent works on that computer (a step in flight, a W2 task

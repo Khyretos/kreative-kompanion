@@ -12,7 +12,7 @@ async function cards(page: Page, scheme: "light" | "dark" = "dark", width = 1280
     await page.addStyleTag({ content: "body.demo::before{display:none!important}" });
     await settled(page);
   }
-  await page.selectOption("#pc-machine", { label: "soucouyant" });
+  await page.selectOption("#pc-machine", { label: "workstation" });
   await page.fill("#prompt", "show me command cards");
   await page.press("#prompt", "Enter");
   await expect(page.locator("#messages details.step-card")).toHaveCount(4);
@@ -42,7 +42,7 @@ test("one header row (type and time together, risk and state on the right) and t
   const line = grep.locator(".step-line");
   await expect(line).toContainText('grep -rn "TODO" src | head -20');
   await expect(line.locator(".hljs-built_in, .hljs-string").first()).toBeVisible();
-  await expect(line.locator(".step-cwd")).toHaveText("…/kees/projects/kk-engine $");
+  await expect(line.locator(".step-cwd")).toHaveText("…/robin/projects/my-engine $");
   await expect(grep.locator(".step-summary")).toHaveCount(0);
   await expect(card(page, "done", 1).locator(".risk-tag")).toHaveText("deletes");
   await expect(card(page, "failed").locator(".risk-tag")).toHaveText("network");
@@ -92,13 +92,13 @@ test("Settings only picks the detail and the model, and says what a click costs"
 test("a long path shows its last parts, the full one on hover", async ({ page }) => {
   await page.goto("/?demo");
   await page.click("button.found-server");
-  await page.selectOption("#pc-machine", { label: "soucouyant" });
+  await page.selectOption("#pc-machine", { label: "workstation" });
   await page.fill("#prompt", "show me every card type");
   await page.press("#prompt", "Enter");
   await page.locator('.pc-action [data-decision="approve"]').first().click();
   const path = page.locator("#messages details.step-card .step-path").first();
-  await expect(path).toHaveText("…/projects/kk-engine/Cargo.toml");
-  await expect(path).toHaveAttribute("title", "/home/kees/projects/kk-engine/Cargo.toml");
+  await expect(path).toHaveText("…/projects/my-engine/Cargo.toml");
+  await expect(path).toHaveAttribute("title", "/home/robin/projects/my-engine/Cargo.toml");
 });
 
 for (const scheme of ["light", "dark"] as const) {

@@ -25,13 +25,13 @@ test("archive from the menu removes the project at once and Undo brings it back"
   await openDemo(page);
   let loads = 0;
   page.on("load", () => { loads++; });
-  await expect(more(page, "p-3dco")).toHaveAttribute("aria-label", "Options for 3dco-plus");
-  await archive(page, "p-3dco");
-  await expect(head(page, "p-3dco")).toHaveCount(0);
+  await expect(more(page, "p-pad")).toHaveAttribute("aria-label", "Options for pad-overlay");
+  await archive(page, "p-pad");
+  await expect(head(page, "p-pad")).toHaveCount(0);
   const toast = page.locator(".toast.project-undo");
-  await expect(toast).toContainText("Archived 3dco-plus");
+  await expect(toast).toContainText("Archived pad-overlay");
   await toast.getByRole("button", { name: "Undo" }).click();
-  await expect(head(page, "p-3dco")).toHaveCount(1);
+  await expect(head(page, "p-pad")).toHaveCount(1);
   await expect(toast).toHaveCount(0);
   await expect(page.locator('#left [data-action="archived-toggle"]')).toHaveCount(0);
   expect(loads).toBe(0);
@@ -40,8 +40,8 @@ test("archive from the menu removes the project at once and Undo brings it back"
 test('"Show archived (N)" shows and hides archived projects, and Unarchive restores one', async ({ page }) => {
   await openDemo(page);
   await expect(page.locator('#left [data-action="archived-toggle"]')).toHaveCount(0);
-  await archive(page, "p-3dco");
-  await archive(page, "p-nohboard");
+  await archive(page, "p-pad");
+  await archive(page, "p-keys");
   const toggle = page.locator('#left [data-action="archived-toggle"]');
   // A folded header with the count; the word does not change when it opens.
   await expect(toggle).toContainText("Archived");
@@ -67,13 +67,13 @@ test('"Show archived (N)" shows and hides archived projects, and Unarchive resto
   // The toggle is remembered on this device.
   expect(await page.evaluate(() => localStorage.getItem("kk-show-archived"))).toBe("1");
   // Unarchive from the menu of an archived project.
-  await more(page, "p-3dco").click();
-  await page.locator('#left .menu [data-action="project-unarchive"][data-id="p-3dco"]').click();
-  await expect(page.locator('#left .project.archived [data-action="project"][data-id="p-3dco"]')).toHaveCount(0);
-  await expect(head(page, "p-3dco")).toHaveCount(1);
+  await more(page, "p-pad").click();
+  await page.locator('#left .menu [data-action="project-unarchive"][data-id="p-pad"]').click();
+  await expect(page.locator('#left .project.archived [data-action="project"][data-id="p-pad"]')).toHaveCount(0);
+  await expect(head(page, "p-pad")).toHaveCount(1);
   await expect(toggle.locator(".nav-meta")).toHaveText("1");
   await toggle.click();
-  await expect(head(page, "p-nohboard")).toHaveCount(0);
+  await expect(head(page, "p-keys")).toHaveCount(0);
 });
 
 test("archived projects leave the all-tasks list and the move-to-project picker", async ({ page }) => {
@@ -88,7 +88,7 @@ test("archived projects leave the all-tasks list and the move-to-project picker"
   await row.locator('[data-action="chat-menu"]').click();
   await row.locator('[data-action="chat-move-open"]').click();
   await expect(row.locator('.submenu [data-action="chat-move"][data-project="p-kk"]')).toHaveCount(0);
-  await expect(row.locator('.submenu [data-action="chat-move"][data-project="p-3dco"]')).toHaveCount(1);
+  await expect(row.locator('.submenu [data-action="chat-move"][data-project="p-pad"]')).toHaveCount(1);
 });
 
 test("an archived project that is open shows an Archived bar with Unarchive", async ({ page }) => {
@@ -129,11 +129,11 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await openDemo(page, 390, 844);
     await page.locator('[data-action="pane"][data-pane="left"]').first().click().catch(() => undefined);
-    const btn = more(page, "p-nohboard");
+    const btn = more(page, "p-keys");
     await expect(btn).toBeVisible();
     const box = await btn.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);
-    await archive(page, "p-nohboard");
+    await archive(page, "p-keys");
     await page.locator('#left [data-action="archived-toggle"]').click();
     await expect(page.locator("#left .project.archived")).toHaveCount(1);
     await expect.poll(() => contrastOf(page, "#left .project.archived .project-name")).toBeGreaterThanOrEqual(4.5);
@@ -145,7 +145,7 @@ for (const scheme of ["light", "dark"] as const) {
   test(`desktop: the archived group stays readable (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await openDemo(page);
-    await archive(page, "p-3dco");
+    await archive(page, "p-pad");
     await page.locator('#left [data-action="archived-toggle"]').click();
     await expect.poll(() => contrastOf(page, "#left .project.archived .project-name")).toBeGreaterThanOrEqual(4.5);
     await expect.poll(() => contrastOf(page, '#left [data-action="archived-toggle"]')).toBeGreaterThanOrEqual(4.5);
@@ -159,7 +159,7 @@ for (const scheme of ["light", "dark"] as const) {
 test("archived rows do not fade in again on a re-render, and keep room for their name", async ({ page }) => {
   await openDemo(page, 390, 844);
   await page.locator('[data-action="pane"][data-pane="left"]').first().click().catch(() => undefined);
-  await archive(page, "p-nohboard");
+  await archive(page, "p-keys");
   await page.locator('#left [data-action="archived-toggle"]').click();
   const row = page.locator("#left .project.archived").first();
   await expect(row).toBeVisible();

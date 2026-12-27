@@ -1,21 +1,17 @@
 # Skills (lessons per role)
 
 Lessons belong to roles, not to models: whichever model fills a role reads that
-role's skills. Every review finding becomes a lesson here, with a test case
-where possible (`tests/` next to the lesson, or a unit test in the code it is
-about). Layout:
+role's skills. There are three places for them:
 
-- `orchestrator/`: planning tasks into steps with a "done when".
-- `worker/rust/`, `worker/web/`: how to write code that passes review here.
-- `worker/cpp-games/`: kk-engine games in C++ (cameras, controllers, assets, testing on soucouyant).
-- `worker/localization/`: translating the website (kk-localize): what to protect, what needs context, what to hold.
-- `worker/docs/`: READMEs, guides and task descriptions: only given facts, keep what you are told to keep.
-- `runner/`: running tools on PCs within the access grants.
-- `shared/`: facts every role needs (house rules, brand, FOSS only).
-- `reviewer/`: what to check, in order.
-- `work-habits.md`: how the reviewer works; the pipeline gives it to every role.
-- `_model-notes/<model>/`: known failure patterns of one model (qwen3, gemma4, gpt-oss), so prompts can
-  guard against them.
+- `general/`: true for any project, any computer and any model. Every installation has these, and every task gets the
+  ones that fit. No names of people, computers, projects or private services.
+- the other folders here: how Kompanion itself is written, tested and released. Each of these cards has
+  `repos: [kreative-kompanion]` in its header, so only a task in Kompanion's own project gets them.
+- your own set-up's private cards, in a folder outside this repo (see Layers).
+
+Inside each: `orchestrator/` (planning, prompts), `worker/<area>/` (how to write the work), `reviewer/` (what to check,
+in order), `runner/` (running tools on computers), `shared/` (facts every role needs) and `_model-notes/<model>/`
+(known slips of one model). `general/work-habits.md` goes to every role.
 
 Each folder has a `SKILL.md`; lessons are numbered and dated, newest last.
 
@@ -38,12 +34,12 @@ These files grow with every review, so models get only what a job needs, and eve
   paths: ["**/*.css"]        # files that make this card relevant (optional)
   effort: high              # optional: the level Auto picks for a task that uses this card (low, medium, high)
   models: [qwen3]            # only for _model-notes; leave out for general cards
+  repos: [my-app]            # optional: only for tasks in a project whose repo, folder or own name (with dashes) is this
   ---
   ```
 
 - `_model-notes/<family>/SKILL.md` holds only quirks of that model family (settings, speed, typical
   slips). A general rule never lives only there.
-- `work-habits.md` goes to every job.
 - Loading (SK-01): `tools/skills/load.py` gives every job `work-habits.md`, `shared/SKILL.md`, the role
   core, the cards the job names in `"skills"` and the model's notes (`MODEL_NOTES`, default `qwen3`),
   then the cards whose `paths` match the job's files or whose `tags` appear in the task, best match
@@ -57,6 +53,8 @@ These files grow with every review, so models get only what a job needs, and eve
   step, and the reviewer gets `reviewer/SKILL` plus every card the steps used. The server reads the
   folder from `KOMPANION_SKILLS` (default `/app/skills`, which the image contains) and the budget
   from `[skills] budget_tokens`, a number or a table per model name with an optional `default`.
+- Edits on the Capabilities page go to the repos in `KOMPANION_SKILLS_REPO` and `KOMPANION_SKILLS_PRIVATE_REPO`, on the
+  forge in `KOMPANION_FORGE_URL`. None of them has a default: until they are set, nothing is sent anywhere.
 - After a review with findings, the reviewer drafts up to 3 lessons for the cards the steps used and
   proposes each in the project thread. Nothing becomes a rule until the user accepts it there (the
   text can be edited first) or dismisses it. Accepted lessons are appended to
@@ -74,14 +72,19 @@ These files grow with every review, so models get only what a job needs, and eve
 2. Kompanion: the rest of `skills/` (Kompanion's own coding lessons);
 3. private: `$KOMPANION_SKILLS_LOCAL` (default `/skills-local`, read-only mount of the setup's own repo).
 
+Layer 2 only counts for a task in Kompanion's own project: the project's git address or its folder ends in
+`kreative-kompanion`. `tools/skills/load.py` counts it always, because it drafts for Kompanion.
+
 A card with the same path in a later layer replaces the earlier one. A card with `overrides: <name>`
-in its header replaces that card's body; `extends: <name>` adds its body after it. Before anything
+in its header replaces that card's body; `extends: <name>` adds its body after it. When an update removes the
+card that a private card names, the private card stays, as a card of its own. Before anything
 goes into `skills/general/`, `tools/skills/privacy_check.py skills/general` must pass (no IPs, home
-paths, emails, or host names from the private layer's `deny-hosts.txt`).
+paths, emails, or host names from the private layer's `deny-hosts.txt`). `tools/ships/check.py` looks at everything
+an installation gets, not only at the cards.
 
 Since SK-03c (2026-10-06) the cards are split: general lessons in `skills/general/`, Kompanion's own in
 the rest of `skills/` (`extends:` cards where a card has parts in both), and the setup's private lessons
-in the `kompas-skills-kees` repo, mounted at `/skills-local` (`KOMPANION_SKILLS_LOCAL_DIR` in `.env`;
+in a repo of its own, mounted at `/skills-local` (`KOMPANION_SKILLS_LOCAL_DIR` in `.env`;
 host tools read `[skills] local` in `kompanion.toml`). `tools/skills/split_layers.py` did the split from
 reviewed tags; new lessons go straight into the right layer.
 

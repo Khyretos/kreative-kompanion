@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// CAP-02 (Kees, 2026-10-07): capabilities cards stylish, no text overflow, equal height per row.
+// CAP-02 (Robin, 2026-10-07): capabilities cards stylish, no text overflow, equal height per row.
 async function openCaps(page: Page): Promise<void> {
   await page.goto("/?demo");
   await page.click("button.found-server");

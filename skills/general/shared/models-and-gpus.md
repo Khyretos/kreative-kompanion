@@ -23,7 +23,7 @@ tags: [ollama, gpu, vram, model, batch, llama]
 
 - llama-server's CPU thread pool spin-waits (`--poll 50` by default) between GPU steps, so a model that is
   100% on the GPU still burned ~3 cores while generating (qwen3:0.6b test: 313% CPU by default, 31% with
-  `-t 1` or `--poll 0`, same tok/s). Idle it uses nothing; a steady job like kk-localize keeps it spinning.
+  `-t 1` or `--poll 0`, same tok/s). Idle it uses nothing; a steady batch job keeps it spinning.
 - Only for models that are fully on the GPU: a partly offloaded model needs its CPU threads.
 
 ## (2026-10-04) VRAM and voice

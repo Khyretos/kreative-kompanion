@@ -1,9 +1,9 @@
 ---
 name: worker/android
-description: The Kompanion Android app (plain Java WebView app with UnifiedPush) and its build container.
+description: Android apps in plain Java: WebView, notifications, UnifiedPush, checking the APK.
 roles: [worker, reviewer]
 tags: [android, java, gradle, unifiedpush, apk]
-paths: ["android/**"]
+paths: ["android/**", "**/AndroidManifest.xml", "**/*.java"]
 ---
 # Worker: Android app
 

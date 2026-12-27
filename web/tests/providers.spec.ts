@@ -71,15 +71,15 @@ test("New project in the sidebar makes a project and opens it; the same name twi
   await page.click("button.found-server");
   await page.click('[data-action="new-project"]');
   await expect(page.locator("#new-project-name")).toBeFocused();
-  await page.fill("#new-project-name", "Medabots");
+  await page.fill("#new-project-name", "Botball");
   await page.selectOption("#new-project-type", "game");
   await page.press("#new-project-name", "Enter");
-  const head = page.locator('#left [data-action="project"]', { hasText: "Medabots" });
+  const head = page.locator('#left [data-action="project"]', { hasText: "Botball" });
   await expect(head).toHaveClass(/active/);
   await expect(head).toBeFocused();
   await expect(page.locator("#new-project-form")).toHaveCount(0);
   await page.click('[data-action="new-project"]');
-  await page.fill("#new-project-name", "medabots");
+  await page.fill("#new-project-name", "botball");
   await page.press("#new-project-name", "Enter");
   await expect(page.locator('#new-project-form [role="alert"]')).toContainText("already have a project");
   await page.click('[data-action="new-project-cancel"]');

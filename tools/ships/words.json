@@ -1,0 +1,72 @@
+{
+  "words": [
+    "8c32e0c8ae733518",
+    "f66c9c389a004217",
+    "585b215ce76d6294",
+    "ff1292caac8072f5",
+    "760348d14eaf8079",
+    "767c46aa07792bda",
+    "627e57831c85e2e4",
+    "5d1ad63ac65361ec",
+    "81b8c19531726b43",
+    "a426a1ab5f2b19fa",
+    "2b62ac015d1c3633",
+    "67795c804f2adf17",
+    "8dfda71eeec5bb79",
+    "626f28dbcf7bd44d"
+  ],
+  "allowed": [
+    {
+      "path": "web/src/api/assets.ts",
+      "word": "8c32e0c8ae733518",
+      "why": "the mark for 'set by hand' in the asset tables; every database has it, so it stays (issue 440)"
+    },
+    {
+      "path": "web/src/api/assets-mock.ts",
+      "word": "8c32e0c8ae733518",
+      "why": "the mark for 'set by hand' in the asset tables; every database has it, so it stays (issue 440)"
+    },
+    {
+      "path": "web/src/views/games.ts",
+      "word": "8c32e0c8ae733518",
+      "why": "the mark for 'set by hand' in the asset tables; every database has it, so it stays (issue 440)"
+    },
+    {
+      "path": "web/src/views/assets.css",
+      "word": "8c32e0c8ae733518",
+      "why": "the mark for 'set by hand' in the asset tables; every database has it, so it stays (issue 440)"
+    },
+    {
+      "path": "server/src/assets/*.rs",
+      "word": "8c32e0c8ae733518",
+      "why": "the mark for 'set by hand' in the asset tables; every database has it, so it stays (issue 440)"
+    },
+    {
+      "path": "server/src/assetcontract.rs",
+      "word": "760348d14eaf8079",
+      "why": "the asset rules of a public game engine, chosen by its name"
+    },
+    {
+      "path": "studio/workflows/*/workflow.toml",
+      "word": "f66c9c389a004217",
+      "why": "on which computer a workflow runs; becomes a rule about the graphics card in the next change"
+    },
+    {
+      "path": "studio/workflows/*/workflow.toml",
+      "word": "585b215ce76d6294",
+      "why": "on which computer a workflow runs; becomes a rule about the graphics card in the next change"
+    },
+    {
+      "path": "web/*.js",
+      "word": "8c32e0c8ae733518",
+      "image": true,
+      "why": "the same mark, in the built app"
+    },
+    {
+      "path": "web/styles.css",
+      "word": "8c32e0c8ae733518",
+      "image": true,
+      "why": "the same mark, in the built app"
+    }
+  ]
+}

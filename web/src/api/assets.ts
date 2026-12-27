@@ -91,7 +91,7 @@ export interface AiProgress {
   lastError: string | null;
 }
 
-/** A game the picks are for: from a game repo (kk-engine) or added by hand ("own"). */
+/** A game the picks are for: from a game repo (such as an engine's) or added by hand ("own"). */
 export interface Game {
   id: number; key: string; name: string; source: string; path: string | null; about: string;
   genre: string; artStyle: string; setting: string;

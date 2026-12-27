@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// CHAT-03b (Kees, 2026-10-07): knowledge collections in the app: upload files, link them to
+// CHAT-03b (Robin, 2026-10-07): knowledge collections in the app: upload files, link them to
 // projects, see how far search by meaning is. Title and badges at a glance, the rest in Details.
 async function openCaps(page: Page): Promise<void> {
   await page.goto("/?demo");
@@ -22,7 +22,7 @@ test("collections show their source, size, meaning search and linked projects at
   const notes = card(page, "Game notes");
   await expect(notes.locator(".chip.state")).toHaveText("uploaded");
   await expect(notes.locator(".task-step")).toContainText("search by meaning ready");
-  await expect(notes.locator(".kn-projects .chip")).toHaveText(["kk-engine"]);
+  await expect(notes.locator(".kn-projects .chip")).toHaveText(["my-engine"]);
   // Details stay closed until asked for.
   await expect(notes.locator("details.kn-more")).not.toHaveAttribute("open", "");
   // The knowledge collections are not listed twice under the asset indexes.
@@ -59,7 +59,7 @@ test("linking a collection to a project shows the project on the card", async ({
   await expect(godot.locator("input.kn-file")).toHaveCount(0);
   await expect(godot.locator(".kn-synced")).toBeVisible();
   await godot.locator('input.kn-project[value="p-kk"]').check();
-  await expect(godot.locator(".kn-projects .chip")).toHaveText(["kk-engine"]);
+  await expect(godot.locator(".kn-projects .chip")).toHaveText(["my-engine"]);
   await godot.locator('input.kn-project[value="p-kk"]').uncheck();
   await expect(godot.locator(".kn-projects .chip")).toHaveCount(0);
 });
@@ -85,7 +85,7 @@ for (const width of [375, 1280]) {
   });
 }
 
-// KNOW-01 (Kees, 2026-10-08): the documents in a collection can be opened and read, not only listed.
+// KNOW-01 (Robin, 2026-10-08): the documents in a collection can be opened and read, not only listed.
 test("a collection's documents open in a reader with a name filter", async ({ page }) => {
   await openCaps(page);
   const c = card(page, "Game notes");

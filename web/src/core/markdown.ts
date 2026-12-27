@@ -9,7 +9,7 @@ import { enhanceMedia, FILE_HREF } from "./media";
 import { SafeHtml } from "./html";
 
 const md = new Marked({ gfm: true, breaks: true, async: false });
-// PASTE-LOG (Kees 10-27): chat text follows Discord here. Indented lines are not code (a pasted
+// PASTE-LOG (10-27): chat text follows Discord here. Indented lines are not code (a pasted
 // traceback indents every other line), and "~~~" does not open a code block (Python marks the
 // failing spot with ~~~^^^ lines). Code blocks are ``` fences only.
 md.use({ tokenizer: {

@@ -3,6 +3,7 @@ name: worker/web/controls
 description: Web controls and markup: overlays that close three ways, buttons in cards and list rows, media with Range.
 roles: [worker, reviewer]
 tags: [modal, dialog, overlay, sheet, button, buttons, media, audio, video, list, row, card]
+repos: [kreative-kompanion]
 ---
 # Worker: web app (vanilla TypeScript): controls
 

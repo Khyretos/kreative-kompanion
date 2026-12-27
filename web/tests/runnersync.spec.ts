@@ -10,13 +10,13 @@ for (const scheme of ["light", "dark"] as const) {
     await page.goto("/?demo");
     await page.click("button.found-server");
     await openDevices(page, "machines");
-    const card = page.locator("ul.machines > li.machine").filter({ hasText: "soucouyant" });
+    const card = page.locator("ul.machines > li.machine").filter({ hasText: "workstation" });
     const button = card.locator('[data-action="update-runner"]');
     await expect(button).toHaveText("Update to 0.6.0");
     const box = await button.boundingBox();
     expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
     // up to date or the server's own card: no button
-    await expect(page.locator("ul.machines > li.machine").filter({ hasText: "kireserver" }).locator('[data-action="update-runner"]')).toHaveCount(0);
+    await expect(page.locator("ul.machines > li.machine").filter({ hasText: "homeserver" }).locator('[data-action="update-runner"]')).toHaveCount(0);
     await button.click();
     await expect(button).toHaveText("Updating…");
     await expect(button).toBeDisabled();

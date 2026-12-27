@@ -11,19 +11,19 @@ import type { DevSettings, TaskState, AdminSettings, DaySummary, MachineStats, C
 const hoursFromNow = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
 const grants: Record<string, GrantView[]> = {
   // ACC-01: a permanent folder grant, a system grant ending soon (root) and one that ended yesterday.
-  soucouyant: [
-    { target: "/home/kees/projects/kompanion", rights: ["read", "write"], grantedBy: "demo", grantedAt: "2026-10-01T10:00:00Z", expires: null },
+  workstation: [
+    { target: "/home/robin/projects/kompanion", rights: ["read", "write"], grantedBy: "demo", grantedAt: "2026-10-01T10:00:00Z", expires: null },
     { target: "system", rights: ["packages", "root"], grantedBy: "demo", grantedAt: hoursFromNow(-21), expires: hoursFromNow(3) },
-    { target: "/home/kees/old-notes", rights: ["read"], grantedBy: "demo", grantedAt: hoursFromNow(-48), expires: hoursFromNow(-24) },
+    { target: "/home/robin/old-notes", rights: ["read"], grantedBy: "demo", grantedAt: hoursFromNow(-48), expires: hoursFromNow(-24) },
   ],
 };
 const actions: PcAction[] = [];
 // AGENTS-01: with ?agents in the address the demo has a chat and a task working, so the tab can be tried.
 let demoAgents: import("./client").AgentInfo[] = typeof location !== "undefined" && new URLSearchParams(location.search).has("agents") ? [
-  { kind: "chat", id: "c-kk", chatId: "c-kk", title: "Debug tooling and tests", project: "kk-engine", machine: "soucouyant", since: new Date(Date.now() - 95_000).toISOString(), state: "working", step: "Run `cargo test --lib 2>&1 | tail -20`", queued: true },
-  { kind: "task", id: "t-demo", chatId: "c-kompanion", title: "Add the Agents tab", project: "Kreative Kompanion", machine: "soucouyant", since: new Date(Date.now() - 600_000).toISOString(), state: "approval", step: "Edit web/src/main.ts", queued: false },
+  { kind: "chat", id: "c-kk", chatId: "c-kk", title: "Debug tooling and tests", project: "my-engine", machine: "workstation", since: new Date(Date.now() - 95_000).toISOString(), state: "working", step: "Run `cargo test --lib 2>&1 | tail -20`", queued: true },
+  { kind: "task", id: "t-demo", chatId: "c-kompanion", title: "Add the Agents tab", project: "Kreative Kompanion", machine: "workstation", since: new Date(Date.now() - 600_000).toISOString(), state: "approval", step: "Edit web/src/main.ts", queued: false },
   // ?agents=card: a card of a running task waits for you.
-  ...(new URLSearchParams(location.search).get("agents") === "card" ? [{ kind: "task" as const, id: "t1", chatId: null, title: "Add a --vk-validation flag and setting", project: "kk-engine", machine: "soucouyant", since: new Date(Date.now() - 20_000).toISOString(), state: "approval" as const, step: "Run `make test`", queued: false }] : []),
+  ...(new URLSearchParams(location.search).get("agents") === "card" ? [{ kind: "task" as const, id: "t1", chatId: null, title: "Add a --vk-validation flag and setting", project: "my-engine", machine: "workstation", since: new Date(Date.now() - 20_000).toISOString(), state: "approval" as const, step: "Run `make test`", queued: false }] : []),
   // ?agents=stuck: one more whose Stop never finishes, to see what a card that keeps "stopping" offers.
   ...(new URLSearchParams(location.search).get("agents") === "stuck" ? [{ kind: "task" as const, id: "t-stuck", chatId: null, title: "A task that does not end", project: "Kreative Kompanion", machine: null, since: new Date(Date.now() - 60_000).toISOString(), state: "working" as const, step: null, queued: false }] : []),
 ] : [];
@@ -31,17 +31,17 @@ const projectAssets: Record<string, import("../views/projectpanel").ProjectAsset
 const emptyDev = (): DevSettings => ({ preset: "", engine: "", build: "", test: "", run: "", deploy: "", screenshots: "", last: {} });
 const DEV_PRESETS: DevSettings[] = [
   { ...emptyDev(), preset: "software", build: "make", test: "make test" },
-  { ...emptyDev(), preset: "game", engine: "kk-engine", build: "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j --target kke_tests starter_game", test: "./build/bin/kke_tests", run: "cd build/bin && xvfb-run -a -s '-screen 0 1280x720x24' timeout 8 ./starter_game; test $? -eq 124", screenshots: "screenshots" },
+  { ...emptyDev(), preset: "game", build: "cmake -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j", test: "ctest --test-dir build --output-on-failure", screenshots: "screenshots" },
 ];
 const devSettings: Record<string, DevSettings> = {};
 // PROJ-OVERVIEW: each project's About text and links (the demo keeps them beside the project list).
 const overviewText: Record<string, { about: string; links: import("./types").ProjectLink[] }> = {
   "p-kk": {
-    about: "A small C++17 engine with a Vulkan renderer, made for Kees's own games.\n\n" +
+    about: "A small C++17 engine with a Vulkan renderer, made for Robin's own games.\n\n" +
       "It keeps the editor, the asset pipeline and the runtime in one repo, so a game can be built and tested from Kompanion. " +
       "The renderer targets desktop Linux and Windows first; consoles are out of scope.\n\n" +
       "## Goals\n\n- Fast iteration: a scene reloads in under a second\n- Tests for every system\n- Screenshots for every visual change",
-    links: [{ label: "Repo", url: "https://git.kreative-kompas.com/khyretos/kk-engine" }],
+    links: [{ label: "Repo", url: "https://git.example.com/robin/my-engine" }],
   },
 };
 const history: AccessEvent[] = [];
@@ -50,9 +50,9 @@ const now = Date.now();
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
 const later = (min: number) => new Date(now + min * 60_000).toISOString();
 let seq = 100;
-/** GPU-01: soucouyant's GPU mode in the demo. */
-let soucouyantMode: import("../views/capabilities").GpuModeName = "auto";
-let soucouyantStopped = false;
+/** GPU-01: workstation's GPU mode in the demo. */
+let workstationMode: import("../views/capabilities").GpuModeName = "auto";
+let workstationStopped = false;
 /** GPU-03: "Studio runs on" in the demo. */
 let studioTarget = "auto";
 /** CHAT-03b: knowledge collections of the demo user. */
@@ -77,9 +77,9 @@ const id = (p: string) => `${p}${++seq}`;
 
 const projects: Project[] = [
   { id: "p-kompanion", name: "Kreative Kompanion", description: "This app", updatedAt: ago(2) },
-  { id: "p-kk", name: "kk-engine", description: "C++17 Vulkan game engine", updatedAt: ago(14) },
-  { id: "p-3dco", name: "3dco-plus", description: "3D controller overlay for streamers", updatedAt: ago(60 * 26) },
-  { id: "p-nohboard", name: "nohboard-qt", description: "Keyboard overlay, Qt", updatedAt: ago(60 * 24 * 4) },
+  { id: "p-kk", name: "my-engine", description: "C++17 Vulkan game engine", updatedAt: ago(14) },
+  { id: "p-pad", name: "pad-overlay", description: "3D controller overlay for streamers", updatedAt: ago(60 * 26) },
+  { id: "p-keys", name: "key-overlay", description: "Keyboard overlay, Qt", updatedAt: ago(60 * 24 * 4) },
 ];
 
 const lessons: Lesson[] = [];
@@ -88,23 +88,23 @@ const chats: Chat[] = [
   { id: "c-kk-2", title: "Renderer performance", projectId: "p-kk", updatedAt: ago(60 * 5) },
   { id: "c-kk-thread", title: "Project thread", projectId: "p-kk", updatedAt: ago(30), thread: true },
   { id: "c-kompanion", title: "First UI draft", projectId: "p-kompanion", updatedAt: ago(2) },
-  { id: "c-3dco", title: "SDL3 port", projectId: "p-3dco", updatedAt: ago(60 * 26) },
-  { id: "c-nohboard", title: "Wayland input capture", projectId: "p-nohboard", updatedAt: ago(60 * 24 * 4) },
+  { id: "c-pad", title: "SDL3 port", projectId: "p-pad", updatedAt: ago(60 * 26) },
+  { id: "c-keys", title: "Wayland input capture", projectId: "p-keys", updatedAt: ago(60 * 24 * 4) },
   { id: "c-blender", title: "Blender scene", updatedAt: ago(60 * 24 * 5) },
   { id: "c-sources", title: "Sourced answer", updatedAt: ago(60 * 24 * 6) },
-  { id: "c-modules", title: "Write unit tests for ModuleLoader", projectId: "p-kk", updatedAt: ago(60 * 24 * 7), machineId: "soucouyant" },
+  { id: "c-modules", title: "Write unit tests for ModuleLoader", projectId: "p-kk", updatedAt: ago(60 * 24 * 7), machineId: "workstation" },
   { id: "c-loose", title: "Which local model next?", updatedAt: ago(60 * 3) },
 ];
 
-// FACTS: kk-engine's facts and the "Debug tooling and tests" chat's own; one path fact is flagged.
+// FACTS: my-engine's facts and the "Debug tooling and tests" chat's own; one path fact is flagged.
 const fact = (id: string, scope: { projectId?: string; chatId?: string }, key: string, value: string, kind: FactKind, source: "user" | "assistant", min: number, flagged = false): Fact =>
   ({ id, projectId: scope.projectId ?? null, chatId: scope.chatId ?? null, key, value, kind, source, createdAt: ago(min + 60), updatedAt: ago(min), lastUsedAt: ago(5), flaggedAt: flagged ? ago(30) : null });
 const facts: Fact[] = [
   fact("f1", { projectId: "p-kk" }, "Build command", "cmake --build build -j8", "other", "user", 60 * 24 * 6),
-  fact("f2", { projectId: "p-kk" }, "Engine repo", "/home/kees/projects/kk-engine", "path", "user", 60 * 24 * 9),
+  fact("f2", { projectId: "p-kk" }, "Engine repo", "/home/robin/projects/my-engine", "path", "user", 60 * 24 * 9),
   fact("f3", { projectId: "p-kk" }, "Validation default", "--vk-validation is off in release builds, on in debug.", "text", "assistant", 50),
-  fact("f4", { projectId: "p-kk" }, "Docs", "https://kk-engine.kreative-kompas.com/docs", "url", "assistant", 60 * 24 * 2),
-  fact("f5", { projectId: "p-kk" }, "Shader cache", "/home/kees/.cache/kk-engine/shaders", "path", "assistant", 60 * 24 * 3, true),
+  fact("f4", { projectId: "p-kk" }, "Docs", "https://my-engine.example.com/docs", "url", "assistant", 60 * 24 * 2),
+  fact("f5", { projectId: "p-kk" }, "Shader cache", "/home/robin/.cache/my-engine/shaders", "path", "assistant", 60 * 24 * 3, true),
   fact("f6", { chatId: "c-kk" }, "Benchmark slot", "Tonight 01:00, when the A770 is free", "text", "assistant", 40),
   fact("f7", { chatId: "c-kk" }, "Test runner", "ctest --output-on-failure", "other", "user", 90),
   // FACT-CARD: one of each shape, in the Blender chat.
@@ -113,17 +113,17 @@ const facts: Fact[] = [
   fact("b3", { chatId: "c-blender" }, "Redeploy", "docker compose up -d --no-deps kompanion\ndocker logs -f kompanion", "other", "user", 40),
   fact("b4", { chatId: "c-blender" }, "Scene config", "{\"fps\": 24, \"res\": [1920, 1080]}", "other", "assistant", 45),
   fact("b5", { chatId: "c-blender" }, "Compose", "services:\n  web:\n    image: nginx\n    ports:\n      - 80:80", "other", "user", 50),
-  fact("b6", { chatId: "c-blender" }, "Reminder", "Ask Kees about the licence.\nThen render at night.", "text", "assistant", 55),
+  fact("b6", { chatId: "c-blender" }, "Reminder", "Ask Robin about the licence.\nThen render at night.", "text", "assistant", 55),
 ];
 const sortFacts = (list: Fact[]) => [...list].sort((a, b) => Number(!!b.flaggedAt) - Number(!!a.flaggedAt) || a.key.toLowerCase().localeCompare(b.key.toLowerCase()));
 // CTX-01: the context meter's demo numbers: one chat close to full with a summary, one with room.
 const contexts: Record<string, ChatContext> = {
   "c-kk": { chatId: "c-kk", used: 104_300, window: 128_000, model: "deepseek-chat", summary: {
     messages: 14, at: ago(40),
-    text: "Kees wants a --vk-validation flag (off by default in release builds) and an engine.toml setting.\n- ModuleLoader tests: cover the missing-file and the circular-import cases.\n- README build steps updated (done).\n- Open: benchmark at 1440p needs the GPU; asked when it can run.",
+    text: "Robin wants a --vk-validation flag (off by default in release builds) and an engine.toml setting.\n- ModuleLoader tests: cover the missing-file and the circular-import cases.\n- README build steps updated (done).\n- Open: benchmark at 1440p needs the GPU; asked when it can run.",
   } },
   "c-kk-2": { chatId: "c-kk-2", used: 18_400, window: 128_000, model: "deepseek-chat", summary: null },
-  "c-3dco": { chatId: "c-3dco", used: 123_500, window: 128_000, model: "deepseek-chat", summary: null },
+  "c-pad": { chatId: "c-pad", used: 123_500, window: 128_000, model: "deepseek-chat", summary: null },
 };
 
 const adminSettings: AdminSettings = {
@@ -162,18 +162,18 @@ const messages: Message[] = [
   {
     id: "m2", chatId: "c-kk", author: "orchestrator", at: ago(19),
     text:
-      "I split this into four tasks. Qwen does the work in a container on **soucouyant**, DeepSeek reviews each result before anything touches your repo.\n\n" +
+      "I split this into four tasks. Qwen does the work in a container on **workstation**, DeepSeek reviews each result before anything touches your repo.\n\n" +
       "- Add a `--vk-validation` flag and an `engine.toml` setting\n- Write unit tests for `ModuleLoader`\n- Update the README build steps\n- Benchmark the renderer at 1440p, to check the flag costs nothing when off\n\n" +
       "The benchmark needs the GPU, so I asked you when it can run.",
     taskIds: ["t1", "t2", "t3", "t4"],
   },
   {
     id: "m3", chatId: "c-kk", author: "user", at: ago(15),
-    text: "Good. And what about the SDL3 input port in 3dco-plus, can that run too?",
+    text: "Good. And what about the SDL3 input port in pad-overlay, can that run too?",
   },
   {
     id: "m4", chatId: "c-kk", author: "orchestrator", at: ago(14),
-    text: "That one is in the 3dco-plus project. It is waiting on one choice from you: keep the raw joystick fallback, or rely on SDL3's gamepad mapping only. The card is in the task list.",
+    text: "That one is in the pad-overlay project. It is waiting on one choice from you: keep the raw joystick fallback, or rely on SDL3's gamepad mapping only. The card is in the task list.",
   },
   {
     id: "m5", chatId: "c-kompanion", author: "user", at: ago(3),
@@ -203,7 +203,7 @@ const tasks: Task[] = [
     state: "running", progress: 0.62, step: "Building in the container", role: "worker",
     // COMPACT-UI: a run is going and did something seconds ago (the panel shows it live).
     activeRun: true, lastActivity: new Date(Date.now() - 5_000).toISOString(),
-    model: "Qwen3.5-9B", runner: "soucouyant (Linux)", workspace: "Container · 4 cores · 8 GB",
+    model: "Qwen3.5-9B", runner: "workstation (Linux)", workspace: "Container · 4 cores · 8 GB",
     events: [
       { kind: "step", at: ago(18), text: "Read the code map: Instance.cpp, Config.cpp, main.cpp" },
       { kind: "tool", at: ago(17), tool: "files.write", detail: "src/core/Config.cpp", ok: true },
@@ -212,7 +212,7 @@ const tasks: Task[] = [
       { kind: "tool", at: ago(15), tool: "shell", detail: "cmake --build build -j4", ok: false },
       {
         kind: "call", at: ago(15), call: {
-          id: "call-1", role: "worker", model: "Qwen3.5-9B", provider: "OVMS on kireserver",
+          id: "call-1", role: "worker", model: "Qwen3.5-9B", provider: "OVMS on homeserver",
           reason: "The build failed, so the worker gets the compiler error and the two files it touched.",
           request: {
             system: "You are the worker. Change only the files listed. Answer with a JSON patch.",
@@ -229,7 +229,7 @@ const tasks: Task[] = [
   {
     id: "t2", projectId: "p-kk", title: "Write unit tests for ModuleLoader",
     state: "in_review", progress: 0.9, step: "11 of 11 tests pass", role: "reviewer",
-    model: "DeepSeek", runner: "soucouyant (Linux)", workspace: "Container · 2 cores · 4 GB", chatId: "c-modules", branch: DEMO_BRANCH,
+    model: "DeepSeek", runner: "workstation (Linux)", workspace: "Container · 2 cores · 4 GB", chatId: "c-modules", branch: DEMO_BRANCH,
     // ?demo&tests=none, failed or check: what the route says about its tests.
     ...demoTests(),
     events: [
@@ -242,7 +242,7 @@ const tasks: Task[] = [
   {
     id: "t3", projectId: "p-kk", title: "Update the README build steps",
     state: "done", progress: 1, step: "Merged into branch kompanion/vk-validation", role: "worker",
-    model: "Qwen3.5-9B", runner: "soucouyant (Linux)",
+    model: "Qwen3.5-9B", runner: "workstation (Linux)",
     events: [
       { kind: "diff", at: ago(13), file: "README.md", added: 6, removed: 3 },
       {
@@ -271,11 +271,11 @@ const tasks: Task[] = [
   {
     id: "t4", projectId: "p-kk", title: "Benchmark the renderer at 1440p",
     state: "waiting_resources", progress: 0, step: "Needs the GPU", role: "worker",
-    model: "Qwen3.5-9B", runner: "soucouyant (Linux)", workspace: "Container · 8 cores · 16 GB · GPU",
+    model: "Qwen3.5-9B", runner: "workstation (Linux)", workspace: "Container · 8 cores · 16 GB · GPU",
     events: [{ kind: "step", at: ago(19), text: "Steam is running, so I asked before taking the GPU" }],
     question: {
       kind: "resources",
-      text: "This needs 8 cores, 16 GB and the GPU on soucouyant for about 40 minutes.",
+      text: "This needs 8 cores, 16 GB and the GPU on workstation for about 40 minutes.",
       options: [
         { id: "now", label: "Now" },
         { id: "tonight", label: "Tonight", detail: "01:00", recommended: true },
@@ -284,9 +284,9 @@ const tasks: Task[] = [
     },
   },
   {
-    id: "t5", projectId: "p-3dco", title: "Port the input layer to SDL3",
+    id: "t5", projectId: "p-pad", title: "Port the input layer to SDL3",
     state: "needs_input", progress: 0.3, step: "Waiting for your choice", role: "orchestrator",
-    model: "DeepSeek", runner: "soucouyant (Linux)",
+    model: "DeepSeek", runner: "workstation (Linux)",
     events: [
       { kind: "step", at: ago(60 * 26), text: "Mapped every SDL2 input call (37 call sites)" },
       { kind: "screenshot", at: ago(60 * 26), caption: "Overlay running on SDL3 in the headless workspace" },
@@ -301,15 +301,15 @@ const tasks: Task[] = [
     },
   },
   {
-    id: "t7", projectId: "p-nohboard", title: "Install Qt 6.8 build dependencies",
+    id: "t7", projectId: "p-keys", title: "Install Qt 6.8 build dependencies",
     state: "needs_input", progress: 0.1, step: "Waiting for your approval", role: "worker",
-    model: "Qwen3.5-9B", runner: "soucouyant (Linux)",
+    model: "Qwen3.5-9B", runner: "workstation (Linux)",
     events: [{ kind: "step", at: ago(40), text: "CMake needs Qt6::WaylandClient, which is not installed" }],
     question: {
       kind: "approval",
       text: "Run this command on your own system (not in a container)?",
       action: {
-        machine: "soucouyant (Linux)", cwd: "~/development/nohboard-qt",
+        machine: "workstation (Linux)", cwd: "~/development/key-overlay",
         command: "sudo pacman -S --needed qt6-wayland qt6-tools",
         network: ["mirror.cachyos.org"],
       },
@@ -323,11 +323,11 @@ const tasks: Task[] = [
   {
     id: "t6", projectId: "p-kompanion", title: "Scaffold the Rust server",
     state: "queued", progress: 0, step: "Starts after the UI draft", role: "worker",
-    model: "Qwen3.5-9B", runner: "kireserver", scheduledFor: later(60), events: [],
+    model: "Qwen3.5-9B", runner: "homeserver", scheduledFor: later(60), events: [],
   },
 ];
 // COMPACT-UI: with __kkDemoBoard set (tests, screenshots), a task "in progress" on the Windshift
-// board that Kompanion never ran, as on kireserver; the panel says so instead of pulsing.
+// board that Kompanion never ran, as on homeserver; the panel says so instead of pulsing.
 if ((globalThis as { __kkDemoBoard?: boolean }).__kkDemoBoard) {
   tasks.push({ id: "t-board", projectId: "p-kk", title: "Backups and monitoring", state: "running", progress: 0, step: "", role: "worker", model: "",
     updatedAt: new Date(Date.now() - 21 * 86_400_000).toISOString(), activeRun: false, lastActivity: null, events: [] });
@@ -335,7 +335,7 @@ if ((globalThis as { __kkDemoBoard?: boolean }).__kkDemoBoard) {
 
 const providers: ModelProvider[] = [
   {
-    id: "ovms", name: "OVMS on kireserver", kind: "openai-compatible", baseUrl: "https://ai.example.lan/v3", local: true,
+    id: "ovms", name: "OVMS on homeserver", kind: "openai-compatible", baseUrl: "https://ai.example.lan/v3", local: true,
     models: [{ id: "qwen3.5-9b", contextTokens: 32768, contextSource: "detected", contextDetected: 32768, contextFrom: "the server's model list", tokensPerSecond: 38, toolCalls: true, jsonSchema: true, picturesSees: true, picturesSource: "guess" }],
   },
   {
@@ -366,14 +366,14 @@ const overseerPrefs = { name: "Loquendo", interject: true };
 let demoMaxSteps = 10; // AUTO-01
 let demoMaxUploadMb = 0; // CHAT-09
 let demoExplain: import("./types").ExplainPrefs = { on: false, verbose: false }; // CMD-01
-const demoNotify: import("./types").NotificationPrefs = { email: "kees@example.com", onNeedsInput: true, onFailed: true, onDone: false, dailySummary: false,
+const demoNotify: import("./types").NotificationPrefs = { email: "robin@example.com", onNeedsInput: true, onFailed: true, onDone: false, dailySummary: false,
   onApproval: true, mailOn: true, pushOn: true, quietFrom: "", quietTo: "", tzOffset: 0 }; // NOTIFY
-const demoOllama = new URLSearchParams(location.search).get("ollama") === "pc" ? "0.14.2" : null; // PC-MODELS: `/?demo&ollama=pc`: Ollama runs on soucouyant
+const demoOllama = new URLSearchParams(location.search).get("ollama") === "pc" ? "0.14.2" : null; // PC-MODELS: `/?demo&ollama=pc`: Ollama runs on workstation
 const demoCustom: import("./types").CustomProvider[] = []; // PROV-UI
 // MCP-ADD: a program the demo's user allowed on their computer.
 const demoMcp: import("./types").McpServer[] = [{
   id: "mcp-browser", name: "Browser", description: "Opens web pages and clicks", kind: "program", enabled: true, url: "", tokenEnv: null, tokenFile: null,
-  machineId: "soucouyant", machineName: "soucouyant", command: "npx -y @playwright/mcp@latest --headless", folder: null, envFile: null,
+  machineId: "workstation", machineName: "workstation", command: "npx -y @playwright/mcp@latest --headless", folder: null, envFile: null,
 }];
 
 let roles: RoleAssignment[] = [
@@ -385,12 +385,12 @@ let roles: RoleAssignment[] = [
 
 const machines: MachineStats[] = [
   {
-    id: "kireserver", name: "kireserver", isServer: !(globalThis as { __kkDemoNoHost?: boolean }).__kkDemoNoHost, os: "Ubuntu", online: true, cpu: 0.34, ramUsedGb: 41, ramTotalGb: 64,
+    id: "homeserver", name: "homeserver", isServer: !(globalThis as { __kkDemoNoHost?: boolean }).__kkDemoNoHost, os: "Ubuntu", online: true, cpu: 0.34, ramUsedGb: 41, ramTotalGb: 64,
     kompanionShare: 0.12, history: [92, 95, 140, 151, 148, 150, 97, 94, 149, 152, 150, 149],
     gpus: [{ name: "Arc A770", load: 0.71, vramUsedGb: 11.2, vramTotalGb: 16, watts: 162, tempC: 67, use: "Qwen3.5-9B (OVMS)" }],
   },
   {
-    id: "soucouyant", name: "soucouyant", os: "CachyOS", online: true, runnerVersion: "0.5.0", runnerLatest: "0.6.0", ollama: demoOllama, cpu: 0.58, ramUsedGb: 19, ramTotalGb: 32,
+    id: "workstation", name: "workstation", os: "CachyOS", online: true, runnerVersion: "0.5.0", runnerLatest: "0.6.0", ollama: demoOllama, cpu: 0.58, ramUsedGb: 19, ramTotalGb: 32,
     kompanionShare: 0.31, busy: "Steam is running", history: [180, 190, 260, 255, 270, 262, 258, 265, 270, 268, 266, 271],
     gpus: [{ name: "GPU", load: 0.64, vramUsedGb: 6.1, vramTotalGb: 8, watts: 141, tempC: 72, use: "Game (not Kompanion)" }],
   },
@@ -399,13 +399,13 @@ const machines: MachineStats[] = [
     kompanionShare: 0, history: [], gpus: [],
   },
   {
-    id: "desktop-387pphp", name: "DESKTOP-387PPHP", os: "Windows", online: false, cpu: 0, ramUsedGb: 0, ramTotalGb: 32,
+    id: "desktop-7gk2lqm", name: "DESKTOP-7GK2LQM", os: "Windows", online: false, cpu: 0, ramUsedGb: 0, ramTotalGb: 32,
     kompanionShare: 0, history: [], gpus: [],
   },
 ];
 
 const servers: Server[] = [
-  { url: "https://kompanion.home.arpa", name: "kireserver", version: "0.1.0", discovered: true },
+  { url: "https://kompanion.home.arpa", name: "homeserver", version: "0.1.0", discovered: true },
 ];
 
 const replies = [
@@ -420,7 +420,7 @@ const ARTIFACT_HTML = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Medabots</title>
+  <title>Botball</title>
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; background: #1c1329; color: #f4eefc; }
     main { max-width: 32rem; margin: 3rem auto; padding: 0 1rem; }
@@ -430,7 +430,7 @@ const ARTIFACT_HTML = `<!doctype html>
 </head>
 <body>
   <main>
-    <h1>Medabots</h1>
+    <h1>Botball</h1>
     <p>Two bots, four parts each. The weakest part takes the hit.</p>
     <button id="fight">Fight a round</button>
     <p id="log">No rounds yet.</p>
@@ -449,18 +449,18 @@ const ARTIFACT_REPLY = "Here is a first page for the battle rules, and the damag
 
 // PROJECT-SHARING: the members each project's Overview lists (the owner's own projects start with none), and the demo users the add form accepts. ?demo&shared also adds a project mara shared with you as a viewer, with one chat.
 const members: Record<string, import("./types").ProjectMember[]> = {};
-const DEMO_USERS: Record<string, string> = { mara: "u-mara", kees: "u-me" };
+const DEMO_USERS: Record<string, string> = { mara: "u-mara", robin: "u-me" };
 
 if (typeof location !== "undefined" && new URLSearchParams(location.search).has("shared")) {
   projects.push({ id: "p-shared", name: "Mara's shop", description: "Plants and pots", updatedAt: ago(40), role: "viewer", ownerName: "mara" });
   chats.push({ id: "c-shared", title: "Shop plan", projectId: "p-shared", updatedAt: ago(40) });
   messages.push({ id: "m-shared-1", chatId: "c-shared", author: "user", at: ago(41), text: "Which plants sell best?" });
-  members["p-shared"] = [{ userId: "u-me", name: "kees", role: "viewer", you: true }];
+  members["p-shared"] = [{ userId: "u-me", name: "robin", role: "viewer", you: true }];
 }
 
 /** The folders of the demo computer. */
-const DEMO_FOLDERS: Record<string, string[]> = { "/": ["home"], "/home": ["kees"], "/home/kees": ["notes", "projects"], "/home/kees/projects": ["kk-engine", "kompanion"],
-  "/home/kees/projects/kk-engine": ["games", "src"], "/home/kees/projects/kompanion": ["server", "web"], "/home/kees/notes": [] };
+const DEMO_FOLDERS: Record<string, string[]> = { "/": ["home"], "/home": ["robin"], "/home/robin": ["notes", "projects"], "/home/robin/projects": ["my-engine", "kompanion"],
+  "/home/robin/projects/my-engine": ["games", "src"], "/home/robin/projects/kompanion": ["server", "web"], "/home/robin/notes": [] };
 
 export class MockApi implements KompanionApi {
   private listeners = new Set<(ev: ServerEvent) => void>();
@@ -513,7 +513,7 @@ export class MockApi implements KompanionApi {
   }
   async status() {
     const off = (globalThis as { __kkDemoFeatures?: Partial<import("./types").Features> }).__kkDemoFeatures ?? {};
-    return { name: "Kreative Kompanion (demo)", machineName: "kireserver", mcp: ["Web", "Stack Overflow", "Developer docs", ...demoMcp.filter((m) => m.enabled).map((m) => m.name), "History", "Memory"], maxUploadMb: demoMaxUploadMb, overseer: { ...overseerPrefs }, maxSteps: demoMaxSteps, explain: { ...demoExplain }, mcpInfo: { "Stack Overflow": "3.5 million answered programming questions", "Developer docs": "Indexed developer documentation" }, version: "0.1.0", setupNeeded: false, user: "Kees", admin: true, adult: !!(globalThis as { __kkDemoAdult?: boolean }).__kkDemoAdult, theme: "system" as const,
+    return { name: "Kreative Kompanion (demo)", machineName: "homeserver", mcp: ["Web", "Stack Overflow", "Developer docs", ...demoMcp.filter((m) => m.enabled).map((m) => m.name), "History", "Memory"], maxUploadMb: demoMaxUploadMb, overseer: { ...overseerPrefs }, maxSteps: demoMaxSteps, explain: { ...demoExplain }, mcpInfo: { "Stack Overflow": "3.5 million answered programming questions", "Developer docs": "Indexed developer documentation" }, version: "0.1.0", setupNeeded: false, user: "Robin", admin: true, adult: !!(globalThis as { __kkDemoAdult?: boolean }).__kkDemoAdult, theme: "system" as const,
       features: { assets: true, gpus: true, voice: true, windshift: true, ...off } };
   }
   async setup() {}
@@ -714,9 +714,9 @@ export class MockApi implements KompanionApi {
   }
   async accessHistory() { return structuredClone(history); }
   async getAdmin() {
-    // NOTIFY: the demo's mail server comes from the environment, as on kireserver.
+    // NOTIFY: the demo's mail server comes from the environment, as on homeserver.
     return { settings: structuredClone(adminSettings), smtpPasswordSet: true,
-      smtpFromEnv: { host: "mailserver", port: 587, tls: "starttls", user: "info@kreative-kompas.com", from: "Kreative Kompanion <kompanion@kreative-kompas.com>" } };
+      smtpFromEnv: { host: "mailserver", port: 587, tls: "starttls", user: "info@example.com", from: "Kreative Kompanion <kompanion@example.com>" } };
   }
   async webPushKey() { return { key: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4" }; }
   async webPushSubscribe() {}
@@ -779,7 +779,7 @@ export class MockApi implements KompanionApi {
     const where = {
       machine: m ? { id: m.id, name: m.name, online: m.online, os: m.os || null } : null,
       folder,
-      git: m ? { remote: `https://git.kreative-kompas.com/khyretos/${p.name}`, branch: "main", at: ago(5) } : null,
+      git: m ? { remote: `https://git.example.com/robin/${p.name}`, branch: "main", at: ago(5) } : null,
       gitState: m ? ("known" as const) : ("none" as const),
     };
     const covering = m && folder
@@ -818,7 +818,7 @@ export class MockApi implements KompanionApi {
       createdAt: ago(60 * 24 * 30),
       updatedAt: p.updatedAt,
       archivedAt: p.archivedAt ?? null,
-      owner: p.ownerName ?? "kees",
+      owner: p.ownerName ?? "robin",
       role: p.role ?? "owner",
       members: structuredClone(members[projectId] ?? []),
       where,
@@ -1025,11 +1025,11 @@ export class MockApi implements KompanionApi {
       return { at: at(t), usedMib: busy ? 14800 : 12100, reservedMib: 15400, watts: busy ? 168 : 42 };
     });
     return [
-      { gpu: "a770", machine: "kireserver", hours, samples,
+      { gpu: "a770", machine: "homeserver", hours, samples,
         jobs: [{ id: "j1", kind: "code", what: "W2 run: initials()", state: "done", startedAt: at(1_200_000), endedAt: at(600_000), error: null },
           { id: "j2", kind: "asset", what: "studio:comfyui:oc sheet", state: "running", startedAt: at(240_000), endedAt: null, error: null }],
         events: [{ at: at(300_000), kind: "role", detail: "coder → artist (comfyui), 3.0 s" }] },
-      { gpu: "a580", machine: "kireserver", hours, samples: samples.map((s) => ({ ...s, usedMib: 900, reservedMib: 0, watts: 12 })), jobs: [], events: [] },
+      { gpu: "a580", machine: "homeserver", hours, samples: samples.map((s) => ({ ...s, usedMib: 900, reservedMib: 0, watts: 12 })), jobs: [], events: [] },
     ];
   }
   async studioTypes() {
@@ -1086,13 +1086,13 @@ export class MockApi implements KompanionApi {
   }
   async setStudioTarget(target: string) {
     studioTarget = target;
-    if (target === "off") { soucouyantMode = "gaming"; soucouyantStopped = true; }
+    if (target === "off") { workstationMode = "gaming"; workstationStopped = true; }
     this.emit({ type: "changed", what: "gpus" });
   }
   async setGpuMode(machine: string, mode: import("../views/capabilities").GpuModeName) {
-    if (machine === "soucouyant") {
-      soucouyantMode = mode;
-      if (mode === "gaming") soucouyantStopped = true;
+    if (machine === "workstation") {
+      workstationMode = mode;
+      if (mode === "gaming") workstationStopped = true;
     }
     this.emit({ type: "changed", what: "gpus" });
   }
@@ -1152,12 +1152,12 @@ export class MockApi implements KompanionApi {
   async getCapabilities() {
     return {
       gpus: [
-        { id: "a770", machine: "kireserver", totalMib: 16384, usedMib: 13210, reservedMib: 15400, otherMib: 0, freeMib: 984, schedulable: true,
+        { id: "a770", machine: "homeserver", totalMib: 16384, usedMib: 13210, reservedMib: 15400, otherMib: 0, freeMib: 984, schedulable: true,
           holdings: [{ name: "Coder", kind: "model", nowMib: 11700, peakMib: 11700, busy: false },
             { name: "Whisper", kind: "model", nowMib: 1700, peakMib: 1700, busy: false }] },
-        { id: "a580", machine: "kireserver", totalMib: 8192, usedMib: 900, reservedMib: 0, otherMib: 900, freeMib: 7292, schedulable: false, holdings: [] },
-        { id: "rx9070", machine: "soucouyant", totalMib: 16304, usedMib: soucouyantStopped ? 400 : 6900, reservedMib: soucouyantStopped ? 0 : 6355, otherMib: 400, freeMib: soucouyantStopped ? 15904 : 9549, schedulable: true,
-          holdings: soucouyantStopped ? [] : [{ name: "ComfyUI (soucouyant)", kind: "app", nowMib: 6355, peakMib: 6355, busy: false }] },
+        { id: "a580", machine: "homeserver", totalMib: 8192, usedMib: 900, reservedMib: 0, otherMib: 900, freeMib: 7292, schedulable: false, holdings: [] },
+        { id: "rx9070", machine: "workstation", totalMib: 16304, usedMib: workstationStopped ? 400 : 6900, reservedMib: workstationStopped ? 0 : 6355, otherMib: 400, freeMib: workstationStopped ? 15904 : 9549, schedulable: true,
+          holdings: workstationStopped ? [] : [{ name: "ComfyUI (workstation)", kind: "app", nowMib: 6355, peakMib: 6355, busy: false }] },
       ],
       workflows: [
         { name: "z-image-turbo", title: "Z-Image Turbo: text to image", description: "Fast 8-step image from a prompt.", studio: null, base: null,
@@ -1171,19 +1171,19 @@ export class MockApi implements KompanionApi {
       ],
       studioTarget: { target: studioTarget, queued: 0, choices: [
         { value: "auto", label: "Automatic", cost: "The studio computer while its studio is on, else the fallback GPU" },
-        { value: "a770", label: "kireserver (a770)", cost: "Coder pauses while it runs" },
-        { value: "rx9070", label: "soucouyant (rx9070)", cost: "" },
+        { value: "a770", label: "homeserver (a770)", cost: "Coder pauses while it runs" },
+        { value: "rx9070", label: "workstation (rx9070)", cost: "" },
         { value: "off", label: "Off", cost: "No studio jobs; the studio apps are stopped" }] },
-      gpuModes: [{ machine: "soucouyant", mode: soucouyantMode, effective: soucouyantMode, gaming: false, appsStopped: soucouyantStopped,
+      gpuModes: [{ machine: "workstation", mode: workstationMode, effective: workstationMode, gaming: false, appsStopped: workstationStopped,
         granted: true, studioAt: ago(4), gpus: ["rx9070"], apps: ["comfyui", "heartmula", "sfx"] }],
       models: [
-        { id: "ovms", name: "OVMS on kireserver", local: true, status: "ok" as const, error: null, models: ["Coder", "Whisper"],
+        { id: "ovms", name: "OVMS on homeserver", local: true, status: "ok" as const, error: null, models: ["Coder", "Whisper"],
           roles: ["orchestrator: Coder", "reviewer: Coder", "worker: Coder"], lastError: null },
-        { id: "ollama-soucouyant", name: "Ollama on soucouyant", local: true, status: "down" as const, error: "connection refused",
+        { id: "ollama-workstation", name: "Ollama on workstation", local: true, status: "down" as const, error: "connection refused",
           models: [], roles: [], lastError: { text: "connection refused", at: ago(42) } },
       ],
       // Live from the demo's own machines and grants, so the page follows changes made elsewhere.
-      computers: machines.filter((m) => m.id !== "kireserver").map((m) => ({
+      computers: machines.filter((m) => m.id !== "homeserver").map((m) => ({
         id: m.id, name: m.name, online: m.online, lastSeen: new Date().toISOString(),
         grants: (grants[m.id] ?? []).map((g) => ({ target: g.target, rights: [...g.rights], expires: g.expires })),
       })),
@@ -1193,7 +1193,7 @@ export class MockApi implements KompanionApi {
         { name: "shell", description: "Run a command in a folder.", needs: "shell in the folder" },
         { name: "capabilities", description: "What Kompanion can use right now.", needs: "nothing" },
         // CAP-02: long names and text, so the overflow test has something to wrap and clamp.
-        { name: "gpu_apps_status_start_stop_unload_ollama_and_free_the_vram", description: "Start, stop or check a GPU app by its container name (ComfyUI, HeartMuLa, the sound effects app) on a computer with the GPU right, and unload Ollama's models first when a job needs the VRAM: /home/kees/.config/comfyui-rocm/compose.override.yml", needs: "gpu on the computer" },
+        { name: "gpu_apps_status_start_stop_unload_ollama_and_free_the_vram", description: "Start, stop or check a GPU app by its container name (ComfyUI, HeartMuLa, the sound effects app) on a computer with the GPU right, and unload Ollama's models first when a job needs the VRAM: /home/robin/.config/comfyui-rocm/compose.override.yml", needs: "gpu on the computer" },
       ],
       // CHAT-01: two tool servers in the demo, one of them down.
       mcp: [
@@ -1209,7 +1209,7 @@ export class MockApi implements KompanionApi {
         { id: "worker/rust", title: "Worker: Rust", lessons: 37, updated: ago(5), layer: "kompanion" as const, file: "worker/rust/SKILL.md" },
         { id: "worker/web", title: "Worker: web app (vanilla TypeScript)", lessons: 25, updated: ago(90), layer: "kompanion" as const, file: "worker/web/SKILL.md" },
         { id: "shared/colour-themes", title: "Colour themes (this setup)", lessons: 3, updated: ago(200), layer: "private" as const, file: "shared/colour-themes.md" },
-        { id: "shared/theming-brand-kreative-kompas-palette-contrast-and-fonts", title: "Theming: the Kreative Kompas palette, contrast ratios and fonts", lessons: 4, updated: ago(300), layer: "private" as const, file: "shared/theming-brand.md" },
+        { id: "shared/theming-brand-brand-palette-contrast-and-fonts", title: "Theming: the brand palette, contrast ratios and fonts", lessons: 4, updated: ago(300), layer: "private" as const, file: "shared/theming-brand.md" },
       ],
     };
   }
@@ -1231,7 +1231,7 @@ export class MockApi implements KompanionApi {
     return new Blob([b.buffer], { type: "audio/wav" });
   }
   async skillHistory(_layer: string, file: string) {
-    return { commits: [{ sha: "a1b2c3d", message: `skills: edit ${file}`, author: "kees", date: ago(60 * 26) }] };
+    return { commits: [{ sha: "a1b2c3d", message: `skills: edit ${file}`, author: "robin", date: ago(60 * 26) }] };
   }
 
   async saveSkill(_layer: string, _file: string, _text: string, _message: string) { return { commit: "c0ffee1" }; }
@@ -1259,13 +1259,13 @@ export class MockApi implements KompanionApi {
   async listActivity() {
     const now = Date.now();
     return [
-      { at: new Date(now - 120_000).toISOString(), kind: "step", state: "done", text: "Edit hyprland.lua", machineId: "soucouyant", machine: "soucouyant",
-        chatId: "c1", chat: "Hyprland gaps", id: "a1", tool: { tool: "edit_file", path: "/home/kees/.config/hypr/hyprland.lua" },
+      { at: new Date(now - 120_000).toISOString(), kind: "step", state: "done", text: "Edit hyprland.lua", machineId: "workstation", machine: "workstation",
+        chatId: "c1", chat: "Hyprland gaps", id: "a1", tool: { tool: "edit_file", path: "/home/robin/.config/hypr/hyprland.lua" },
         result: "@@ line 12 @@\n-gaps_out = 8\n+gaps_out = 12\n", grant: "allowed once · 10 min · removed after" },
-      { at: new Date(now - 300_000).toISOString(), kind: "step", state: "refused", text: "Read /etc/shadow", machineId: "soucouyant", machine: "soucouyant",
+      { at: new Date(now - 300_000).toISOString(), kind: "step", state: "refused", text: "Read /etc/shadow", machineId: "workstation", machine: "workstation",
         chatId: "c1", chat: "Hyprland gaps", id: "a2", tool: { tool: "read_file", path: "/etc/shadow" }, result: "not granted: read on /etc/shadow", grant: null },
-      { at: new Date(now - 600_000).toISOString(), kind: "grant", text: "system", target: "system", detail: "always allow, 24 h", machineId: "soucouyant", machine: "soucouyant" },
-      { at: new Date(now - 700_000).toISOString(), kind: "refused", text: "/media/development/Software/kk-engine", detail: "shell", machineId: "soucouyant", machine: "soucouyant" },
+      { at: new Date(now - 600_000).toISOString(), kind: "grant", text: "system", target: "system", detail: "always allow, 24 h", machineId: "workstation", machine: "workstation" },
+      { at: new Date(now - 700_000).toISOString(), kind: "refused", text: "/srv/projects/my-engine", detail: "shell", machineId: "workstation", machine: "workstation" },
     ];
   }
   async startTask(taskId: string, machineId: string, _folder?: string, _check?: string, _tests?: boolean, effort?: import("./types").Effort) {
@@ -1317,10 +1317,10 @@ export class MockApi implements KompanionApi {
     const call = (id: string, min: number, tin: number, tout: number, ms: number, prompt: string, response: string): import("./types").TraceCall =>
       ({ kind: "call", id, at: at(min), role: "worker", provider: "ovms", model: "Qwen3.5-9B", tokensIn: tin, tokensOut: tout, ms, error: null, reason: "A step on a computer.", prompt, response });
     const items: import("./types").RunTrace["items"] = [
-      call(`${runId}-c1`, 11, 6_200, 310, 4_100, '[\n  {"role": "user", "content": "Add a --vk-validation flag (off in release builds) and an engine.toml setting."}\n]', '{"tool_calls": [{"function": {"name": "read_file", "arguments": "{\\"path\\": \\"/home/kees/projects/kk-engine/src/config.cpp\\"}"}}]}'),
-      { kind: "step", id: `${runId}-s1`, machineId: "soucouyant", summary: "Read /home/kees/projects/kk-engine/src/config.cpp", state: "done", result: "// engine config\nstruct Config { bool validation = false; };", createdAt: at(10), startedAt: at(10), endedAt: at(10), tool: { tool: "read_file", path: "/home/kees/projects/kk-engine/src/config.cpp" } },
+      call(`${runId}-c1`, 11, 6_200, 310, 4_100, '[\n  {"role": "user", "content": "Add a --vk-validation flag (off in release builds) and an engine.toml setting."}\n]', '{"tool_calls": [{"function": {"name": "read_file", "arguments": "{\\"path\\": \\"/home/robin/projects/my-engine/src/config.cpp\\"}"}}]}'),
+      { kind: "step", id: `${runId}-s1`, machineId: "workstation", summary: "Read /home/robin/projects/my-engine/src/config.cpp", state: "done", result: "// engine config\nstruct Config { bool validation = false; };", createdAt: at(10), startedAt: at(10), endedAt: at(10), tool: { tool: "read_file", path: "/home/robin/projects/my-engine/src/config.cpp" } },
       call(`${runId}-c2`, 9, 7_050, 880, 9_300, '[\n  {"role": "tool", "content": "// engine config\\nstruct Config { bool validation = false; };"}\n]', '{"content": "I will build and run the tests.", "tool_calls": [{"function": {"name": "shell"}}]}'),
-      { kind: "step", id: `${runId}-s2`, machineId: "soucouyant", summary: t.step ?? "Build and test", state: "running", result: null, createdAt: at(8), startedAt: at(8), endedAt: null, tool: { tool: "shell", cwd: "/home/kees/projects/kk-engine", command: "cmake --build build -j && ctest --test-dir build" } },
+      { kind: "step", id: `${runId}-s2`, machineId: "workstation", summary: t.step ?? "Build and test", state: "running", result: null, createdAt: at(8), startedAt: at(8), endedAt: null, tool: { tool: "shell", cwd: "/home/robin/projects/my-engine", command: "cmake --build build -j && ctest --test-dir build" } },
     ];
     return { run: { id: runId, taskId: t.id, title: t.title, project: projects.find((p) => p.id === t.projectId)?.name ?? null, status: "running", startedAt: at(12), endedAt: null }, nowDoing: t.step ?? "", items };
   }
@@ -1384,9 +1384,9 @@ export class MockApi implements KompanionApi {
   async taskChanges(taskId: string, allow: boolean): Promise<import("./types").TaskChanges> {
     const t = this.withCopy(taskId);
     await new Promise((r) => setTimeout(r, 150));
-    const place = { branch: DEMO_BRANCH, folder: "/home/kees/projects/kk-engine", running: t.state === "running", comments: structuredClone(this.comments), review: demoReview(t.state === "running") };
+    const place = { branch: DEMO_BRANCH, folder: "/home/robin/projects/my-engine", running: t.state === "running", comments: structuredClone(this.comments), review: demoReview(t.state === "running") };
     if (!allow && new URLSearchParams(location.search).get("changes") === "allow") return { ...place, needsAllow: true };
-    return { ...place, patch: demoPatchAt(this.filesAt), cut: 0, copy: !this.copyGone, open: this.copyGone ? 0 : this.open, commits: 0, prUrl: this.prUrl, ship: { remote: "origin", base: "main", site: "https://git.example.com", repo: "kees/kk-engine" }, points: this.copyGone ? [] : structuredClone(this.points) };
+    return { ...place, patch: demoPatchAt(this.filesAt), cut: 0, copy: !this.copyGone, open: this.copyGone ? 0 : this.open, commits: 0, prUrl: this.prUrl, ship: { remote: "origin", base: "main", site: "https://git.example.com", repo: "robin/my-engine" }, points: this.copyGone ? [] : structuredClone(this.points) };
   }
   async addTaskComment(taskId: string, c: import("../views/changes").CommentPlace & { body: string }) {
     this.withCopy(taskId);
@@ -1419,8 +1419,8 @@ export class MockApi implements KompanionApi {
     await new Promise((r) => setTimeout(r, 200));
     this.open = 0;
     if (!pr) return { committed: true, pushed: false, made: false, link: null, why: null };
-    if (new URLSearchParams(location.search).get("pr") === "byhand") return { committed: true, pushed: true, made: false, link: `https://git.example.com/kees/kk-engine/compare/main...${DEMO_BRANCH}`, why: "git has no login for that site stored on this computer" };
-    this.prUrl = "https://git.example.com/kees/kk-engine/pulls/7";
+    if (new URLSearchParams(location.search).get("pr") === "byhand") return { committed: true, pushed: true, made: false, link: `https://git.example.com/robin/my-engine/compare/main...${DEMO_BRANCH}`, why: "git has no login for that site stored on this computer" };
+    this.prUrl = "https://git.example.com/robin/my-engine/pulls/7";
     t.state = "done"; t.step = "Done"; t.progress = 1; t.reviewedAt = new Date().toISOString();
     this.emit({ type: "task", task: structuredClone(t) });
     return { committed: true, pushed: true, made: true, link: this.prUrl, why: null };
@@ -1446,11 +1446,11 @@ export class MockApi implements KompanionApi {
     this.emit({ type: "changed", what: "agents" });
     setTimeout(() => { demoAgents = demoAgents.filter((a) => a.id !== chatId); this.emit({ type: "changed", what: "agents" }); }, 600);
   }
-  /** Demo computers: /home/kees and its projects exist, everything else is missing. */
+  /** Demo computers: /home/robin and its projects exist, everything else is missing. */
   async browseFolders(_machineId: string, path: string) {
     await new Promise((r) => setTimeout(r, 150));
-    const p = path.replace(/\/+$/, "") || (path ? "/" : "/home/kees");
-    if (!(p in DEMO_FOLDERS)) throw new Error("soucouyant: that folder is not there.");
+    const p = path.replace(/\/+$/, "") || (path ? "/" : "/home/robin");
+    if (!(p in DEMO_FOLDERS)) throw new Error("workstation: that folder is not there.");
     const at = p === "/" ? "" : p;
     return { path: p, parent: p === "/" ? null : p.slice(0, p.lastIndexOf("/")) || "/", folders: DEMO_FOLDERS[p].map((name) => ({ name, path: `${at}/${name}` })), more: false };
   }
@@ -1460,7 +1460,7 @@ export class MockApi implements KompanionApi {
     const tree = DEMO_FOLDERS;
     const p = path.replace(/\/+$/, "") || "/";
     return p in tree ? { state: "ok" as const, path: p, folders: tree[p], files: 3 }
-      : { state: "missing" as const, path: p, message: `Folder not found on soucouyant: ${p}` };
+      : { state: "missing" as const, path: p, message: `Folder not found on workstation: ${p}` };
   }
   async decideAction(actionId: string, decision: "approve" | "always" | "deny") {
     const a = actions.find((x) => x.id === actionId);
@@ -1512,7 +1512,7 @@ export class MockApi implements KompanionApi {
     let afterReply: (() => void) | undefined;
     if (machineId && /long step/i.test(text)) {
       // Demo of a long command (20 s) that can be stopped.
-      const a = { id: id("a"), chatId, machineId, summary: "Run `cargo build` in /home/kees/projects/kk-engine", tool: { tool: "shell", cwd: "/home/kees/projects/kk-engine", command: "cargo build" },
+      const a = { id: id("a"), chatId, machineId, summary: "Run `cargo build` in /home/robin/projects/my-engine", tool: { tool: "shell", cwd: "/home/robin/projects/my-engine", command: "cargo build" },
         state: "running", result: null, createdAt: new Date(Date.now() + 50).toISOString() } as PcAction & { chatId: string };
       actions.push(a);
       setTimeout(() => this.emit({ type: "changed", what: "actions" }), 100);
@@ -1522,13 +1522,13 @@ export class MockApi implements KompanionApi {
       // Created after the question, so all four sit under the reply; the times are what ran.
       const t0 = Date.now() + 20;
       const done: [string, Record<string, unknown>, string, number][] = [
-        ["Look for TODOs in src", { tool: "shell", cwd: "/home/kees/projects/kk-engine", command: "grep -rn \"TODO\" src | head -20" }, "done", 2],
-        ["Clean the build folder", { tool: "shell", cwd: "/home/kees/projects/kk-engine", command: "rm -rf build/ && mkdir build" }, "done", 1],
-        ["Fetch the latest changes", { tool: "shell", cwd: "/home/kees/projects/kk-engine", command: "git pull --rebase origin main" }, "failed", 4],
+        ["Look for TODOs in src", { tool: "shell", cwd: "/home/robin/projects/my-engine", command: "grep -rn \"TODO\" src | head -20" }, "done", 2],
+        ["Clean the build folder", { tool: "shell", cwd: "/home/robin/projects/my-engine", command: "rm -rf build/ && mkdir build" }, "done", 1],
+        ["Fetch the latest changes", { tool: "shell", cwd: "/home/robin/projects/my-engine", command: "git pull --rebase origin main" }, "failed", 4],
       ];
       done.forEach(([summary, tool, state, secs], k) => actions.push({ id: id("a"), chatId, machineId, summary, tool, state, result: state === "done" ? "src/render.cpp:42: // TODO: batch draws\nexit: 0" : "fatal: could not read from remote\nexit: 1",
         createdAt: new Date(t0 + k).toISOString(), startedAt: new Date(t0 - 60_000 + k * 10_000).toISOString(), endedAt: new Date(t0 - 60_000 + k * 10_000 + secs * 1000).toISOString() } as PcAction & { chatId: string }));
-      actions.push({ id: id("a"), chatId, machineId, summary: "Build and test", tool: { tool: "shell", cwd: "/home/kees/projects/kk-engine", command: "cmake --build build -j && ctest --test-dir build --output-on-failure" },
+      actions.push({ id: id("a"), chatId, machineId, summary: "Build and test", tool: { tool: "shell", cwd: "/home/robin/projects/my-engine", command: "cmake --build build -j && ctest --test-dir build --output-on-failure" },
         state: "running", result: null, createdAt: new Date(t0 + 3).toISOString(), startedAt: new Date(Date.now() - 12_000).toISOString() } as PcAction & { chatId: string });
       afterReply = () => this.emit({ type: "changed", what: "actions" });
     } else if (machineId && /hand this on as a task/i.test(text)) {
@@ -1545,18 +1545,18 @@ export class MockApi implements KompanionApi {
       setTimeout(() => this.emit({ type: "changed", what: "actions" }), 100);
     } else if (machineId && /artifact demo/i.test(text)) {
       // ARTIFACTS: a file the model wrote, with Open on its card.
-      actions.push({ id: id("a"), chatId, machineId, summary: "Write `src/battle.ts`", tool: { tool: "write_file", path: "/home/kees/projects/medabots/src/battle.ts", content: ARTIFACT_TS },
+      actions.push({ id: id("a"), chatId, machineId, summary: "Write `src/battle.ts`", tool: { tool: "write_file", path: "/home/robin/projects/botball/src/battle.ts", content: ARTIFACT_TS },
         state: "done", result: `wrote ${ARTIFACT_TS.length} characters`, createdAt: new Date(Date.now() + 20).toISOString(), startedAt: new Date(Date.now() - 2000).toISOString(), endedAt: new Date(Date.now() - 1500).toISOString() } as PcAction & { chatId: string });
       setTimeout(() => this.emit({ type: "changed", what: "actions" }), 100);
     } else if (machineId && /every card type/i.test(text)) {
       // Demo of every approval card type (readability checks): one pending card each.
       const tools: [string, Record<string, unknown>][] = [
-        ["Read `Cargo.toml`", { tool: "read_file", path: "/home/kees/projects/kk-engine/Cargo.toml" }],
-        ["Edit `src/main.rs`", { tool: "edit_file", path: "/home/kees/projects/kk-engine/src/main.rs" }],
-        ["Run `cargo test` in kk-engine", { tool: "shell", command: "cargo test" }],
+        ["Read `Cargo.toml`", { tool: "read_file", path: "/home/robin/projects/my-engine/Cargo.toml" }],
+        ["Edit `src/main.rs`", { tool: "edit_file", path: "/home/robin/projects/my-engine/src/main.rs" }],
+        ["Run `cargo test` in my-engine", { tool: "shell", command: "cargo test" }],
         ["Download the asset pack", { tool: "shell", command: "curl -LO https://example.org/pack.zip" }],
         ["install htop with paru", { tool: "package", manager: "paru", action: "install", names: ["htop"] }],
-        ["Run `git diff --stat` in kk-engine", { tool: "shell", command: "git diff --stat" }],
+        ["Run `git diff --stat` in my-engine", { tool: "shell", command: "git diff --stat" }],
       ];
       tools.forEach(([summary, tool], k) => actions.push({ id: id("a"), chatId, machineId, summary, tool, needs: k === 4 ? "packages + root" : undefined,
         state: "pending", result: null, createdAt: new Date(Date.now() + k).toISOString() } as PcAction & { chatId: string }));
@@ -1565,7 +1565,7 @@ export class MockApi implements KompanionApi {
       // Demo of a step group: three automatic steps that finish one after another.
       const at = Date.now() + 50;
       for (let k = 0; k < 3; k++) {
-        const a = { id: id("a"), chatId, machineId, summary: `step ${k + 1}: read file ${k + 1}`, tool: { tool: "read_file", path: `/home/kees/f${k + 1}.txt` },
+        const a = { id: id("a"), chatId, machineId, summary: `step ${k + 1}: read file ${k + 1}`, tool: { tool: "read_file", path: `/home/robin/f${k + 1}.txt` },
           state: k === 0 ? "running" : "approved", result: null, createdAt: new Date(at + k).toISOString() } as PcAction & { chatId: string };
         actions.push(a);
         setTimeout(() => { a.state = "running"; this.emit({ type: "changed", what: "actions" }); }, 600 + k * 900);
@@ -1584,12 +1584,12 @@ export class MockApi implements KompanionApi {
     // OVR-01: a canned Overseer answer: a status, two proposed tasks and context for a running task.
     if (chats.find((c) => c.id === chatId)?.overseer) {
       const proposal = { tasks: [
-        { project: "Medabots", projectId: null, title: "Write the battle rules", description: "Turns, parts and damage on one page; done when two bots can fight on paper." },
-        { project: "Medabots", projectId: null, title: "Sketch three robot personalities", description: "Name, temper and fighting style for each." },
-      ], interjections: [{ taskId: "t1", title: "Add a --vk-validation flag and setting", text: "Kees wants the flag off by default in release builds.", sent: overseerPrefs.interject }] };
+        { project: "Botball", projectId: null, title: "Write the battle rules", description: "Turns, parts and damage on one page; done when two bots can fight on paper." },
+        { project: "Botball", projectId: null, title: "Sketch three robot personalities", description: "Name, temper and fighting style for each." },
+      ], interjections: [{ taskId: "t1", title: "Add a --vk-validation flag and setting", text: "Robin wants the flag off by default in release builds.", sent: overseerPrefs.interject }] };
       const reply: Message = { id: id("m"), chatId, author: "orchestrator", at: new Date().toISOString(), text:
-        "**Needs you:** nothing right now.\n\n**Running:** **Add a --vk-validation flag and setting** (62%), building in the container.\n\n**Next:** two queued tasks in kk-engine.\n\nFor Medabots I would start small:\n" +
-        "TASK: Medabots | Write the battle rules | Turns, parts and damage on one page; done when two bots can fight on paper.\nTASK: Medabots | Sketch three robot personalities | Name, temper and fighting style for each.\nINTERJECT: T1 | Kees wants the flag off by default in release builds." +
+        "**Needs you:** nothing right now.\n\n**Running:** **Add a --vk-validation flag and setting** (62%), building in the container.\n\n**Next:** two queued tasks in my-engine.\n\nFor Botball I would start small:\n" +
+        "TASK: Botball | Write the battle rules | Turns, parts and damage on one page; done when two bots can fight on paper.\nTASK: Botball | Sketch three robot personalities | Name, temper and fighting style for each.\nINTERJECT: T1 | Robin wants the flag off by default in release builds." +
         "\n\n:::overseer\n" + JSON.stringify(proposal) };
       setTimeout(() => { messages.push(reply); this.emit({ type: "message", message: structuredClone(reply) }); }, 300);
       return;
@@ -1638,7 +1638,7 @@ export class MockApi implements KompanionApi {
         id: id("t"), projectId: chat.projectId, title: text.length > 60 ? text.slice(0, 57) + "…" : text,
         state: "running", progress: 0.05, step: "Reading the code map", role: "worker", model: "Qwen3.5-9B",
         activeRun: true, lastActivity: new Date().toISOString(),
-        runner: "soucouyant (Linux)", workspace: "Container · 4 cores · 8 GB",
+        runner: "workstation (Linux)", workspace: "Container · 4 cores · 8 GB",
         events: [{ kind: "step", at: new Date().toISOString(), text: "Planned by the orchestrator" }],
       };
       tasks.unshift(task);

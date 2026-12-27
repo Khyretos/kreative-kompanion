@@ -1,4 +1,4 @@
-// IMG-VIEW (Kees 10-27): a picture in the chat opens large in the app (zoom and pan) on a
+// IMG-VIEW (10-27): a picture in the chat opens large in the app (zoom and pan) on a
 // click, instead of downloading it again. Download stays one button away.
 import { mountImage } from "../viewers/image";
 

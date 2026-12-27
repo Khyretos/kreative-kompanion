@@ -60,11 +60,11 @@ test("after the model: a folder, then the first task, and the app opens on it", 
   await page.keyboard.type("projects");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toHaveText("Use a whole path, like /home/you/projects/app or C:\\Users\\you\\app.");
-  await page.getByLabel("Folder", { exact: true }).fill("/home/kees/nowhere");
+  await page.getByLabel("Folder", { exact: true }).fill("/home/robin/nowhere");
   await page.getByRole("button", { name: "Allow this folder" }).click();
   await expect(page.getByRole("alert")).toContainText("Folder not found");
-  await expect(page.getByLabel("Folder", { exact: true })).toHaveValue("/home/kees/nowhere");
-  await page.getByLabel("Folder", { exact: true }).fill("/home/kees/projects/kompanion/");
+  await expect(page.getByLabel("Folder", { exact: true })).toHaveValue("/home/robin/nowhere");
+  await page.getByLabel("Folder", { exact: true }).fill("/home/robin/projects/kompanion/");
   await page.getByRole("button", { name: "Allow this folder" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "What should it do first?" })).toBeVisible();
   await expect(page.getByLabel("First task")).toBeFocused();
@@ -80,7 +80,7 @@ test("after the model: a folder, then the first task, and the app opens on it", 
   await page.keyboard.type("Write a README");
   await page.getByRole("button", { name: "Start" }).click();
   // Not its row on the left: the demo task is done after 2 seconds, and then it leaves that list.
-  await expect(page.locator("#messages")).toContainText("Started Write a README on soucouyant.");
+  await expect(page.locator("#messages")).toContainText("Started Write a README on workstation.");
   await expect(page.locator("h2, h1, h3", { hasText: "Write a README" }).first()).toBeVisible();
 });
 
@@ -102,29 +102,29 @@ test("Browse walks through the folders with the keyboard, and what is open is wh
   await browse.click();
   const list = page.locator(".first-folders");
   await expect(list.getByRole("button")).toHaveText(["Up to /home", "notes", "projects"]);
-  await expect(box).toHaveValue("/home/kees");
+  await expect(box).toHaveValue("/home/robin");
   await expect(browse).toHaveAttribute("aria-expanded", "true");
   await list.getByRole("button", { name: "projects" }).focus();
   await page.keyboard.press("Enter");
-  await expect(list.getByRole("button")).toHaveText(["Up to /home/kees", "kk-engine", "kompanion"]);
+  await expect(list.getByRole("button")).toHaveText(["Up to /home/robin", "my-engine", "kompanion"]);
   await expect(list.getByRole("button").first()).toBeFocused();
   await list.getByRole("button", { name: "kompanion" }).click();
-  await expect(box).toHaveValue("/home/kees/projects/kompanion");
+  await expect(box).toHaveValue("/home/robin/projects/kompanion");
   await browse.click();
   await expect(list).toHaveCount(0);
-  await expect(box).toHaveValue("/home/kees/projects/kompanion");
+  await expect(box).toHaveValue("/home/robin/projects/kompanion");
   // A folder that is not there says so, and what was typed stays.
-  await box.fill("/home/kees/nowhere");
+  await box.fill("/home/robin/nowhere");
   await browse.click();
   await expect(page.getByRole("alert")).toContainText("that folder is not there");
-  await expect(box).toHaveValue("/home/kees/nowhere");
-  await box.fill("/home/kees/projects");
+  await expect(box).toHaveValue("/home/robin/nowhere");
+  await box.fill("/home/robin/projects");
   await browse.click();
-  await list.getByRole("button", { name: "kk-engine" }).click();
-  await expect(box).toHaveValue("/home/kees/projects/kk-engine");
+  await list.getByRole("button", { name: "my-engine" }).click();
+  await expect(box).toHaveValue("/home/robin/projects/my-engine");
   await page.getByRole("button", { name: "Allow this folder" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "What should it do first?" })).toBeVisible();
-  await expect(page.locator(".connect-card code")).toHaveText("/home/kees/projects/kk-engine");
+  await expect(page.locator(".connect-card code")).toHaveText("/home/robin/projects/my-engine");
 });
 
 test("a Windows PC gets its own line, for PowerShell", async ({ page }) => {

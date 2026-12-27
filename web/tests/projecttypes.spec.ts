@@ -6,7 +6,7 @@ async function openDemo(page: Page): Promise<void> {
   await expect(page.locator("#left")).toBeVisible();
 }
 
-/** kk-engine selected: its Tasks tab shows the project panel. */
+/** my-engine selected: its Tasks tab shows the project panel. */
 async function openProject(page: Page): Promise<void> {
   await page.click('[data-action="project"][data-id="p-kk"]');
   await page.click('#right .ov-sec[data-sec="settings"] [data-action="overview-sec"]');
@@ -37,15 +37,15 @@ test.describe("Project types", () => {
     await page.selectOption("#project-type", "programming");
     const form = page.locator("form.project-repo");
     await expect(form).toBeVisible();
-    await form.locator('select[name="machine"]').selectOption({ label: "soucouyant" });
-    await form.locator('input[name="folder"]').fill("/home/kees/projects/kk-engine/");
+    await form.locator('select[name="machine"]').selectOption({ label: "workstation" });
+    await form.locator('input[name="folder"]').fill("/home/robin/projects/my-engine/");
     await form.locator('button[type="submit"]').click();
-    await expect(form.locator('input[name="folder"]')).toHaveValue("/home/kees/projects/kk-engine");
+    await expect(form.locator('input[name="folder"]')).toHaveValue("/home/robin/projects/my-engine");
     // A task of this project starts with that computer and folder.
     await page.locator(".tasks .task-main", { hasText: "Profile shader compile times" }).click();
     const run = page.locator("form.task-run");
-    await expect(run.locator('input[name="folder"]')).toHaveValue("/home/kees/projects/kk-engine");
-    await expect(run.locator('select[name="machine"]')).toHaveValue("soucouyant");
+    await expect(run.locator('input[name="folder"]')).toHaveValue("/home/robin/projects/my-engine");
+    await expect(run.locator('select[name="machine"]')).toHaveValue("workstation");
   });
 
   test("a game project attaches assets from the library and detaches them", async ({ page }) => {
@@ -80,15 +80,15 @@ test.describe("Project settings: build and test (KG-10)", () => {
       await expect(page.locator("form.project-repo")).toBeVisible(); // the same repo form for both types
       await form.locator("#dev-preset").selectOption(type === "game" ? "game" : "software");
       await expect(form.locator('input[name="build"]')).not.toHaveValue("");
-      if (type === "game") await expect(form.locator('input[name="engine"]')).toHaveValue("kk-engine");
+      if (type === "game") await expect(form.locator('input[name="test"]')).toHaveValue("ctest --test-dir build --output-on-failure"); // any engine
       await form.locator('input[name="test"]').fill("make check");
       await form.locator('button[type="submit"]').click();
       await expect(form.locator('input[name="test"]')).toHaveValue("make check");
       // Running needs a computer and folder.
       await expect(form.locator('[data-action="dev-run"][data-kind="test"]')).toBeDisabled();
       const repo = page.locator("form.project-repo");
-      await repo.locator('select[name="machine"]').selectOption({ label: "soucouyant" });
-      await repo.locator('input[name="folder"]').fill("/home/kees/projects/app");
+      await repo.locator('select[name="machine"]').selectOption({ label: "workstation" });
+      await repo.locator('input[name="folder"]').fill("/home/robin/projects/app");
       await repo.locator('button[type="submit"]').click();
       await expect(form.locator('[data-action="dev-run"][data-kind="test"]')).toBeEnabled();
       await form.locator('[data-action="dev-run"][data-kind="test"]').click();

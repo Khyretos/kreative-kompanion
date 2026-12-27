@@ -5,7 +5,7 @@ export type Role = "orchestrator" | "worker" | "reviewer" | "overseer";
 
 export interface ModelProvider {
   id: string;
-  name: string; // "OVMS on kireserver"
+  name: string; // "Ollama on this PC"
   kind: "openai-compatible" | "anthropic";
   baseUrl: string;
   /** PC-MODELS: the paired computer whose Ollama this is (baseUrl is then empty). */
@@ -259,7 +259,7 @@ export interface Task {
   lastActivity?: string | null; // its newest sign of life (run start/end, a call or step of a running run)
   role: Role;
   model: string; // display name of the model doing it
-  runner?: string; // "soucouyant (Linux)"
+  runner?: string; // "my-laptop (Linux)"
   workspace?: string; // "container: rust-1.83, 4 cores, 8 GB"
   scheduledFor?: string;
   description?: string; // markdown: goal, steps, done when

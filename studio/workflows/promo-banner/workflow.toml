@@ -39,7 +39,7 @@ template = "masterpiece, best quality, solo, full body, {value}, simple white ba
 [[param]]
 name = "headline"
 type = "string"
-default = "kk-engine"
+default = "My project"
 node = "20"
 input = "headline"
 

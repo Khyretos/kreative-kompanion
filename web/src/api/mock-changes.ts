@@ -14,24 +14,24 @@ const test = (name: string, i: number): string[] => [
   `    CHECK(loader.count() == ${1 + (i % 3)});`,
   "}",
 ];
-const file = ["#include <catch2/catch_test_macros.hpp>", "", '#include "modules/ModuleLoader.h"', '#include "TempModules.h"', "", "using namespace kke;", "", 'static constexpr auto kSample = "name = audio";', ...CASES.flatMap(test)];
+const file = ["#include <catch2/catch_test_macros.hpp>", "", '#include "modules/ModuleLoader.h"', '#include "TempModules.h"', "", "using namespace engine;", "", 'static constexpr auto kSample = "name = audio";', ...CASES.flatMap(test)];
 
 export const DEMO_PATCH = `diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
 index 3b18e51..a4f0c1d 100644
 --- a/tests/CMakeLists.txt
 +++ b/tests/CMakeLists.txt
 @@ -12,9 +12,10 @@ find_package(Catch2 3 REQUIRED)
- add_executable(kke_tests
+ add_executable(engine_tests
      ConfigTests.cpp
      MathTests.cpp
 +    ModuleLoaderTests.cpp
      SceneTests.cpp
  )
--target_link_libraries(kke_tests PRIVATE Catch2::Catch2WithMain)
-+target_link_libraries(kke_tests PRIVATE kke_modules Catch2::Catch2WithMain)
+-target_link_libraries(engine_tests PRIVATE Catch2::Catch2WithMain)
++target_link_libraries(engine_tests PRIVATE engine_modules Catch2::Catch2WithMain)
 ${" "}
  include(Catch)
- catch_discover_tests(kke_tests)
+ catch_discover_tests(engine_tests)
 diff --git a/tests/ModuleLoaderTests.cpp b/tests/ModuleLoaderTests.cpp
 new file mode 100644
 index 0000000..9f2c7aa
@@ -51,8 +51,8 @@ export const DEMO_BRANCH = "kompanion/write-unit-tests-for-moduleloader-7c21";
 export function demoReview(running: boolean): import("../views/changes").Review | null {
   if (running || new URLSearchParams(location.search).get("review") !== "notes") return null;
   return { round: 3, ok: false, notes: [
-    { file: "tests/CMakeLists.txt", quote: "target_link_libraries(kke_tests PRIVATE kke_modules Catch2::Catch2WithMain)", text: "The task asks for tests only, but this also links a new library. Say why it is needed, or leave it out." },
-    { file: "tests/ModuleLoaderTests.cpp", quote: "using namespace kke;", text: "Use the names you need instead of the whole namespace, as the other tests do." },
+    { file: "tests/CMakeLists.txt", quote: "target_link_libraries(engine_tests PRIVATE engine_modules Catch2::Catch2WithMain)", text: "The task asks for tests only, but this also links a new library. Say why it is needed, or leave it out." },
+    { file: "tests/ModuleLoaderTests.cpp", quote: "using namespace engine;", text: "Use the names you need instead of the whole namespace, as the other tests do." },
     { file: "tests/fixtures/modules/files-that-are-empty/a_module_file_without_any_content_at_all.kkmodule", text: "No test covers a module file that is empty." },
   ] };
 }

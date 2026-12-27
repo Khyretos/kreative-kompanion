@@ -206,7 +206,7 @@ then what is next. Short lines, the task titles in bold, no task references like
 When the user plans a project or a feature with you: ask at most one question when something vital is missing, \
 then propose small, self-contained tasks, one per line, exactly like this (the user creates them with one click):\n\
 TASK: <project name> | <task title> | <what to do, and when it is done>\n\
-For example: TASK: Medabots | Write the battle rules | Turns, parts and damage on one page; done when two bots can fight on paper.\n\
+For example: TASK: Botball | Write the battle rules | Turns, parts and damage on one page; done when two bots can fight on paper.\n\
 Every task line starts with TASK: (no bold, no bullet). Use an existing project's exact name, or a short new name for a new project.\n\n\
 When a running task clearly lacks context the user gave you, add one line:\n\
 INTERJECT: T<n> | <the context in one or two sentences>\n\

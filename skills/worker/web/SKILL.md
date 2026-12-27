@@ -1,5 +1,6 @@
 ---
 extends: worker/web/SKILL
+repos: [kreative-kompanion]
 ---
 1. (2026-10-01) Templates: only the escaping `html` tagged template; nested `html` values and arrays of them are fine. Never `innerHTML`, never `.join("")` on `html` arrays (it escapes the markup).
 2. (2026-10-01) Clicks go through `onAction` with `data-action`; it calls `preventDefault`, so radio buttons and checkboxes must use the `change` event instead of `data-action`.
@@ -12,7 +13,7 @@ extends: worker/web/SKILL
 10. Before you output a file, count the braces of the last function. An extra `}` at the end
     of a module is a syntax error that breaks the whole build. When told to remove one, check
     the last 3 lines of your output.
-11. Never make the user refresh (Kees, standing rule). Every action that changes data
+11. Never make the user refresh. Every action that changes data
     updates the store at once (optimistic), rolls back with an error toast on failure,
     and disables its button with a spinner while pending. Live changes from the server
     arrive over the `/api/events` SSE stream. Each page has a Playwright test that does an
@@ -36,3 +37,5 @@ extends: worker/web/SKILL
 114. (2026-10-07) A `<details>` that must stay open across `mount()` re-renders: read the DOM's open state when rendering; the toggle event is async and lost when the element is replaced first (CHAT-03b).
 118. (2026-10-08) A handler run by `onAction` that returns a Promise must not set `disabled` itself: the busy marker re-enables the button when the Promise settles. Show the result by replacing the button (a chip such as "Created"). A new composer slot must be added to the phone rule `.composer-hint > :not(...)` or it is hidden below 760px (OVR-01).
     Use only icon names that exist in `views/icons.ts`. One small function per template branch.
+
+- Dual Node/browser files (STU-PE1): `(function () { const NS = typeof module === 'object' && module.exports ? null : (globalThis.KKPose = globalThis.KKPose || {}); ... if (NS) NS.<name> = api; else module.exports = api; })();` — register under exactly the name the prompt gives, in both branches.
