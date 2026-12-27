@@ -1,7 +1,9 @@
 """Tests of tools/ships/check.py: it finds a private word in what ships, and only there."""
 
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -42,6 +44,18 @@ class ShipsTest(unittest.TestCase):
         self.assertEqual(found("web/src/a.js", code), ["web/src/a.js:2"])
         code = 'a = "on # jane"  # jane\nb = 1  # jane\n'
         self.assertEqual(found("studio/a.toml", code), ["studio/a.toml:1"])
+
+    def test_a_pattern_starts_no_comment(self):
+        code = 'u.replace(/\\/*$/, "");\nname("jane");\n/* jane */\n'
+        self.assertEqual(found("web/src/a.ts", code), ["web/src/a.ts:2"])
+
+    def test_a_file_name_in_another_script_is_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            os.mkdir(os.path.join(d, "skills"))
+            with open(os.path.join(d, "skills", "é.md"), "w", encoding="utf-8") as f:
+                f.write("x")
+            self.assertEqual(check.shipped(d), ["skills/é.md"])
 
     def test_an_exception_is_for_one_word_in_one_place(self):
         allowed = [{"path": "web/src/api/*.ts", "word": check.digest("jane")}]

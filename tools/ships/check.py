@@ -57,10 +57,13 @@ TESTS = re.compile(
     r"^#\[cfg\(test\)\]\n(?:pub(?:\([a-z]+\))? )?mod \w+\s*\{", re.MULTILINE
 )
 STRING = r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"""
-BLOCK = r"/\*[\s\S]*?\*/"
+# This is no parser: a comment counts only after a space or one of ;,{}() (not inside a pattern like /\/*$/),
+# and what is doubtful is read as text that ships.
+START = r"(?:^|(?<=[\s;,{}()]))"
+BLOCK = START + r"/\*[\s\S]*?\*/"
 COMMENTS = {
-    ".css": re.compile(f"{STRING}|{BLOCK}"),
-    ".rs": re.compile(rf"(?m){STRING}|{BLOCK}|(?:^|(?<=[\s;,{{}}()]))//[^\n]*"),
+    ".css": re.compile(rf"(?m){STRING}|{BLOCK}"),
+    ".rs": re.compile(rf"(?m){STRING}|{BLOCK}|{START}//[^\n]*"),
     ".py": re.compile(rf"(?m){STRING}|(?:^|(?<=\s))#[^\n]*"),
 }
 COMMENTS[".ts"] = COMMENTS[".js"] = COMMENTS[".rs"]
@@ -123,13 +126,13 @@ def shipped(root=ROOT):
             "-C",
             root,
             "ls-files",
-            "-co",
+            "-coz",
             "--exclude-standard",
         ],
         capture_output=True,
         text=True,
         check=True,
-    ).stdout.splitlines()
+    ).stdout.split("\0")
     return [
         f
         for f in files

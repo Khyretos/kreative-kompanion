@@ -42,5 +42,23 @@
     "reason": "True. In .py and .toml a string is matched before a comment as well. Test: test_code_after_a_test_file_and_after_a_star_in_a_string_is_read.",
     "title": "Missed Matches",
     "verdict": "bug"
+  },
+  "0da25086c3dc": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (shipped, -z)",
+    "path": "tools/ships/check.py",
+    "reason": "True. The list is asked with -z, so a name comes as it is. Test: test_a_file_name_in_another_script_is_read.",
+    "title": "Skipped Files",
+    "verdict": "bug"
+  },
+  "fa94df7e8fe8": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (START)",
+    "path": "tools/ships/check.py",
+    "reason": "True. A comment only starts after a space or one of ;,{}() now. Test: test_a_pattern_starts_no_comment.",
+    "title": "Missed Matches",
+    "verdict": "bug"
   }
 }
