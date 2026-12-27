@@ -80,7 +80,7 @@ test.describe("Project settings: build and test (KG-10)", () => {
       await expect(page.locator("form.project-repo")).toBeVisible(); // the same repo form for both types
       await form.locator("#dev-preset").selectOption(type === "game" ? "game" : "software");
       await expect(form.locator('input[name="build"]')).not.toHaveValue("");
-      if (type === "game") await expect(form.locator('input[name="engine"]')).toHaveValue("my-engine");
+      if (type === "game") await expect(form.locator('input[name="test"]')).toHaveValue("ctest --test-dir build --output-on-failure"); // any engine
       await form.locator('input[name="test"]').fill("make check");
       await form.locator('button[type="submit"]').click();
       await expect(form.locator('input[name="test"]')).toHaveValue("make check");

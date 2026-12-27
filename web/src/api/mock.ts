@@ -31,7 +31,7 @@ const projectAssets: Record<string, import("../views/projectpanel").ProjectAsset
 const emptyDev = (): DevSettings => ({ preset: "", engine: "", build: "", test: "", run: "", deploy: "", screenshots: "", last: {} });
 const DEV_PRESETS: DevSettings[] = [
   { ...emptyDev(), preset: "software", build: "make", test: "make test" },
-  { ...emptyDev(), preset: "game", engine: "my-engine", build: "cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j --target engine_tests starter_game", test: "./build/bin/engine_tests", run: "cd build/bin && xvfb-run -a -s '-screen 0 1280x720x24' timeout 8 ./starter_game; test $? -eq 124", screenshots: "screenshots" },
+  { ...emptyDev(), preset: "game", build: "cmake -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j", test: "ctest --test-dir build --output-on-failure", screenshots: "screenshots" },
 ];
 const devSettings: Record<string, DevSettings> = {};
 // PROJ-OVERVIEW: each project's About text and links (the demo keeps them beside the project list).
@@ -78,8 +78,8 @@ const id = (p: string) => `${p}${++seq}`;
 const projects: Project[] = [
   { id: "p-kompanion", name: "Kreative Kompanion", description: "This app", updatedAt: ago(2) },
   { id: "p-kk", name: "my-engine", description: "C++17 Vulkan game engine", updatedAt: ago(14) },
-  { id: "p-3dco", name: "3dco-plus", description: "3D controller overlay for streamers", updatedAt: ago(60 * 26) },
-  { id: "p-nohboard", name: "nohboard-qt", description: "Keyboard overlay, Qt", updatedAt: ago(60 * 24 * 4) },
+  { id: "p-pad", name: "pad-overlay", description: "3D controller overlay for streamers", updatedAt: ago(60 * 26) },
+  { id: "p-keys", name: "key-overlay", description: "Keyboard overlay, Qt", updatedAt: ago(60 * 24 * 4) },
 ];
 
 const lessons: Lesson[] = [];
@@ -88,8 +88,8 @@ const chats: Chat[] = [
   { id: "c-kk-2", title: "Renderer performance", projectId: "p-kk", updatedAt: ago(60 * 5) },
   { id: "c-kk-thread", title: "Project thread", projectId: "p-kk", updatedAt: ago(30), thread: true },
   { id: "c-kompanion", title: "First UI draft", projectId: "p-kompanion", updatedAt: ago(2) },
-  { id: "c-3dco", title: "SDL3 port", projectId: "p-3dco", updatedAt: ago(60 * 26) },
-  { id: "c-nohboard", title: "Wayland input capture", projectId: "p-nohboard", updatedAt: ago(60 * 24 * 4) },
+  { id: "c-pad", title: "SDL3 port", projectId: "p-pad", updatedAt: ago(60 * 26) },
+  { id: "c-keys", title: "Wayland input capture", projectId: "p-keys", updatedAt: ago(60 * 24 * 4) },
   { id: "c-blender", title: "Blender scene", updatedAt: ago(60 * 24 * 5) },
   { id: "c-sources", title: "Sourced answer", updatedAt: ago(60 * 24 * 6) },
   { id: "c-modules", title: "Write unit tests for ModuleLoader", projectId: "p-kk", updatedAt: ago(60 * 24 * 7), machineId: "workstation" },
@@ -123,7 +123,7 @@ const contexts: Record<string, ChatContext> = {
     text: "Robin wants a --vk-validation flag (off by default in release builds) and an engine.toml setting.\n- ModuleLoader tests: cover the missing-file and the circular-import cases.\n- README build steps updated (done).\n- Open: benchmark at 1440p needs the GPU; asked when it can run.",
   } },
   "c-kk-2": { chatId: "c-kk-2", used: 18_400, window: 128_000, model: "deepseek-chat", summary: null },
-  "c-3dco": { chatId: "c-3dco", used: 123_500, window: 128_000, model: "deepseek-chat", summary: null },
+  "c-pad": { chatId: "c-pad", used: 123_500, window: 128_000, model: "deepseek-chat", summary: null },
 };
 
 const adminSettings: AdminSettings = {
@@ -169,11 +169,11 @@ const messages: Message[] = [
   },
   {
     id: "m3", chatId: "c-kk", author: "user", at: ago(15),
-    text: "Good. And what about the SDL3 input port in 3dco-plus, can that run too?",
+    text: "Good. And what about the SDL3 input port in pad-overlay, can that run too?",
   },
   {
     id: "m4", chatId: "c-kk", author: "orchestrator", at: ago(14),
-    text: "That one is in the 3dco-plus project. It is waiting on one choice from you: keep the raw joystick fallback, or rely on SDL3's gamepad mapping only. The card is in the task list.",
+    text: "That one is in the pad-overlay project. It is waiting on one choice from you: keep the raw joystick fallback, or rely on SDL3's gamepad mapping only. The card is in the task list.",
   },
   {
     id: "m5", chatId: "c-kompanion", author: "user", at: ago(3),
@@ -284,7 +284,7 @@ const tasks: Task[] = [
     },
   },
   {
-    id: "t5", projectId: "p-3dco", title: "Port the input layer to SDL3",
+    id: "t5", projectId: "p-pad", title: "Port the input layer to SDL3",
     state: "needs_input", progress: 0.3, step: "Waiting for your choice", role: "orchestrator",
     model: "DeepSeek", runner: "workstation (Linux)",
     events: [
@@ -301,7 +301,7 @@ const tasks: Task[] = [
     },
   },
   {
-    id: "t7", projectId: "p-nohboard", title: "Install Qt 6.8 build dependencies",
+    id: "t7", projectId: "p-keys", title: "Install Qt 6.8 build dependencies",
     state: "needs_input", progress: 0.1, step: "Waiting for your approval", role: "worker",
     model: "Qwen3.5-9B", runner: "workstation (Linux)",
     events: [{ kind: "step", at: ago(40), text: "CMake needs Qt6::WaylandClient, which is not installed" }],
@@ -309,7 +309,7 @@ const tasks: Task[] = [
       kind: "approval",
       text: "Run this command on your own system (not in a container)?",
       action: {
-        machine: "workstation (Linux)", cwd: "~/development/nohboard-qt",
+        machine: "workstation (Linux)", cwd: "~/development/key-overlay",
         command: "sudo pacman -S --needed qt6-wayland qt6-tools",
         network: ["mirror.cachyos.org"],
       },
@@ -399,7 +399,7 @@ const machines: MachineStats[] = [
     kompanionShare: 0, history: [], gpus: [],
   },
   {
-    id: "desktop-387pphp", name: "DESKTOP-387PPHP", os: "Windows", online: false, cpu: 0, ramUsedGb: 0, ramTotalGb: 32,
+    id: "desktop-7gk2lqm", name: "DESKTOP-7GK2LQM", os: "Windows", online: false, cpu: 0, ramUsedGb: 0, ramTotalGb: 32,
     kompanionShare: 0, history: [], gpus: [],
   },
 ];

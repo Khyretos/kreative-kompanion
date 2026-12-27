@@ -216,12 +216,12 @@ pub fn skills() -> Vec<Value> {
 
 /// The skill files a user sees: a card for one repository only shows to who has a project there.
 async fn skills_for(s: &AppState, user_id: &str) -> Vec<Value> {
-    let projects: Vec<(String, Option<String>)> = sqlx::query_as("SELECT repo_git, repo_folder FROM projects WHERE user_id = ?").bind(user_id).fetch_all(&s.db).await.unwrap_or_default();
+    let projects: Vec<(String, Option<String>, String)> = sqlx::query_as("SELECT repo_git, repo_folder, name FROM projects WHERE user_id = ?").bind(user_id).fetch_all(&s.db).await.unwrap_or_default();
     let names: Vec<String> = projects
         .iter()
-        .flat_map(|(git, folder)| {
+        .flat_map(|(git, folder, name)| {
             let git: Value = serde_json::from_str(git).unwrap_or(Value::Null);
-            crate::skills::repo_names(git["remote"].as_str().unwrap_or(""), folder.as_deref().unwrap_or(""))
+            crate::skills::repo_names(git["remote"].as_str().unwrap_or(""), folder.as_deref().unwrap_or(""), name)
         })
         .collect();
     shown(skills(), &names)

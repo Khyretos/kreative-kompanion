@@ -47,10 +47,13 @@ impl<'a> From<&'a PathBuf> for Place<'a> {
     }
 }
 
-/// The names a card's `repos` may use for a project: the last part of its git address and of its folder.
-pub fn repo_names(remote: &str, folder: &str) -> Vec<String> {
+/// The names a card's `repos` may use for a project: the last part of its git address and of its folder, and the project's
+/// own name with dashes ("Kreative Kompanion" is kreative-kompanion), for a project worked on in a folder of another name.
+pub fn repo_names(remote: &str, folder: &str, project: &str) -> Vec<String> {
     let last = |x: &str| x.trim().trim_end_matches(['/', '\\']).rsplit(['/', '\\', ':']).next().unwrap_or("").trim_end_matches(".git").to_string();
     let mut names: Vec<String> = [remote, folder].into_iter().map(last).filter(|n| !n.is_empty()).collect();
+    names.push(project.split_whitespace().collect::<Vec<_>>().join("-"));
+    names.retain(|n| !n.is_empty());
     names.dedup();
     names
 }
@@ -802,9 +805,10 @@ mod tests {
         };
         let all = ("GO\n\nOUR GO".to_string(), "OUR SQL\n\nMY SQL".to_string());
         assert_eq!(bodies(None), all);
-        assert_eq!(bodies(Some(&repo_names("git@forge.example:me/Our-App.git", ""))), all);
-        assert_eq!(bodies(Some(&repo_names("", "/home/me/our-app/"))), all);
-        assert_eq!(bodies(Some(&repo_names("https://forge.example/me/shop", "/srv/shop"))), ("GO".to_string(), String::new()));
+        assert_eq!(bodies(Some(&repo_names("git@forge.example:me/Our-App.git", "", ""))), all);
+        assert_eq!(bodies(Some(&repo_names("", "/home/me/our-app/", ""))), all);
+        assert_eq!(bodies(Some(&repo_names("", "/srv/deploy", "Our App"))), all);
+        assert_eq!(bodies(Some(&repo_names("https://forge.example/me/shop", "/srv/shop", "Shop"))), ("GO".to_string(), String::new()));
         assert_eq!(bodies(Some(&[])), ("GO".to_string(), String::new()));
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&local);

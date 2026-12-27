@@ -5,7 +5,7 @@
 //! as the first argument):
 //!
 //! ```toml
-//! server = "https://kompanion.kreative-kompas.com"
+//! server = "https://kompanion.example.com"
 //! machine_id = "…"                 # from pairing
 //! token_file = "~/.config/kompanion-runner/token"   # file with the token, mode 600
 //! grants_file = "~/.config/kompanion-runner/grants.json"

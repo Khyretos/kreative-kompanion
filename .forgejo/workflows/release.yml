@@ -1,4 +1,4 @@
-# REL-01: release builds, the 3dco+ way (Docker builder image per platform, files copied
+# REL-01: release builds, one way for all (Docker builder image per platform, files copied
 # out with `docker cp`, one Forgejo release per tag). Push a tag `v1.2.3` to publish:
 # Linux binary (tar.gz), AppImage and .deb; Windows setup .exe, portable .exe and .msi;
 # macOS universal .app (zip); the Android APK. "Run workflow" builds everything without

@@ -9,13 +9,13 @@ test("Send to Assets puts a Studio result into a project", async ({ page }) => {
   await expect(run).toBeVisible();
   const send = run.locator("details.studio-send");
   await send.locator("summary").click();
-  await expect(send.locator('[data-action="studio-send"]')).toHaveText(["Kreative Kompanion", "my-engine", "3dco-plus", "nohboard-qt"]);
+  await expect(send.locator('[data-action="studio-send"]')).toHaveText(["Kreative Kompanion", "my-engine", "pad-overlay", "key-overlay"]);
   await send.locator('[data-action="studio-send"]', { hasText: "my-engine" }).click();
   await expect(run.locator(".studio-sent")).toHaveText("In Assets: my-engine");
   // Sending it to a second project lists both.
   await run.locator("details.studio-send summary").click();
-  await run.locator('[data-action="studio-send"]', { hasText: "3dco-plus" }).click();
-  await expect(run.locator(".studio-sent")).toHaveText("In Assets: my-engine, 3dco-plus");
+  await run.locator('[data-action="studio-send"]', { hasText: "pad-overlay" }).click();
+  await expect(run.locator(".studio-sent")).toHaveText("In Assets: my-engine, pad-overlay");
 });
 
 test("An asset made in the Studio shows where it came from", async ({ page }) => {

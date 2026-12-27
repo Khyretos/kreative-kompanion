@@ -14,7 +14,7 @@ const card = (page: Page, id: string) => page.locator(`section.machine-card[data
 
 test("each computer is a card headed by its name, with its own folder and system forms", async ({ page }) => {
   await openAccess(page);
-  for (const [id, name] of [["homeserver", "homeserver"], ["workstation", "workstation"], ["desktop-387pphp", "DESKTOP-387PPHP"]]) {
+  for (const [id, name] of [["homeserver", "homeserver"], ["workstation", "workstation"], ["desktop-7gk2lqm", "DESKTOP-7GK2LQM"]]) {
     const c = card(page, id);
     await expect(c.getByRole("heading", { level: 3, name })).toBeVisible();
     await expect(c).toHaveAttribute("aria-labelledby", `access-${id}-name`);
@@ -33,13 +33,13 @@ test("each computer is a card headed by its name, with its own folder and system
 
 test("a Windows computer gets a Windows folder example, the others a Linux one", async ({ page }) => {
   await openAccess(page);
-  await expect(card(page, "desktop-387pphp").locator('form[data-id="desktop-387pphp|folder"] input[name="target"]')).toHaveAttribute("placeholder", "C:\\Users\\you\\projects");
+  await expect(card(page, "desktop-7gk2lqm").locator('form[data-id="desktop-7gk2lqm|folder"] input[name="target"]')).toHaveAttribute("placeholder", "C:\\Users\\you\\projects");
   await expect(card(page, "homeserver").locator('form[data-id="homeserver|folder"] input[name="target"]')).toHaveAttribute("placeholder", "/home/you/projects/app");
 });
 
 test("text typed for one computer stays on that computer after a live refresh", async ({ page }) => {
   await openAccess(page);
-  const win = card(page, "desktop-387pphp").locator('form[data-id="desktop-387pphp|folder"]');
+  const win = card(page, "desktop-7gk2lqm").locator('form[data-id="desktop-7gk2lqm|folder"]');
   await win.locator('input[name="target"]').fill("C:\\kk-runner");
   await win.locator('select[name="expires"]').selectOption("");
   // The machines list refreshes every few seconds and re-renders this tab.
@@ -51,7 +51,7 @@ test("text typed for one computer stays on that computer after a live refresh", 
     await expect(card(page, id).locator(`form[data-id="${id}|folder"] select[name="expires"]`)).toHaveValue("24");
     await expect(card(page, id).locator(`form[data-id="${id}|system"] input[name="target"]`)).toHaveValue("system");
   }
-  await expect(card(page, "desktop-387pphp").locator('form[data-id="desktop-387pphp|system"] input[name="target"]')).toHaveValue("system");
+  await expect(card(page, "desktop-7gk2lqm").locator('form[data-id="desktop-7gk2lqm|system"] input[name="target"]')).toHaveValue("system");
 });
 
 for (const scheme of ["dark", "light"] as const) {
@@ -87,7 +87,7 @@ test("cards fit a 390 px phone without sideways scrolling", async ({ page }) => 
   await openAccess(page);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(0);
-  const box = await card(page, "desktop-387pphp").boundingBox();
+  const box = await card(page, "desktop-7gk2lqm").boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
 });

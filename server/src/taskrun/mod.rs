@@ -913,9 +913,10 @@ fn use_rung(r: &mut Run, rung: &crate::config::LadderRung) {
 
 /// The names of the repository a task works in, for the skill cards that only count there.
 async fn repos_of(db: &sqlx::SqlitePool, task_id: &str, folder: &str) -> Vec<String> {
-    let git: Option<String> = sqlx::query_scalar("SELECT p.repo_git FROM tasks t JOIN projects p ON p.id = t.project_id AND p.user_id = t.user_id WHERE t.id = ?").bind(task_id).fetch_optional(db).await.ok().flatten();
+    let row: Option<(Option<String>, String)> = sqlx::query_as("SELECT p.repo_git, p.name FROM tasks t JOIN projects p ON p.id = t.project_id AND p.user_id = t.user_id WHERE t.id = ?").bind(task_id).fetch_optional(db).await.ok().flatten();
+    let (git, name) = row.unwrap_or_default();
     let git: Value = git.and_then(|g| serde_json::from_str(&g).ok()).unwrap_or(Value::Null);
-    crate::skills::repo_names(git["remote"].as_str().unwrap_or(""), copy::users_folder(folder))
+    crate::skills::repo_names(git["remote"].as_str().unwrap_or(""), copy::users_folder(folder), &name)
 }
 
 /// Plans, works the steps and reviews with fix rounds, with the roles the run has now.
