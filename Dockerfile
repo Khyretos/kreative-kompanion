@@ -4,7 +4,7 @@ FROM node:26-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
-COPY LICENSE /LICENSE
+COPY LICENSE /src/LICENSE
 COPY web/ ./
 RUN npm run typecheck && npm run build
 

@@ -1,0 +1,11 @@
+{
+  "aae7f329e8e1": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "Dockerfile (COPY LICENSE /src/LICENSE)",
+    "path": "Dockerfile",
+    "reason": "True. The web app is built in /src/web and reads the licence from the folder above it. The check of a fresh install builds this image.",
+    "title": "Broken Build",
+    "verdict": "bug"
+  }
+}
