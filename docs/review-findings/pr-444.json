@@ -1,0 +1,11 @@
+{
+  "457c4dc310d3": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "server/src/studio/card.rs (by_machine)",
+    "path": "server/src/studio/mod.rs",
+    "reason": "True. Only the cards that can run the workflow count now, in the configured order. Test: a_computer_with_two_cards_has_the_value_of_the_first.",
+    "title": "Wrong VRAM/RAM",
+    "verdict": "bug"
+  }
+}

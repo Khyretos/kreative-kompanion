@@ -109,10 +109,7 @@ pub async fn workflows_json(s: &AppState) -> ApiResult<Vec<Value>> {
             .map(|g| g.id.clone())
             .collect();
         // Kreative Studio looks these up by the computer's name, so that stays, whatever the workflow's own keys are.
-        let by_machine = |map: &std::collections::BTreeMap<String, u64>| -> std::collections::BTreeMap<String, u64> {
-            let own = cards.values().filter_map(|c| Some((c.machine.clone(), *card::pick(map, c)?)));
-            map.iter().map(|(k, v)| (k.clone(), *v)).chain(own).collect()
-        };
+        let able: Vec<&card::Card> = targets.iter().filter_map(|id| cards.get(id)).collect();
         let row = sqlx::query_as::<_, (i64, Option<String>, Option<f64>)>(
             "SELECT COUNT(*), MAX(started_at), AVG((julianday(ended_at) - julianday(started_at)) * 86400.0) FROM studio_run WHERE workflow = ? AND state = 'done'"
         )
@@ -130,8 +127,8 @@ pub async fn workflows_json(s: &AppState) -> ApiResult<Vec<Value>> {
             "models": wf.models,
             "face": wf.face.is_some(),
             "vramMb": wf.vram_mb,
-            "vramByMachine": by_machine(&wf.vram),
-            "ramByMachine": by_machine(&wf.ram),
+            "vramByMachine": card::by_machine(&wf.vram, &able),
+            "ramByMachine": card::by_machine(&wf.ram, &able),
             "ramMb": wf.ram_mb,
             "problems": problems,
             "runnable": runnable,

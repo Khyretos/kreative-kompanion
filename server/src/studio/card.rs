@@ -59,6 +59,19 @@ pub fn pick<'a, T>(map: &'a BTreeMap<String, T>, card: &Card) -> Option<&'a T> {
     map.get(&card.machine).or_else(|| map.get(card.maker.as_deref()?))
 }
 
+/// The values by computer: the workflow's own lines, and for each computer that of its first card in the list.
+pub fn by_machine(map: &BTreeMap<String, u64>, cards: &[&Card]) -> BTreeMap<String, u64> {
+    let mut out = map.clone();
+    let mut done: Vec<&str> = Vec::new();
+    for c in cards {
+        if !done.contains(&c.machine.as_str()) {
+            done.push(&c.machine);
+            out.extend(pick(map, c).map(|v| (c.machine.clone(), *v)));
+        }
+    }
+    out
+}
+
 /// Whether the workflow can run on this card, else why not. What Kompanion doesn't know is no reason to refuse.
 pub fn fits(w: &Workflow, card: &Card) -> Result<(), String> {
     if !w.machines.is_empty() && !w.machines.contains(&card.machine) {
@@ -112,6 +125,15 @@ mod tests {
 
     fn on(maker: &str, gb: u64) -> Card {
         Card { machine: "pc".into(), maker: (!maker.is_empty()).then(|| maker.to_string()), vram_mib: gb * 1024 }
+    }
+
+    #[test]
+    fn a_computer_with_two_cards_has_the_value_of_the_first() {
+        let map = BTreeMap::from([("amd".to_string(), 7000), ("intel".to_string(), 11500)]);
+        assert_eq!(by_machine(&map, &[&on("amd", 16), &on("intel", 16)])["pc"], 7000);
+        assert_eq!(by_machine(&map, &[&on("intel", 16), &on("amd", 16)])["pc"], 11500);
+        // The first card has no line of its own: the workflow's own number counts, not that of the second card.
+        assert_eq!(by_machine(&map, &[&on("nvidia", 16), &on("amd", 16)]).get("pc"), None);
     }
 
     #[test]
