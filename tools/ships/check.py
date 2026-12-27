@@ -101,6 +101,11 @@ def words(line):
     return re.findall(r"[a-z0-9]+", line) + [f"{a} {b}" for a, b in pairs]
 
 
+def exceptions(allowed, image):
+    """Those for the built image ("image": true) say nothing about the sources, and the other way round."""
+    return [a for a in allowed if a.get("image", False) == image]
+
+
 def findings(path, text, hashes, allowed=()):
     out = []
     for number, line in enumerate(without_comments(path, text).splitlines(), 1):
@@ -159,7 +164,9 @@ def main(args):
         return 0
     known = settings()
     hashes = set(known["words"])
-    if args[:1] == ["--folder"]:
+    image = args[:1] == ["--folder"]
+    allowed = exceptions(known["allowed"], image)
+    if image:
         root = args[1]
         files = [
             os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
@@ -175,7 +182,7 @@ def main(args):
         if text is None:
             continue
         seen += 1
-        problems += findings(name, text, hashes, known["allowed"])
+        problems += findings(name, text, hashes, allowed)
     for p in problems:
         print(p)
     if not seen:

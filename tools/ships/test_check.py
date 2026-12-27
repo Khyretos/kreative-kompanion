@@ -75,6 +75,11 @@ class ShipsTest(unittest.TestCase):
         self.assertEqual(len(found("web/src/api/a.ts", '"jane-box"', allowed)), 1)
         self.assertEqual(len(found("web/src/b.ts", '"jane"', allowed)), 1)
 
+    def test_an_exception_for_the_image_is_none_for_the_sources(self):
+        built, source = {"path": "web/*.js", "image": True}, {"path": "web/src/a.ts"}
+        self.assertEqual(check.exceptions([built, source], True), [built])
+        self.assertEqual(check.exceptions([built, source], False), [source])
+
     def test_cards_hold_no_address(self):
         self.assertEqual(len(found("skills/a.md", "ask 10.1.2.3 or a@b.example")), 2)
         self.assertEqual(found("skills/a.md", "127.0.0.1"), [])

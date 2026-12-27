@@ -78,5 +78,14 @@
     "reason": "True. Each language has its own strings now, also over more lines. Test: test_a_string_over_more_lines_is_read_to_its_end.",
     "title": "Multi-line Strings",
     "verdict": "bug"
+  },
+  "8872296e6727": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (exceptions)",
+    "path": "tools/ships/check.py",
+    "reason": "True. An exception for the image counts only with --folder now, and one for the sources only without it. Test: test_an_exception_for_the_image_is_none_for_the_sources.",
+    "title": "Missed Matches",
+    "verdict": "bug"
   }
 }
