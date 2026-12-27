@@ -33,6 +33,12 @@ class ShipsTest(unittest.TestCase):
         self.assertEqual(found("skills/a.md", "// jane"), ["skills/a.md:1"])
         self.assertEqual(found(".env.example", "# jane"), [".env.example:1"])
 
+    def test_code_after_a_test_file_and_after_a_star_in_a_string_is_read(self):
+        rust = '#[cfg(test)]\nmod tests;\nlet a = "jane";\n'
+        self.assertEqual(found("server/src/a.rs", rust), ["server/src/a.rs:3"])
+        code = 'accept("image/*");\nname("jane");\n/* jane */\n'
+        self.assertEqual(found("web/src/a.ts", code), ["web/src/a.ts:2"])
+
     def test_an_exception_is_for_one_word_in_one_place(self):
         allowed = [{"path": "web/src/api/*.ts", "word": check.digest("jane")}]
         self.assertEqual(found("web/src/api/a.ts", '"jane"', allowed), [])

@@ -1,0 +1,28 @@
+{
+  "5d4bcf894ba7": {
+    "by": "kompanion",
+    "checked": true,
+    "path": "server/src/capabilities.rs",
+    "reason": "The column can't be NULL: migration 0132 adds it as `repo_git TEXT NOT NULL DEFAULT ''`, so the row always decodes and a project without a repository gives an empty text.",
+    "title": "Possible Issue",
+    "verdict": "false_positive"
+  },
+  "b520461e3222": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (TESTS)",
+    "path": "tools/ships/check.py",
+    "reason": "True. Only a test module with a body ends the shipped code now; `mod tests;` does not. Test: test_code_after_a_test_file_and_after_a_star_in_a_string_is_read.",
+    "title": "Skipped Code",
+    "verdict": "bug"
+  },
+  "e0652b6d0340": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (COMMENT)",
+    "path": "tools/ships/check.py",
+    "reason": "True. A string is matched before a comment, so \"image/*\" starts none. Test: test_code_after_a_test_file_and_after_a_star_in_a_string_is_read.",
+    "title": "Missed Matches",
+    "verdict": "bug"
+  }
+}

@@ -6,7 +6,8 @@ built program). The words to look for are not in this public repo: words.json ho
 can say "line 12 names one of them" without a list for everybody to read. `check.py --hash WORD` gives the line for a
 new word. A hash of a short word can be guessed by trying; it keeps the words out of sight, it is not a secret.
 
-With --folder DIR it reads every text file in DIR instead, such as the files copied out of a built image."""
+With --folder DIR it reads every text file in DIR instead, such as the files copied out of a built image.
+"""
 
 import fnmatch
 import hashlib
@@ -51,6 +52,17 @@ def digest(word):
     return hashlib.sha256(("kompanion ships " + word).encode()).hexdigest()[:16]
 
 
+# The tests at the end of a Rust file: a module with a body; "mod tests;" names a file of its own.
+TESTS = re.compile(
+    r"^#\[cfg\(test\)\]\n(?:pub(?:\([a-z]+\))? )?mod \w+\s*\{", re.MULTILINE
+)
+STRING = r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')"""
+CSS_COMMENT = re.compile(STRING + r"|/\*[\s\S]*?\*/")
+COMMENT = re.compile(
+    STRING + r"|/\*[\s\S]*?\*/|(?:^|(?<=[\s;,{}()]))//[^\n]*", re.MULTILINE
+)
+
+
 def settings():
     with open(os.path.join(HERE, "words.json"), encoding="utf-8") as f:
         return json.load(f)
@@ -64,10 +76,11 @@ def without_comments(path, text):
 
     if path.endswith((".rs", ".ts", ".js", ".css")):
         if path.endswith(".rs"):
-            text = re.split(r"(?m)^#\[cfg\(test\)\]\n(?:pub(?:\([a-z]+\))? )?mod ", text)[0]
-        text = re.sub(r"(?s)/\*.*?\*/", blank, text)
-        if not path.endswith(".css"):
-            text = re.sub(r"(?m)(?:^|(?<=[\s;,{}()]))//[^\n]*", blank, text)
+            text = TESTS.split(text)[0]
+        # A string is matched first, so that the "/*" in "image/*" starts no comment.
+        text = (CSS_COMMENT if path.endswith(".css") else COMMENT).sub(
+            lambda m: m.group() if m.group(1) else blank(m), text
+        )
     elif path.endswith((".toml", ".py")) and not path.endswith("example.toml"):
         text = re.sub(r"(?m)(?:^|(?<=\s))#[^\n]*", blank, text)
     return text
@@ -102,7 +115,16 @@ def findings(path, text, hashes, allowed=()):
 
 def shipped(root=ROOT):
     files = subprocess.run(
-        ["git", "-c", "safe.directory=*", "-C", root, "ls-files", "-co", "--exclude-standard"],
+        [
+            "git",
+            "-c",
+            "safe.directory=*",
+            "-C",
+            root,
+            "ls-files",
+            "-co",
+            "--exclude-standard",
+        ],
         capture_output=True,
         text=True,
         check=True,
