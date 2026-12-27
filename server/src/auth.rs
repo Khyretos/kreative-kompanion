@@ -200,6 +200,7 @@ pub async fn status(
             None => serde_json::Value::Null,
         },
         "version": env!("CARGO_PKG_VERSION"),
+        "sourceUrl": source_url(std::env::var("KOMPANION_SOURCE_URL").ok().as_deref()),
         // OVR-01: the Overseer's name and whether it may add context to running tasks.
         "overseer": match &user {
             Some(u) => { let (name, interject) = crate::overseer::prefs(&state, &u.id).await; json!({ "name": name, "interject": interject }) }
@@ -241,6 +242,27 @@ pub async fn status(
             "oidc": state.config.oidc.as_ref().map(|o| o.label.clone()),
         },
     })))
+}
+
+/// Where people get the source of the Kompanion they use (AGPL section 13): the project's own page, or the address of whoever
+/// runs a changed version. Anything that is not a web address counts as not set.
+const SOURCE_URL: &str = "https://git.kreative-kompas.com/khyretos/kreative-kompanion";
+
+fn source_url(set: Option<&str>) -> &str {
+    set.map(str::trim).filter(|u| u.starts_with("https://") || u.starts_with("http://")).unwrap_or(SOURCE_URL)
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::{source_url, SOURCE_URL};
+
+    #[test]
+    fn the_source_link_is_the_set_address_or_the_projects_page() {
+        assert_eq!(source_url(Some(" https://example.com/mine ")), "https://example.com/mine");
+        for bad in [None, Some(""), Some("javascript:alert(1)"), Some("example.com")] {
+            assert_eq!(source_url(bad), SOURCE_URL);
+        }
+    }
 }
 
 #[derive(Deserialize)]

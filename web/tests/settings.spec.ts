@@ -76,3 +76,15 @@ test.describe("Settings page on a phone", () => {
     await expect(page.locator(".shell")).toHaveAttribute("data-pane", "left");
   });
 });
+
+test("About names the version and the licence, and links to the source", async ({ page }) => {
+  await page.goto("/?demo");
+  await page.click("button.found-server");
+  await page.click('[data-action="settings"]');
+  const about = page.locator("#about");
+  await expect(about).toContainText("Kreative Kompanion 0.1.0");
+  await expect(about).toContainText("GNU AGPL, version 3 or later");
+  await expect(about.getByRole("link", { name: "Source code" })).toHaveAttribute("href", "https://example.com/kompanion");
+  const licence = await page.request.get((await about.getByRole("link", { name: "Licence" }).getAttribute("href"))!);
+  expect(await licence.text()).toContain("GNU AFFERO GENERAL PUBLIC LICENSE");
+});

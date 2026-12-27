@@ -58,7 +58,7 @@ In progress: the game studio (milestone 6, phases B to D). The plan is in `docs/
 
 ## Parts of the repo
 
-- `server/`: Rust (axum, SQLite), the server and web API. Licence GPL-3.0-or-later.
+- `server/`: Rust (axum, SQLite), the server and web API. Licence AGPL-3.0-or-later.
 - `web/`: the web app, vanilla TypeScript.
 - `desktop/`: the Linux desktop app (Tauri 2).
 - `runner/`: the runner for each PC. Licence MIT. Install: `docs/runner-install.md`.
@@ -66,6 +66,15 @@ In progress: the game studio (milestone 6, phases B to D). The plan is in `docs/
 - `gpu-helper/` and `gpu-role/`: small services that let the server read and switch the GPUs (`gpu-role/README.md`).
 - `skills/`: lessons per role that the models read (`skills/README.md`).
 - `tools/`: the drafting pipeline for the local models (`tools/qwen/pipeline.py`) and optional helpers.
+
+## Licence
+
+Kreative Kompanion is free software. The server and the web app are under the [GNU AGPL, version 3 or later](LICENSE): anyone may use,
+share and change them, and who shares a changed version, or lets others use it over a network, must offer them its source.
+The small programs are under the MIT licence, each with its own `LICENSE` file: `runner/`, `machine-stats/`, `gpu-helper/`, `gpu-role/`
+and `desktop/`. `skills/general/` is under [CC BY-SA 4.0](skills/general/LICENSE). Fonts and icons of others: `docs/third-party-notices.md`.
+
+Do you run a changed Kompanion for other people? Set `KOMPANION_SOURCE_URL` in `.env` to where your source is. Settings shows that link.
 
 ## Deploy
 

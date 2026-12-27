@@ -398,6 +398,7 @@ export interface OverseerPrefs { name: string; interject: boolean }
 export interface ServerStatus {
   name: string;
   version: string;
+  sourceUrl?: string; // where the source of this Kompanion is (AGPL)
   setupNeeded: boolean;
   solo?: boolean; // SOLO-01: no accounts here; without a user the request came from another computer
   firstStart?: boolean; // SOLO-01: this admin has not picked a model yet

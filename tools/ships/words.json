@@ -67,6 +67,11 @@
       "word": "8c32e0c8ae733518",
       "image": true,
       "why": "the same mark, in the built app"
+    },
+    {
+      "path": "*/LICENSE",
+      "word": "8c32e0c8ae733518",
+      "why": "the MIT licence names who holds the copyright"
     }
   ]
 }
