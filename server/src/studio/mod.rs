@@ -88,6 +88,7 @@ async fn list(State(s): State<AppState>) -> ApiResult<Json<Vec<Value>>> {
 
 /// Every workflow with its licences, targets and run numbers (the API and the Capabilities page).
 pub async fn workflows_json(s: &AppState) -> ApiResult<Vec<Value>> {
+    let cards = card::cards(s).await;
     let mut rows: Vec<Value> = Vec::new();
     for (name, result) in workflow::load_all(&s.config.studio.workflows_dir) {
         let wf = match result {
