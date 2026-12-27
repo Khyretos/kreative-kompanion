@@ -60,5 +60,23 @@
     "reason": "True. A comment only starts after a space or one of ;,{}() now. Test: test_a_pattern_starts_no_comment.",
     "title": "Missed Matches",
     "verdict": "bug"
+  },
+  "1fec2576c3cf": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (shipped, encoding)",
+    "path": "tools/ships/check.py",
+    "reason": "True. Git's list is read as UTF-8 on every system.",
+    "title": "Skipped Files",
+    "verdict": "bug"
+  },
+  "dc43b500ef95": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/ships/check.py (RUST, TRIPLE)",
+    "path": "tools/ships/check.py",
+    "reason": "True. Each language has its own strings now, also over more lines. Test: test_a_string_over_more_lines_is_read_to_its_end.",
+    "title": "Multi-line Strings",
+    "verdict": "bug"
   }
 }

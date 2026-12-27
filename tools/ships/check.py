@@ -52,21 +52,25 @@ def digest(word):
     return hashlib.sha256(("kompanion ships " + word).encode()).hexdigest()[:16]
 
 
-# The tests at the end of a Rust file: a module with a body; "mod tests;" names a file of its own.
+# A test module with a body, up to its closing brace; "mod tests;" names a file of its own.
 TESTS = re.compile(
-    r"^#\[cfg\(test\)\]\n(?:pub(?:\([a-z]+\))? )?mod \w+\s*\{", re.MULTILINE
+    r"(?m)^#\[cfg\(test\)\]\n(?:pub(?:\([a-z]+\))? )?mod \w+\s*\{(?:[^\n]*\}$|[\s\S]*?^\})"
 )
-STRING = r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)"""
 # This is no parser: a comment counts only after a space or one of ;,{}() (not inside a pattern like /\/*$/),
 # and what is doubtful is read as text that ships.
 START = r"(?:^|(?<=[\s;,{}()]))"
 BLOCK = START + r"/\*[\s\S]*?\*/"
+QUOTED = r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
+RUST = r"""r#+"[\s\S]*?"#+|"(?:\\[\s\S]|[^"\\])*"|'(?:\\.|[^'\\\n])*'"""
+SCRIPT = QUOTED + r"|`(?:\\[\s\S]|[^`\\])*`"
+TRIPLE = r'"""[\s\S]*?"""' + r"|'{3}[\s\S]*?'{3}|" + QUOTED
 COMMENTS = {
-    ".css": re.compile(rf"(?m){STRING}|{BLOCK}"),
-    ".rs": re.compile(rf"(?m){STRING}|{BLOCK}|{START}//[^\n]*"),
-    ".py": re.compile(rf"(?m){STRING}|(?:^|(?<=\s))#[^\n]*"),
+    ".css": re.compile(rf"(?m)({QUOTED})|{BLOCK}"),
+    ".rs": re.compile(rf"(?m)({RUST})|{BLOCK}|{START}//[^\n]*"),
+    ".ts": re.compile(rf"(?m)({SCRIPT})|{BLOCK}|{START}//[^\n]*"),
+    ".py": re.compile(rf"(?m)({TRIPLE})|(?:^|(?<=\s))#[^\n]*"),
 }
-COMMENTS[".ts"] = COMMENTS[".js"] = COMMENTS[".rs"]
+COMMENTS[".js"] = COMMENTS[".ts"]
 COMMENTS[".toml"] = COMMENTS[".py"]
 
 
@@ -76,13 +80,13 @@ def settings():
 
 
 def without_comments(path, text):
-    """The text with comments blanked and, for Rust, without the tests at its end; line numbers stay."""
+    """The text with comments blanked and, for Rust, without its test modules; line numbers stay."""
 
     def blank(m):
         return re.sub(r"[^\n]", " ", m.group())
 
     if path.endswith(".rs"):
-        text = TESTS.split(text)[0]
+        text = TESTS.sub(blank, text)
     comments = COMMENTS.get(os.path.splitext(path)[1])
     if comments is None or path.endswith("example.toml"):
         return text
@@ -130,7 +134,7 @@ def shipped(root=ROOT):
             "--exclude-standard",
         ],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     ).stdout.split("\0")
     return [
@@ -158,7 +162,7 @@ def main(args):
     if args[:1] == ["--folder"]:
         root = args[1]
         files = [
-            os.path.relpath(os.path.join(d, f), root)
+            os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
             for d, _, fs in os.walk(root)
             for f in fs
         ]

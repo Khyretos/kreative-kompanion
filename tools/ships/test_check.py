@@ -45,6 +45,18 @@ class ShipsTest(unittest.TestCase):
         code = 'a = "on # jane"  # jane\nb = 1  # jane\n'
         self.assertEqual(found("studio/a.toml", code), ["studio/a.toml:1"])
 
+    def test_a_string_over_more_lines_is_read_to_its_end(self):
+        rust = 'let a = "one\n see // jane";\nlet b = r#"a "q"\n // jane"#; // jane\n'
+        self.assertEqual(
+            found("server/src/a.rs", rust), ["server/src/a.rs:2", "server/src/a.rs:4"]
+        )
+        code = 'a = """one\n # jane"""\nb = 1  # jane\n'
+        self.assertEqual(found("studio/a.py", code), ["studio/a.py:2"])
+
+    def test_code_after_a_test_module_is_read(self):
+        rust = '#[cfg(test)]\nmod tests {\n    fn a() { "jane" }\n}\nlet a = "jane";\n'
+        self.assertEqual(found("server/src/a.rs", rust), ["server/src/a.rs:5"])
+
     def test_a_pattern_starts_no_comment(self):
         code = 'u.replace(/\\/*$/, "");\nname("jane");\n/* jane */\n'
         self.assertEqual(found("web/src/a.ts", code), ["web/src/a.ts:2"])
