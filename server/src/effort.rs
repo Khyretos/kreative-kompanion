@@ -55,9 +55,10 @@ impl Effort {
         }
     }
 
+    /// How often a task's result is reviewed at most; between two reviews the worker repairs what the reviewer found.
     pub fn fix_rounds(self) -> usize {
         match self {
-            Effort::Low => 1,
+            Effort::Low => 2,
             Effort::Medium | Effort::High | Effort::Auto => 3,
         }
     }
@@ -150,6 +151,13 @@ mod tests {
         assert_eq!(Effort::tool_rounds(Effort::Medium), 6);
         assert_eq!(Effort::tool_rounds(Effort::High), 10);
         assert_eq!(Effort::tool_rounds(Effort::Auto), 6);
+    }
+
+    #[test]
+    fn a_small_task_gets_one_repair_between_two_reviews() {
+        assert_eq!(Effort::fix_rounds(Effort::Low), 2);
+        assert_eq!(Effort::fix_rounds(Effort::Medium), 3);
+        assert_eq!(Effort::fix_rounds(Effort::High), 3);
     }
 
     #[test]

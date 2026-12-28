@@ -7,7 +7,7 @@
 **Steps**
 
 1. Define four levels, one vocabulary everywhere: Auto (default), Low, Medium, High.
-   - Low: thinking off, at most 2 tool rounds, 1 review round, small skill budget.
+   - Low: thinking off, at most 2 tool rounds, 2 review rounds with one repair between them (1 round until 2026-12-28), small skill budget.
    - Medium: today's behaviour: thinking off, 6 tool rounds, up to 3 fix rounds.
    - High: thinking on, the reviewer also self-checks, 10 tool rounds, larger skill budget.
    - Auto: the orchestrator picks a level per task from the task size and the skills' `effort` front matter, and shows what it picked.
