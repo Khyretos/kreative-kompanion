@@ -1,6 +1,6 @@
 # Nightly test with the real model (TEN-04)
 
-`w2.sh` runs one real task end to end every night: a throwaway Kompanion server from the deployed image (`kreative-kompanion:latest`), on the model server's Docker network, with the worker, orchestrator and reviewer all on the local model; a paired runner; a grant for a copy of the fixture repo `kompanion-w2-demo` at commit 3562395; the task "make the initials test pass"; up to 15 minutes.
+`w2.sh` runs one real task end to end every night: a throwaway Kompanion server from the deployed image (`kreative-kompanion:latest`), on the model server's Docker network, with the worker, orchestrator and reviewer all on the local model; a paired runner, taken from that same image; a grant for a copy of the fixture repo `kompanion-w2-demo` at commit 3562395; the task "make the initials test pass"; up to 15 minutes.
 
 - Pass: the task ends done, `python3 -m unittest` passes in the fixture and no test file changed. A run that edits the tests to pass fails (`"test":"tests-changed"`).
 - Numbers per night: `~/.local/share/kompanion-nightly/<date>.json` (state, test, seconds, model calls).
