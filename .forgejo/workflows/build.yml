@@ -79,6 +79,8 @@ jobs:
         run: sh tools/check-no-kill-command.sh
       - name: Build folders of the jobs (one job in each)
         run: sh tools/test_ci_build_folder.sh
+      - name: What the nightly test says about a task's own copy
+        run: sh tools/test_nightly_judge.sh
       - name: Host installer (HOST-01, stub docker and curl)
         run: sh tools/test_install_host.sh
       - name: Blender MCP server and installer (BLD-01, fake Blender and systemctl)
