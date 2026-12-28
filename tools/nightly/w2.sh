@@ -3,7 +3,7 @@ set -eu
 
 # Settings at the top (overridable from the environment)
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-# .env and dist/ are not in git: take them from the main checkout (also right in a worktree).
+# .env is not in git: take it from the main checkout (also right in a worktree).
 MAIN=$(dirname "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)")
 FIXTURE=${FIXTURE:-$REPO/../kompanion-w2-demo}
 FIXTURE_REV=${FIXTURE_REV:-3562395}
@@ -158,7 +158,14 @@ token_file = "$T/token"
 grants_file = "$T/grants.json"
 EOF
 
-BIN=$(find "$MAIN/dist" -maxdepth 1 -name 'kompanion-runner-*-x86_64-linux-musl' | sort -V | tail -1)
+# The runner that belongs to this server: an older one is refused for tasks with the lock on.
+docker cp -q "$N:/dist" "$T/dist"
+BIN=$(find "$T/dist" -maxdepth 1 -name 'kompanion-runner-*-linux-musl' | sort -V | tail -1)
+[ -n "$BIN" ] || {
+    echo "the image $IMAGE has no Linux runner" >&2
+    exit 1
+}
+echo "runner: $(basename "$BIN")" >&2
 "$BIN" "$T/runner.toml" >"$T/runner.log" 2>&1 &
 RUNNER=$!
 
