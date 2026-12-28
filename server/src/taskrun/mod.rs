@@ -1,7 +1,7 @@
 //! W2: a task runs by itself on a computer, in a folder: the orchestrator plans,
 //! the worker does each step with the computer's tools (steps under a standing
 //! grant run without asking, others wait for an approval card), the check
-//! command runs, and a reviewer reads the result. Up to 3 fix rounds (1 at Low effort), then the
+//! command runs, and a reviewer reads the result. Up to 3 reviews (2 at Low effort) with a repair between them, then the
 //! task needs the user. Everything shows in the task's own chat.
 //! (Claude rewrote the loop after two failed model drafts; parse.rs is the model's.)
 pub mod copy;
@@ -1317,6 +1317,13 @@ mod tests {
         assert_eq!((r.worker.provider_id.as_str(), r.worker.model_id.as_str()), ("anthropic", "claude"));
         assert_eq!(r.orchestrator.model_id, "claude");
         assert_eq!(r.reviewer.model_id, "m");
+        assert_eq!(rounds_for(&r), 1);
+        // A small task: one repair, but never more than the budget or the rung allows.
+        r.effort = crate::effort::Effort::Low;
+        assert_eq!(rounds_for(&r), 1);
+        r.rung_rounds = None;
+        assert_eq!(rounds_for(&r), 2);
+        r.budget = Some(crate::scheduler::Budget { minutes: None, rounds: Some(1), tokens: None });
         assert_eq!(rounds_for(&r), 1);
     }
 
