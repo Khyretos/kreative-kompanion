@@ -5,7 +5,7 @@ title = "Weapon sheet"
 description = "One weapon as a reference sheet from four sides (front, right, back, left) in cells divided by black lines, ready to cut out for a 3D model."
 graph = "graph.json"
 outputs = ["20"]
-machines = ["soucouyant"]
+not_on = ["intel"]
 vram_mb = 10000
 ram_mb = 12000
 

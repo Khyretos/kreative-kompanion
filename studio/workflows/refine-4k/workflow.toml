@@ -3,7 +3,7 @@ title = "Refine: 4K"
 description = "Makes a picture 4K (3840 px on the long side) with 4x-AnimeSharp, nothing redrawn, to hand to an artist."
 graph = "graph.json"
 outputs = ["20"]
-machines = ["soucouyant"]
+not_on = ["intel"]
 vram_mb = 3000
 ram_mb = 12000
 

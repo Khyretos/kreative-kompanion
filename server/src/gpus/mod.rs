@@ -278,7 +278,7 @@ mod tests {
             ("soucouyant".into(), "0000:03:00.0".into(), Some(8000), Some(16304), None),
         ];
         let g = |machine: &str, pci: &str| GpuConfig {
-            id: "x".into(), machine: machine.into(), pci: pci.into(), vram_gb: 16.0, schedulable: true, holders: vec![], apps: vec![], headroom_mib: 0,
+            id: "x".into(), machine: machine.into(), pci: pci.into(), vram_gb: 16.0, schedulable: true, holders: vec![], apps: vec![], headroom_mib: 0, maker: None,
         };
         assert_eq!(find(&g("kireserver", "0000:10:00.0"), &all).unwrap().2, Some(12000));
         assert_eq!(find(&g("soucouyant", "*"), &all).unwrap().1, "0000:03:00.0");

@@ -115,7 +115,7 @@ async fn begin(s: &AppState, b: Make, user_id: &str) -> ApiResult<(String, impl 
     let lyrics = if b.lyrics.trim().is_empty() { "[Instrumental]".to_string() } else { b.lyrics.clone() };
     let seed: u64 = rand::random::<u32>() as u64;
     
-    let gpu = super::place(&s, "auto", &[], |id| audio_target(&s.config.gpus, id, k.app).is_some()).await.map_err(ApiError::BadRequest)?;
+    let gpu = super::place(&s, "auto", |_| Ok(()), |id| audio_target(&s.config.gpus, id, k.app).is_some()).await.map_err(ApiError::BadRequest)?;
     let (machine, url) = audio_target(&s.config.gpus, &gpu, k.app).ok_or_else(|| ApiError::BadRequest(format!("{gpu} has no {}", k.app)))?;
     
     crate::gpus::gaming::ensure_started(&s, &gpu, k.runner_app).await.map_err(ApiError::BadRequest)?;

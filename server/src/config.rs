@@ -417,6 +417,9 @@ pub struct GpuConfig {
     /// during a Studio run on 2026-10-07 and the compositor crashed).
     #[serde(default)]
     pub headroom_mib: u64,
+    /// "amd", "intel" or "nvidia". Left out, Kompanion takes what the computer reports. Studio workflows look at it.
+    #[serde(default)]
+    pub maker: Option<String>,
 }
 
 /// Something that can hold VRAM on a GPU and how to see it:

@@ -3,7 +3,7 @@ title = "Refine: repaint"
 description = "Repaints the area you paint over and keeps the rest pixel for pixel: a new head, a closed helmet, another weapon."
 graph = "graph.json"
 outputs = ["20"]
-machines = ["soucouyant"]
+not_on = ["intel"]
 vram_mb = 9000
 ram_mb = 12000
 

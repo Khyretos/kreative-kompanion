@@ -128,6 +128,7 @@ reviewer = { provider = "ollama", model = "qwen3.5:9b" }
 # machine = "my-server"
 # pci = "*"
 # vram_gb = 16
+# maker = "nvidia"   # or "amd", "intel"; only when Kompanion can't tell (some studio workflows can't run on every card)
 # holders = [
 #   { name = "qwen3.5:9b", probe = "ollama:http://host.docker.internal:11434", model = "*" },
 # ]

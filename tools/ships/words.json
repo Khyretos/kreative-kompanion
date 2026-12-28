@@ -47,16 +47,6 @@
       "why": "the asset rules of a public game engine, chosen by its name"
     },
     {
-      "path": "studio/workflows/*/workflow.toml",
-      "word": "f66c9c389a004217",
-      "why": "on which computer a workflow runs; becomes a rule about the graphics card in the next change"
-    },
-    {
-      "path": "studio/workflows/*/workflow.toml",
-      "word": "585b215ce76d6294",
-      "why": "on which computer a workflow runs; becomes a rule about the graphics card in the next change"
-    },
-    {
       "path": "web/*.js",
       "word": "8c32e0c8ae733518",
       "image": true,

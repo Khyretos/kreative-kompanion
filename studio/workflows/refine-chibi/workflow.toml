@@ -3,7 +3,7 @@ title = "Refine: chibi"
 description = "Draws the character again as a chibi (big head, small body) in the same colours and outfit."
 graph = "graph.json"
 outputs = ["20"]
-machines = ["soucouyant"]
+not_on = ["intel"]
 vram_mb = 9000
 ram_mb = 12000
 

@@ -1,3 +1,4 @@
+use super::card::{Card, pick};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use serde_json::{Map, Value};
@@ -118,17 +119,21 @@ pub struct Workflow {
     pub outputs: Vec<String>,
     #[serde(default)]
     pub vram_mb: u64,
-    /// Machine name -> VRAM in MiB when its graph needs a different amount.
+    /// Maker of the card (or machine name) -> VRAM in MiB when its graph needs a different amount.
     #[serde(default)]
     pub vram: BTreeMap<String, u64>,
-    /// Machine name -> host RAM in MiB when it differs from `ram_mb`.
+    /// Maker of the card (or machine name) -> host RAM in MiB when it differs from `ram_mb`.
     #[serde(default)]
     pub ram: BTreeMap<String, u64>,
     #[serde(default)]
     pub ram_mb: u64,
-    /// STU-02: the machines it may run on (empty: every machine with a ComfyUI).
+    /// STU-02: the machines it may run on (empty: every machine with a ComfyUI). For workflows of your own; the ones that
+    /// ship say what they need instead (`not_on`, `vram_mb`).
     #[serde(default)]
     pub machines: Vec<String>,
+    /// Makers of graphics cards it can't use: "amd", "intel", "nvidia" (see card.rs).
+    #[serde(default)]
+    pub not_on: Vec<String>,
     #[serde(default, rename = "param")]
     pub params: Vec<Param>,
     #[serde(default, rename = "model")]
@@ -205,19 +210,19 @@ impl Workflow {
             .collect()
     }
 
-    /// Host RAM in MiB a run needs on this machine ([ram], else `ram_mb`).
-    pub fn ram_for(&self, machine: &str) -> u64 {
-        self.ram.get(machine).copied().unwrap_or(self.ram_mb)
+    /// Host RAM in MiB a run needs on this card ([ram], else `ram_mb`).
+    pub fn ram_for(&self, card: impl Into<Card>) -> u64 {
+        pick(&self.ram, &card.into()).copied().unwrap_or(self.ram_mb)
     }
 
-    /// VRAM in MiB the graph needs on this machine ([vram], else `vram_mb`).
-    pub fn vram_for(&self, machine: &str) -> u64 {
-        self.vram.get(machine).copied().unwrap_or(self.vram_mb)
+    /// VRAM in MiB the graph needs on this card ([vram], else `vram_mb`).
+    pub fn vram_for(&self, card: impl Into<Card>) -> u64 {
+        pick(&self.vram, &card.into()).copied().unwrap_or(self.vram_mb)
     }
 
-    /// The graph for this machine (its own file in [graphs], else `graph`).
-    pub fn graph_for(&self, machine: &str) -> Result<Value, String> {
-        let file = self.graphs.get(machine).unwrap_or(&self.graph);
+    /// The graph for this card (its own file in [graphs], else `graph`).
+    pub fn graph_for(&self, card: impl Into<Card>) -> Result<Value, String> {
+        let file = pick(&self.graphs, &card.into()).unwrap_or(&self.graph);
         let content =
             std::fs::read_to_string(self.dir.join(file)).map_err(|e| format!("{file}: {e}"))?;
         serde_json::from_str(&content).map_err(|e| format!("{file}: {e}"))
@@ -792,15 +797,35 @@ licence = "CreativeML OpenRAIL-M"
     }
 
     /// 3D-01: image-to-3d is a refine step (a picture in, a .glb and its preview out) on soucouyant, with its licences.
+    /// Issue 440: a workflow that ships says what card it needs, and names nobody's computer.
+    #[test]
+    fn shipped_workflows_ask_for_a_card_not_a_computer() {
+        let makers = ["amd", "intel", "nvidia"];
+        let on = |maker: &str| Card { machine: "pc".into(), maker: Some(maker.into()), vram_mib: 16 * 1024 };
+        for (name, w) in load_all(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../studio/workflows")) {
+            let w = w.unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert!(w.machines.is_empty(), "{name} names a computer");
+            for key in w.graphs.keys().chain(w.vram.keys()).chain(w.ram.keys()).chain(&w.not_on) {
+                assert!(makers.contains(&key.as_str()), "{name}: {key} is no maker of graphics cards");
+            }
+            for maker in ["amd", "nvidia"] {
+                assert_eq!(super::super::card::fits(&w, &on(maker)), Ok(()), "{name} on a 16 GB {maker} card");
+            }
+        }
+        let z = load_all(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../studio/workflows")).into_iter().find(|(n, _)| n == "z-image-turbo").unwrap().1.unwrap();
+        assert_eq!((z.vram_for(on("amd")), z.vram_for(on("intel")), z.vram_for(on("nvidia"))), (7000, 11500, 11000));
+        assert_eq!((z.graphs["amd"].as_str(), z.graphs["intel"].as_str()), ("graph-q8.json", "graph-q8-xpu.json"));
+    }
+
     #[test]
     fn image_to_3d_is_registered() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../studio/workflows");
         let all = load_all(&dir);
         let w = all.iter().find(|(n, _)| n == "image-to-3d").expect("image-to-3d missing").1.as_ref().unwrap();
         assert!(w.studio.as_ref().unwrap().refine, "a 3D model is made from a picture");
-        assert_eq!(w.machines, vec!["soucouyant".to_string()]);
+        assert_eq!(w.not_on, vec!["intel".to_string()]);
         assert!(w.vram_mb > 0 && w.vram_mb <= 13000, "vram_mb {}", w.vram_mb);
-        let g = w.graph_for("soucouyant").unwrap();
+        let g = w.graph_for("workstation").unwrap();
         assert_eq!(w.inputs.get("source").map(String::as_str), Some("10"));
         assert_eq!(g["10"]["class_type"], json!("LoadImage"));
         assert_eq!(w.outputs, vec!["20".to_string(), "22".to_string()], "the .glb first, then its preview");
@@ -960,7 +985,7 @@ licence = "CreativeML OpenRAIL-M"
         for o in &p.outputs {
             assert_eq!(pre[o.as_str()]["class_type"], json!("SaveImage"));
         }
-        let g = w.graph_for("soucouyant").unwrap();
+        let g = w.graph_for("workstation").unwrap();
         assert!(g.get(source.as_str()).is_none_or(|n| n["class_type"] != json!("LoadImage")), "not a main-graph LoadImage");
         for f in &p.feeds {
             assert_eq!(g[f.as_str()]["class_type"], json!("LoadImage"), "feed {f}");
@@ -984,7 +1009,7 @@ licence = "CreativeML OpenRAIL-M"
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../studio/workflows");
         let all = load_all(&dir);
         let w = all.iter().find(|(n, _)| n == "promo-banner").expect("promo-banner missing").1.as_ref().unwrap();
-        let g = w.graph_for("soucouyant").unwrap();
+        let g = w.graph_for("workstation").unwrap();
         assert_eq!(g["20"]["class_type"], json!("KKPromoBanner"));
         assert_eq!(w.outputs, vec!["20".to_string()]);
         assert_eq!(w.images.get("60").map(String::as_str), Some("logo.png"));

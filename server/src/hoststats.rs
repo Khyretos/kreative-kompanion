@@ -268,6 +268,16 @@ impl HostStats {
         out
     }
 
+    /// Every GPU as its computer last reported it: (None for this server or the remote machine id, the GPU).
+    pub fn gpu_cards(&self, state: &AppState) -> Vec<(Option<String>, machine_stats::GpuStats)> {
+        let _ = self.local_view(state);
+        let mut out: Vec<_> = self.local.lock().unwrap().snap.iter().flat_map(|s| s.gpus.iter().map(|g| (None, g.clone()))).collect();
+        for (id, r) in self.remote.lock().unwrap().iter() {
+            out.extend(r.snap.gpus.iter().map(|g| (Some(id.clone()), g.clone())));
+        }
+        out
+    }
+
     /// Free host RAM in GB per machine for the M6 scheduler: (None for this server or the
     /// remote machine id, free GB).
     pub fn ram_free(&self, state: &AppState) -> Vec<(Option<String>, f64)> {

@@ -3,7 +3,7 @@ title = "Refine: parts"
 description = "Splits a character into layers for an avatar: the whole cut-out, the head and the body without the head, as transparent PNGs."
 graph = "graph.json"
 outputs = ["20", "21", "22"]
-machines = ["soucouyant"]
+not_on = ["intel"]
 vram_mb = 4000
 ram_mb = 12000
 

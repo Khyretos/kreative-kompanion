@@ -3,7 +3,7 @@ title = "Refine: change"
 description = "Recolours or restyles a picture while its lines stay: say what changes (black and gold armour, dark skin)."
 graph = "graph.json"
 outputs = ["20"]
-machines = ["soucouyant"]
+not_on = ["intel"]
 vram_mb = 11000
 ram_mb = 12000
 
