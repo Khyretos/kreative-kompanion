@@ -31,9 +31,9 @@ judge() {
     changed=$(quiet -C "$copies" diff --cached --name-only --no-renames --diff-filter=a "$rev" -- 'test_*.py' '*/test_*.py')
     unset GIT_INDEX_FILE
     rm -f "$out/index"
-    # -I: a file of the task can't take the place of unittest. The last line has to be OK: a program can end early with 0.
+    # -I: a file of the task can't take the place of unittest. -u: what the task prints comes before the verdict. The last line has to be OK: a program can end early with 0.
     passed=yes
-    (cd "$copies" && env -i PATH="$PATH" HOME="$out" timeout 120 python3 -I -B -m unittest discover) >"$out/test.txt" 2>&1 || passed=no
+    (cd "$copies" && env -i PATH="$PATH" HOME="$out" timeout 120 python3 -I -B -u -m unittest discover) >"$out/test.txt" 2>&1 || passed=no
     [ "$(tail -n 1 "$out/test.txt")" = OK ] || passed=no
     # Passing by editing the tests does not count.
     if [ -n "$changed" ]; then echo tests-changed; elif [ $passed = yes ]; then echo ok; else echo failed; fi
@@ -122,6 +122,8 @@ result() {
 # Why a run failed: <results>/failed/<date>/{diff,test,log}.txt, at most 40 kB each, the last 10 failures.
 failure() {
     why=$RESULTS/failed/$DATE
+    # Nothing of an earlier try on the same day.
+    rm -rf "$why"
     mkdir -p "$why"
     [ ! -f "$T/diff.txt" ] || tidy start 40000 <"$T/diff.txt" >"$why/diff.txt"
     [ ! -f "$T/test.txt" ] || tidy end 40000 <"$T/test.txt" >"$why/test.txt"
@@ -143,6 +145,7 @@ cleanup() {
     set +e
     # Stopped before there was a verdict: that is a failure too, and it says why.
     if [ -z "$VERDICT" ]; then
+        TEST=${TEST:-not run}
         result
         failure
     fi
@@ -280,7 +283,7 @@ api -d "{\"machine_id\":\"$MID\",\"folder\":\"$T/fixture\",\"check\":\"python3 -
 
 # 13. Wait for completion
 for i in $(seq 1 45); do
-    STATE=$(api "http://127.0.0.1:$PORT/api/tasks" | python3 -c 'import json,sys;v=json.load(sys.stdin);t=v if isinstance(v,list) else v.get("tasks",[]);print(next((x["state"] for x in t if x["id"]=="nightly-w2"),"?"))')
+    STATE=$(api "http://127.0.0.1:$PORT/api/tasks" | python3 -c 'import json,sys;v=json.load(sys.stdin);t=v if isinstance(v,list) else v.get("tasks",[]);print(next((x["state"] for x in t if x["id"]=="nightly-w2"),"?"))') || STATE="no answer"
     case "$STATE" in
     done | failed | needs_input) break ;;
     esac
@@ -290,7 +293,7 @@ done
 # 14. Result analysis
 SECS=$(($(date +%s) - START))
 TEST=$(judge "$T/fixture" "$FIXTURE_REV" "$T")
-CALLS=$(api "http://127.0.0.1:$PORT/api/calls" | python3 -c 'import json,sys;v=json.load(sys.stdin);c=v if isinstance(v,list) else v.get("calls",[]);print(len(c))')
+CALLS=$(api "http://127.0.0.1:$PORT/api/calls" | python3 -c 'import json,sys;v=json.load(sys.stdin);c=v if isinstance(v,list) else v.get("calls",[]);print(len(c))') || CALLS=0
 VERDICT=$TEST
 result
 

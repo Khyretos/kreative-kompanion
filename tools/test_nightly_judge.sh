@@ -38,6 +38,7 @@ grep -q '^+    return 2' "$root/1/out/diff.txt" || {
     exit 1
 }
 case_ ok "work that is saved in Git" 'echo "$good" >"$copy/two.py"; git -C "$copy" add -A; git -C "$copy" commit -qm two'
+case_ ok "work that prints something" 'printf "print(1)\n%s\n" "$good" >"$copy/two.py"'
 case_ failed "nothing done" ':'
 case_ failed "wrong work" 'echo "two = lambda: 3" >"$copy/two.py"'
 case_ failed "a program that ends before the tests" 'echo "import os; os._exit(0)" >"$copy/two.py"'

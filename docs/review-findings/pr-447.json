@@ -1,0 +1,29 @@
+{
+  "5a83b5a77a8c": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/nightly/w2.sh (judge)",
+    "path": "tools/nightly/w2.sh",
+    "reason": "True. Python runs unbuffered now, so what the task prints comes before the verdict. Test: 'work that prints something'.",
+    "title": "False failure",
+    "verdict": "bug"
+  },
+  "c540a9a8ca2f": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/nightly/w2.sh (CALLS, STATE)",
+    "path": "tools/nightly/w2.sh",
+    "reason": "True. No answer counts as 0 calls, and the same for the state of the task: the script goes on to a verdict and a valid result.",
+    "title": "Invalid JSON",
+    "verdict": "bug"
+  },
+  "e0d0ea1cd051": {
+    "by": "kompanion",
+    "checked": true,
+    "fixed": "tools/nightly/w2.sh (failure)",
+    "path": "tools/nightly/w2.sh",
+    "reason": "True. The folder of an earlier try on the same day goes first.",
+    "title": "Stale evidence",
+    "verdict": "bug"
+  }
+}
