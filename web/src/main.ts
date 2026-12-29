@@ -84,6 +84,8 @@ import { renderSettings, webPushRow } from "./views/settings";
 import { counts as taskCounts, openTrace, renderTasksOverview } from "./views/taskoverview";
 import { pageHead } from "./views/pagehead";
 import { modal } from "./core/modal";
+import { saved, toast, type ToastHandle } from "./core/toast";
+import { draftKey, loadDraft, pruneDrafts, saveDraft } from "./core/drafts";
 import { doneChip as overseerDoneChip, markDone as markOverseerDone } from "./core/overseer";
 import { openSkillSheet } from "./views/skillsheet";
 
@@ -757,7 +759,7 @@ function setCards(style: import("./core/cardtypes").CardStyle): void {
   setStepCardStyle(style);
   messageList?.clear();
   store.set({ cardStyle: style, messages: [...store.get().messages] });
-  api.setCardStyle(style).catch((e) => {
+  api.setCardStyle(style).then(() => { saved("Card colours"); }, (e) => {
     setStepCardStyle(before);
     messageList?.clear();
     store.set({ cardStyle: before, messages: [...store.get().messages] });
@@ -849,6 +851,7 @@ function setVoicePrefs(change: Partial<VoicePrefs>): void {
   saveVoicePrefs(voicePrefs);
   store.set({ voicePrefs });
   if (!voicePrefs.readAloud) reader.stop();
+  saved("Voice setting");
 }
 
 // PROJ-OVERVIEW: a project's overview loads when its Tasks pane shows it, and again on "projects" and "tasks" events.
@@ -1799,13 +1802,14 @@ function wire(shell: HTMLElement): void {
       return;
     }
     const fid = (ev.target as HTMLElement).id;
-    if (fid === "code-theme") { setCodeTheme((ev.target as HTMLSelectElement).value); return; }
+    if (fid === "code-theme") { setCodeTheme((ev.target as HTMLSelectElement).value); saved("Code theme"); return; }
     if (fid === "desk-notify") {
       const box = ev.target as HTMLInputElement;
       const r = await deskNotify.enable(box.checked);
       box.checked = r === "on";
       const msg = document.getElementById("desk-notify-msg");
       if (msg) msg.textContent = r === "on" ? "On for this device." : r === "off" ? "Off for this device." : "Notifications are blocked: allow them for this site in the browser's settings.";
+      if (r === "on" || r === "off") saved("Desktop notifications");
       return;
     }
     const runField = (ev.target as HTMLElement).closest("form.task-run") as HTMLFormElement | null;
@@ -1885,7 +1889,7 @@ function wire(shell: HTMLElement): void {
       const id = box.dataset.id ?? "", overseer = box.checked;
       const before = store.get().projects;
       store.set({ projects: before.map((p) => (p.id === id ? { ...p, overseer } : p)) });
-      api.setProjectSettings(id, { overseer }).catch((e) => { store.set({ projects: before }); showError(e); });
+      api.setProjectSettings(id, { overseer }).then(() => { saved("Project setting"); }, (e) => { store.set({ projects: before }); showError(e); });
       return;
     }
     if (fid === "project-autorun") {
@@ -1893,7 +1897,7 @@ function wire(shell: HTMLElement): void {
       const id = box.dataset.id ?? "", autoRun = box.checked;
       const before = store.get().projects;
       store.set({ projects: before.map((p) => (p.id === id ? { ...p, autoRun } : p)) });
-      api.setProjectSettings(id, { autoRun }).catch((e) => { store.set({ projects: before }); showError(e); });
+      api.setProjectSettings(id, { autoRun }).then(() => { saved("Project setting"); }, (e) => { store.set({ projects: before }); showError(e); });
       return;
     }
     if (fid === "project-type") {
@@ -1901,7 +1905,7 @@ function wire(shell: HTMLElement): void {
       const id = sel.dataset.id ?? "", type = sel.value as NonNullable<Project["type"]>;
       const before = store.get().projects;
       store.set({ projects: before.map((p) => (p.id === id ? { ...p, type } : p)) });
-      api.setProjectSettings(id, { type }).catch((e) => { store.set({ projects: before }); showError(e); });
+      api.setProjectSettings(id, { type }).then(() => { saved("Project setting"); }, (e) => { store.set({ projects: before }); showError(e); });
       return;
     }
     if (fid === "activity-failed") {
@@ -1923,7 +1927,7 @@ function wire(shell: HTMLElement): void {
       else if (fid === "explain-model") [next.providerId, next.modelId] = el.value ? el.value.split("::") : [null, null];
       else next.verbose = el.value === "verbose";
       setExplain(next);
-      api.setExplainPrefs(next).catch((e) => { setExplain(before); showError(e); });
+      api.setExplainPrefs(next).then(() => { saved("Explain setting"); }, (e) => { setExplain(before); showError(e); });
       return;
     }
     if (fid === "max-steps") {
@@ -1931,7 +1935,7 @@ function wire(shell: HTMLElement): void {
       const raw = Number((ev.target as HTMLInputElement).value);
       const n = Number.isFinite(raw) && String((ev.target as HTMLInputElement).value).trim() !== "" ? Math.min(100, Math.max(0, Math.round(raw))) : 10;
       (ev.target as HTMLInputElement).value = String(n);
-      api.setMaxSteps(n).then(() => store.set({ maxSteps: n }), showError);
+      api.setMaxSteps(n).then(() => { store.set({ maxSteps: n }); saved("Steps per request"); }, showError);
       return;
     }
     // CTX-02: a model's context size typed in Settings (empty: automatic).
@@ -1946,7 +1950,7 @@ function wire(shell: HTMLElement): void {
         showError(t("mctxBad"));
         return;
       }
-      api.setContextSize(providerId, modelId, tokens).then((r) => applyContext(providerId, r), showError);
+      api.setContextSize(providerId, modelId, tokens).then((r) => { applyContext(providerId, r); saved("Context size"); }, showError);
       return;
     }
     if (fid === "max-upload-mb") {
@@ -1955,14 +1959,14 @@ function wire(shell: HTMLElement): void {
       const raw = Number(input.value);
       const n = Number.isFinite(raw) && input.value.trim() !== "" ? Math.min(1_048_576, Math.max(0, Math.round(raw))) : 0;
       input.value = String(n);
-      api.setMaxUploadMb(n).then(() => store.set({ maxUploadMb: n }), showError);
+      api.setMaxUploadMb(n).then(() => { store.set({ maxUploadMb: n }); saved("Attachment limit"); }, showError);
       return;
     }
     // OVR-01: the Overseer's name and permission (Settings).
     if (fid === "overseer-name" || fid === "overseer-interject") {
       const input = ev.target as HTMLInputElement;
       const change = fid === "overseer-name" ? { overseerName: input.value } : { overseerInterject: input.checked };
-      api.setOverseer(change).then(() => api.status()).then((st) => { if (st.overseer) store.set({ overseer: st.overseer }); }, showError);
+      api.setOverseer(change).then(() => api.status()).then((st) => { if (st.overseer) store.set({ overseer: st.overseer }); saved("Overseer setting"); }, showError);
       return;
     }
     if ((ev.target as HTMLElement).id === "pc-machine") {
@@ -1990,7 +1994,7 @@ function wire(shell: HTMLElement): void {
       const theme = radio.value as ThemeChoice;
       applyTheme(theme);
       store.set({ theme });
-      api.setTheme(theme).catch(showError);
+      api.setTheme(theme).then(() => { saved("Theme"); }, showError);
       return;
     }
     const sel = ev.target as HTMLSelectElement;
@@ -1998,14 +2002,20 @@ function wire(shell: HTMLElement): void {
     if (sel.dataset.roleEffort) {
       const current = roleOf(sel.dataset.roleEffort);
       if (!current) return;
-      await api.setRole({ ...current, effort: sel.value as Effort });
-      store.set({ roles: await api.listRoles() });
+      try {
+        await api.setRole({ ...current, effort: sel.value as Effort });
+        store.set({ roles: await api.listRoles() });
+        saved("Role effort");
+      } catch (e) { showError(e); }
       return;
     }
     if (!sel.dataset.role || !sel.value) return;
     const [providerId, modelId] = sel.value.split("::");
-    await api.setRole({ role: sel.dataset.role as Role, providerId, modelId, effort: roleOf(sel.dataset.role)?.effort ?? "auto" });
-    store.set({ roles: await api.listRoles() });
+    try {
+      await api.setRole({ role: sel.dataset.role as Role, providerId, modelId, effort: roleOf(sel.dataset.role)?.effort ?? "auto" });
+      store.set({ roles: await api.listRoles() });
+      saved("Role model");
+    } catch (e) { showError(e); }
   });
 
   // Ctrl+K (Cmd+K on a Mac) opens the global search from anywhere.
@@ -2247,7 +2257,7 @@ function wire(shell: HTMLElement): void {
       const data = new FormData(devForm);
       const get = (k: string): string => String(data.get(k) ?? "").trim();
       const settings = { preset: get("preset"), engine: get("engine"), build: get("build"), test: get("test"), run: get("run"), deploy: get("deploy"), screenshots: get("screenshots") };
-      void busyWhile(devForm, api.putDevSettings(id, settings)).then(() => loadDevSettings(id), showError);
+      void busyWhile(devForm, api.putDevSettings(id, settings)).then(() => { saved("Project settings"); return loadDevSettings(id); }, showError);
       return;
     }
     const repoForm = (ev.target as HTMLElement).closest("form.project-repo") as HTMLFormElement | null;
@@ -2335,7 +2345,7 @@ function wire(shell: HTMLElement): void {
         onApproval: f.has("onApproval"), mailOn: f.has("mailOn"), pushOn: f.has("pushOn"),
         quietFrom: String(f.get("quietFrom") ?? ""), quietTo: String(f.get("quietTo") ?? ""), tzOffset: -new Date().getTimezoneOffset() };
       const msg = nf.querySelector("#notify-msg");
-      void busyWhile(nf, api.setNotifications(p).then(() => { if (msg) msg.textContent = "Saved."; },
+      void busyWhile(nf, api.setNotifications(p).then(() => { if (msg) msg.textContent = "Saved."; saved("Notification settings"); },
         (e) => { if (msg) msg.textContent = e instanceof Error ? e.message : String(e); }));
       return;
     }
@@ -2450,7 +2460,7 @@ function wire(shell: HTMLElement): void {
     lastPoll = 0; lastWatch = 0; // apply at once
     store.set({ machinesRefresh: seconds });
     clearTimeout(savePrefs);
-    savePrefs = setTimeout(() => api.setMachinesRefresh(seconds).catch(showError), 400);
+    savePrefs = setTimeout(() => api.setMachinesRefresh(seconds).then(() => { saved("Refresh rate"); }, showError), 400);
   });
 
   const form = $("#composer");
@@ -2469,6 +2479,7 @@ function wire(shell: HTMLElement): void {
     if (!text && pending.length === 0) return;
     const files = pending;
     prompt.value = "";
+    saveDraft(draftId, "");
     pending = [];
     drawPending();
     autosize();
@@ -2501,6 +2512,7 @@ function wire(shell: HTMLElement): void {
       // Give the files and the text back: nothing was sent.
       pending = files;
       prompt.value = text;
+      saveDraft(draftId, text);
       drawPending();
       autosize();
       showError(e);
@@ -2517,6 +2529,33 @@ function wire(shell: HTMLElement): void {
   const syncMirror = attachLiveMarkdown(prompt);
   form.addEventListener("submit", (ev) => { ev.preventDefault(); submit(); });
   prompt.addEventListener("input", autosize);
+  // DRAFTS: each chat keeps its own unsent text and attachments. The text also survives a reload.
+  const drafts = new Map<string, Pending[]>();
+  let draftId = draftKey(store.get().activeChatId);
+  let draftTimer: number | undefined;
+  prompt.value = loadDraft(draftId);
+  autosize();
+  prompt.addEventListener("input", () => {
+    window.clearTimeout(draftTimer);
+    const key = draftId;
+    draftTimer = window.setTimeout(() => saveDraft(key, prompt.value), 250);
+  });
+  window.addEventListener("pagehide", () => saveDraft(draftId, prompt.value));
+  store.subscribe((s) => {
+    const key = draftKey(s.activeChatId);
+    if (key === draftId) return;
+    window.clearTimeout(draftTimer);
+    saveDraft(draftId, prompt.value);
+    drafts.set(draftId, pending);
+    draftId = key;
+    prompt.value = loadDraft(key);
+    pending = drafts.get(key) ?? [];
+    drawPending();
+    autosize();
+    $("#slash-menu").hidden = true;
+  });
+  // A deleted chat's draft goes with it (checked once the chat list is known).
+  const pruned = store.subscribe((s) => { if (s.chats.length) { pruneDrafts(s.chats.map((c) => c.id)); pruned(); } });
   // SLASH: the command menu over the message box.
   const slashMenu = $("#slash-menu");
   let slashList: SlashCommand[] = [];
@@ -2683,14 +2722,15 @@ async function saveAdmin(form: HTMLFormElement): Promise<void> {
   };
   adminMessage("Saving…");
   try {
-    const saved = await api.saveAdmin(settings);
+    const result = await api.saveAdmin(settings);
     const s = store.get();
-    store.set({ admin: { settings: saved, smtpPasswordSet: s.admin?.smtpPasswordSet ?? false } });
-    if (s.server) store.set({ server: { ...s.server, name: saved.appName } });
+    store.set({ admin: { settings: result, smtpPasswordSet: s.admin?.smtpPasswordSet ?? false } });
+    if (s.server) store.set({ server: { ...s.server, name: result.appName } });
     // Reload the colours from the server.
     const link = document.getElementById("theme-css") as HTMLLinkElement | null;
     if (link) link.href = `api/theme.css?v=${Date.now()}`;
     requestAnimationFrame(() => adminMessage("Saved."));
+    saved("Server settings");
   } catch (e) {
     adminMessage(e instanceof Error ? e.message : String(e), true);
   }
@@ -2799,36 +2839,26 @@ function applyComposerAccess(s: AppState): void {
 
 // PROJ-ARCHIVE: the project leaves (or rejoins) the list in the same frame, then the server is told;
 // on an error it comes back and a toast says why. Archiving shows "Archived <name> · Undo" for about 6 s.
-let archiveToast: HTMLElement | undefined;
+let archiveToast: ToastHandle | undefined;
 async function archiveProject(id: string, on: boolean): Promise<void> {
   const before = store.get().projects;
   const p = before.find((x) => x.id === id);
   if (!p) return;
-  archiveToast?.remove();
+  archiveToast?.close();
+  archiveToast = undefined;
   store.set({ projectMenuId: undefined, projects: before.map((x) => x.id === id ? { ...x, archivedAt: on ? (x.archivedAt ?? new Date().toISOString()) : null } : x) });
   if (on) {
-    const toast = document.createElement("div");
-    toast.className = "toast project-undo";
-    toast.setAttribute("role", "status");
-    const text = document.createElement("span");
-    text.textContent = `Archived ${p.name}`;
-    const undo = document.createElement("button");
-    undo.type = "button";
-    undo.className = "btn small";
-    undo.textContent = "Undo";
-    undo.addEventListener("click", () => void archiveProject(id, false));
-    toast.append(text, undo);
-    document.body.append(toast);
-    archiveToast = toast;
-    setTimeout(() => {
-      toast.remove();
-      if (archiveToast === toast) archiveToast = undefined;
-    }, 6000);
+    const handle = toast(`Archived ${p.name}`, {
+      className: "project-undo", ms: 6000, key: "archive",
+      action: { label: "Undo", run: () => void archiveProject(id, false) },
+      onClose: () => { if (archiveToast === handle) archiveToast = undefined; },
+    });
+    archiveToast = handle;
   }
   try {
     await api.setProjectSettings(id, { archived: on });
   } catch (e) {
-    archiveToast?.remove();
+    archiveToast?.close();
     archiveToast = undefined;
     store.set({ projects: store.get().projects.map((x) => x.id === id ? { ...x, archivedAt: p.archivedAt } : x) });
     showError(e);
@@ -2924,38 +2954,29 @@ async function submitFact(form: HTMLFormElement): Promise<void> {
   }
 }
 // FACTS: a deleted fact disappears at once and is deleted for real after 6 s unless Undo is pressed.
-let factPending: { id: string; timer: number; toast: HTMLElement } | undefined;
+let factPending: { id: string; handle: ToastHandle } | undefined;
 function factDeleteLater(id: string): void {
   if (!id) return;
   factFlush();
   const f = [...(store.get().facts?.project ?? []), ...(store.get().facts?.chat ?? [])].find((x) => x.id === id);
   store.set({ factsHidden: [...store.get().factsHidden, id] });
-  const toast = document.createElement("div");
-  toast.className = "toast fact-undo";
-  toast.setAttribute("role", "status");
-  const text = document.createElement("span");
-  text.textContent = `Deleted "${f?.key ?? "fact"}".`;
-  const undo = document.createElement("button");
-  undo.type = "button";
-  undo.className = "btn small";
-  undo.textContent = "Undo";
-  undo.addEventListener("click", () => {
-    if (factPending?.toast !== toast) return;
-    clearTimeout(factPending.timer);
-    factPending = undefined;
-    toast.remove();
-    store.set({ factsHidden: store.get().factsHidden.filter((x) => x !== id) });
+  const handle = toast(`Deleted "${f?.key ?? "fact"}".`, {
+    className: "fact-undo", ms: 6_000,
+    action: { label: "Undo", run: () => {
+      if (factPending?.id !== id) return;
+      factPending = undefined;
+      store.set({ factsHidden: store.get().factsHidden.filter((x) => x !== id) });
+    } },
+    // Timed out or dismissed: the delete goes through now.
+    onClose: (why) => { if (why !== "action" && factPending?.id === id) factFlush(); },
   });
-  toast.append(text, undo);
-  document.body.append(toast);
-  factPending = { id, toast, timer: window.setTimeout(factFlush, 6_000) };
+  factPending = { id, handle };
 }
 function factFlush(): void {
   const p = factPending;
   if (!p) return;
   factPending = undefined;
-  clearTimeout(p.timer);
-  p.toast.remove();
+  p.handle.close();
   api.deleteFact(p.id)
     .then(() => loadFacts(factsKey(store.get()), true))
     .catch((e) => {
@@ -2967,38 +2988,28 @@ window.addEventListener("pagehide", factFlush);
 
 // STU-D1: hide the runs at once, delete them for real after 10 seconds unless Undo is pressed.
 // Leaving the page sends the pending delete right away.
-let studioPending: { ids: string[]; timer: number; toast: HTMLElement } | undefined;
+let studioPending: { ids: string[]; handle: ToastHandle } | undefined;
 function studioDeleteLater(ids: string[]): void {
   ids = ids.filter(Boolean);
   if (!ids.length) return;
   studioFlush();
   store.set({ studioHidden: [...store.get().studioHidden, ...ids], studioPicked: [] });
-  const toast = document.createElement("div");
-  toast.className = "toast studio-undo";
-  toast.setAttribute("role", "status");
-  const text = document.createElement("span");
-  text.textContent = ids.length === 1 ? "Result deleted." : `${ids.length} results deleted.`;
-  const undo = document.createElement("button");
-  undo.type = "button";
-  undo.className = "btn small";
-  undo.textContent = "Undo";
-  undo.addEventListener("click", () => {
-    if (studioPending?.toast !== toast) return;
-    clearTimeout(studioPending.timer);
-    studioPending = undefined;
-    toast.remove();
-    store.set({ studioHidden: store.get().studioHidden.filter((x) => !ids.includes(x)) });
+  const handle = toast(ids.length === 1 ? "Result deleted." : `${ids.length} results deleted.`, {
+    className: "studio-undo", ms: 10_000,
+    action: { label: "Undo", run: () => {
+      if (studioPending?.handle !== handle) return;
+      studioPending = undefined;
+      store.set({ studioHidden: store.get().studioHidden.filter((x) => !ids.includes(x)) });
+    } },
+    onClose: (why) => { if (why !== "action" && studioPending?.handle === handle) studioFlush(); },
   });
-  toast.append(text, undo);
-  document.body.append(toast);
-  studioPending = { ids, toast, timer: window.setTimeout(studioFlush, 10_000) };
+  studioPending = { ids, handle };
 }
 function studioFlush(): void {
   const p = studioPending;
   if (!p) return;
   studioPending = undefined;
-  clearTimeout(p.timer);
-  p.toast.remove();
+  p.handle.close();
   api.studioDelete(p.ids)
     .then(async (r) => {
       if (r.skipped.length) showError(new Error(r.skipped.length === 1 ? "One result could not be deleted: it is still being made." : `${r.skipped.length} results could not be deleted: they are still being made.`));
@@ -3012,13 +3023,7 @@ function studioFlush(): void {
 window.addEventListener("pagehide", studioFlush);
 
 function showError(e: unknown): void {
-  const message = e instanceof Error ? e.message : String(e);
-  const toast = document.createElement("div");
-  toast.className = "toast";
-  toast.setAttribute("role", "alert");
-  toast.textContent = message;
-  document.body.append(toast);
-  setTimeout(() => toast.remove(), 6000);
+  toast(e instanceof Error ? e.message : String(e), { kind: "error" });
 }
 
 /** PASTE-LOG: a paste this long (characters or lines) goes in as a text file. */

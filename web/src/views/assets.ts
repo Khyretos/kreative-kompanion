@@ -1,6 +1,7 @@
 // Assets section: the game asset library as a virtualised grid of cards (only the
 // visible rows are in the DOM), with search, category chips, a pack filter and a
 // detail panel. Scan progress and its results arrive live; nothing needs a reload.
+import { toast as showToast } from "../core/toast";
 import { html, mount, onAction, type SafeHtml } from "../core/html";
 import { GamesView } from "./games";
 import { openViewer, viewerKind, viewerLabel } from "../viewers";
@@ -89,13 +90,9 @@ export function bytes(n: number): string {
   return i === 0 ? `${n} B` : `${n.toFixed(n < 10 ? 1 : 0)} ${units[i]}`;
 }
 
+/** An error message in a toast (the shared one, core/toast.ts). */
 export function toast(message: string): void {
-  const t = document.createElement("div");
-  t.className = "toast";
-  t.setAttribute("role", "alert");
-  t.textContent = message;
-  document.body.append(t);
-  setTimeout(() => t.remove(), 6000);
+  showToast(message, { kind: "error" });
 }
 
 export class AssetsView {

@@ -577,7 +577,7 @@ a.attach-chip:hover { border-color: var(--accent); }
 .prompt-box.lm-wrap textarea { color: transparent; caret-color: var(--fg); }
 .prompt-box.lm-wrap textarea::placeholder { color: var(--muted); }
 .lm-mirror {
-  position: absolute; inset: 0 auto auto 0; width: 100%; overflow: hidden; pointer-events: none;
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none;
   padding: 0.45rem 0.5rem; box-sizing: border-box; border: 0; color: var(--fg);
   white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; font: inherit; letter-spacing: normal;
 }
@@ -893,10 +893,39 @@ a.attach-chip:hover { border-color: var(--accent); }
 .field { display: grid; gap: 0.35rem; }
 .field input { width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 0.55rem 0.7rem; }
 .field input:focus { outline: none; border-color: var(--accent); }
+/* TOAST (core/toast.ts): short messages in the bottom-right corner, away from the message box; the top on a
+   phone. They slide in and out, wait while hovered or focused, and close with the x. */
+.toasts {
+  position: fixed; right: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); z-index: 60;
+  width: min(24rem, calc(100vw - 2rem)); display: flex; flex-direction: column; align-items: stretch; gap: 0.5rem; pointer-events: none;
+}
+body.demo .toasts { bottom: 3rem; }
 .toast {
-  position: fixed; left: 50%; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 50;
-  max-width: min(32rem, calc(100% - 2rem)); padding: 0.7rem 1rem; border-radius: var(--radius);
-  background: var(--surface-2); border: 1px solid var(--bad); color: var(--fg);
+  position: relative; display: flex; align-items: center; gap: 0.6rem; overflow: hidden; pointer-events: auto;
+  padding: 0.5rem 0.35rem 0.5rem 0.8rem; font-size: 0.88rem; color: var(--fg);
+  background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid var(--link); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  animation: toast-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.toast-success { border-left-color: var(--good); }
+.toast-error { border-left-color: var(--bad); }
+.toast-icon { display: inline-grid; flex: none; color: var(--link); }
+.toast-success .toast-icon { color: var(--good); }
+.toast-error .toast-icon { color: var(--bad); }
+.toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-action { flex: none; min-height: 1.8rem; }
+.toast-close { flex: none; width: 1.9rem; height: 1.9rem; }
+.toast-close .icon { width: 0.9rem; height: 0.9rem; }
+.toast-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: currentColor; opacity: 0.3; transform-origin: left; animation: toast-bar linear forwards; }
+.toast.paused .toast-bar { animation-play-state: paused; }
+.toast.leaving { animation: toast-out 0.18s ease-in forwards; }
+@keyframes toast-in { from { opacity: 0; transform: translateX(1.5rem); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { to { opacity: 0; transform: translateX(1.5rem) scale(0.97); } }
+@keyframes toast-bar { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .toast, .toast.leaving { animation: none; } .toast-bar { display: none; } }
+@media (max-width: 760px) {
+  .toasts { left: 0.5rem; right: 0.5rem; width: auto; top: calc(0.5rem + env(safe-area-inset-top, 0px)); bottom: auto; }
+  .toast-close { width: 2.5rem; height: 2.5rem; }
 }
 
 /* Demo mode (opened as a file or with ?demo): make it obvious the data is made up. */

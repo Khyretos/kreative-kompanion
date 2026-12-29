@@ -86,7 +86,6 @@
 .round-btn[aria-checked="true"] { border-color: var(--accent); background: var(--accent); color: var(--bg); }
 .round-btn[aria-checked="true"] .icon { opacity: 1; }
 .round-btn[data-action="studio-delete"]:hover { color: var(--danger-text); border-color: var(--bad); }
-.toast.studio-undo { display: flex; align-items: center; gap: 0.75rem; white-space: nowrap; border-color: var(--line); }
 @media (prefers-reduced-motion: reduce) { .round-btn, .round-btn[role="checkbox"] .icon { transition: none; } .round-btn:hover { transform: none; } }
 /* STU-C3: a helmet pair is one grid cell: the toggle, then the side it shows. */
 .studio-pair { display: flex; flex-direction: column; gap: 0.35rem; }

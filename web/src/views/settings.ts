@@ -9,6 +9,7 @@ import { renderAdmin } from "./admin";
 import { DEFAULT_STYLE, KINDS, styleOf } from "../core/cardtypes";
 import { enabled as deskNotifyOn } from "../core/desknotify";
 import { t } from "../core/i18n";
+import { icon } from "./icons";
 
 const roleInfo: Record<Role, { name: string; text: string }> = {
   orchestrator: { name: "Orchestrator", text: "Talks with you, plans and splits the work." },
@@ -148,6 +149,7 @@ export function renderSettings(s: AppState): SafeHtml {
   return html`
     <div class="settings-page">
       ${pageHead("Settings", "Your account, models and how Kompanion looks.", "settings-h")}
+      <p class="autosave-note muted small">${icon("fa-floppy-disk")}<span>Changes save as you make them. A message in the corner confirms each one; forms with a Save button save when you press it.</span></p>
       ${renderAdmin(s.admin?.settings ?? DEFAULTS, s.admin?.smtpPasswordSet ?? false, s.theme, s.isAdmin && !!s.admin, s.admin?.smtpFromEnv)}
       ${s.notifications ? html`<form class="admin-form" id="notify-form">
         <h3 class="label">Notifications</h3>

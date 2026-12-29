@@ -1,5 +1,9 @@
-// Inline SVG icons (stroke = currentColor), so the app ships no icon font.
+// Inline SVG icons (colour = currentColor), so the app ships no icon font. Two sets:
+//  - the line icons below (24 px box, stroke), by plain name: icon("folder")
+//  - a picked subset of Font Awesome Free (filled, CC BY 4.0; icons-fa.ts, made by tools/gen-fa-icons.mjs),
+//    by name with an "fa-" prefix: icon("fa-thumbtack"). docs/CREDITS.md has the attribution.
 import { SafeHtml } from "../core/html";
+import { FA } from "./icons-fa";
 
 const paths: Record<string, string> = {
   menu: "M4 6h16M4 12h16M4 18h16",
@@ -49,9 +53,18 @@ const paths: Record<string, string> = {
 };
 
 export function icon(name: keyof typeof paths | string, label?: string): SafeHtml {
-  const d = paths[name] ?? "";
   const a11y = label ? `role="img" aria-label="${label}"` : `aria-hidden="true"`;
+  if (name.startsWith("fa-")) {
+    const fa = FA[name.slice(3)];
+    if (fa) return new SafeHtml(`<svg class="icon icon-fa" viewBox="0 0 ${fa[0]} 512" ${a11y} fill="currentColor"><path d="${fa[1]}"/></svg>`);
+  }
+  const d = paths[name] ?? "";
   return new SafeHtml(
     `<svg class="icon" viewBox="0 0 24 24" ${a11y} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`,
   );
+}
+
+/** Whether `name` is an icon in either set (for tests and for code that picks a name from data). */
+export function hasIcon(name: string): boolean {
+  return name.startsWith("fa-") ? name.slice(3) in FA : name in paths;
 }
